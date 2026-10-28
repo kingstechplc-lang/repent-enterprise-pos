@@ -298,7 +298,7 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-full sm:w-[230px] bg-white" aria-label="Filter by category">
+            <SelectTrigger className="w-full sm:w-[230px] bg-background" aria-label="Filter by category">
               <SelectValue placeholder="All categories" />
             </SelectTrigger>
             <SelectContent>
@@ -311,7 +311,7 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
             </SelectContent>
           </Select>
           <Select value={activeFilter} onValueChange={setActiveFilter}>
-            <SelectTrigger className="w-full sm:w-[140px] bg-white" aria-label="Filter by status">
+            <SelectTrigger className="w-full sm:w-[140px] bg-background" aria-label="Filter by status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -503,7 +503,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      wide
+      size="2xl"
       title={editId ? 'Edit Product' : 'Add Product'}
       description={editId ? 'Update catalog details. Changes are audited.' : 'Add a new product to the organization catalog.'}
       footer={
@@ -543,7 +543,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
               </Field>
               <Field label="Category">
                 <Select value={form.categoryId} onValueChange={(v) => set('categoryId', v)}>
-                  <SelectTrigger className="bg-white w-full" aria-label="Product category"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="bg-background w-full" aria-label="Product category"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No category</SelectItem>
                     {cats.map((c) => (
@@ -584,7 +584,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Field label="Tax category">
                 <Select value={form.taxCategoryId} onValueChange={(v) => set('taxCategoryId', v)}>
-                  <SelectTrigger className="bg-white w-full" aria-label="Tax category"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="bg-background w-full" aria-label="Tax category"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No tax category</SelectItem>
                     {taxCats.map((t) => (
@@ -675,7 +675,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
                   </Field>
                   <Field label="Journey stage tag" hint="Informational, non-medical">
                     <Select value={form.stageTag} onValueChange={(v) => set('stageTag', v)}>
-                      <SelectTrigger className="bg-white w-full" aria-label="Journey stage tag"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="bg-background w-full" aria-label="Journey stage tag"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">None</SelectItem>
                         {STAGE_TAGS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
@@ -763,7 +763,8 @@ function ProductDetailDialog({ productId, onClose, onEdit, onAddVariant, onChang
       <FormDialog
         open={open}
         onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-        wide
+        size="full"
+        icon={<Package className="h-5 w-5" />}
         title={detail?.name ?? 'Product'}
         description={detail ? `${detail.sku} · ${categoryPath(detail)}` : undefined}
         footer={
@@ -916,8 +917,8 @@ function ProductDetailDialog({ productId, onClose, onEdit, onAddVariant, onChang
                         <th className="text-left font-medium px-3 py-2">When</th>
                         <th className="text-left font-medium px-3 py-2">Type</th>
                         <th className="text-right font-medium px-3 py-2">Qty</th>
-                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Location</th>
-                        <th className="text-left font-medium px-3 py-2 hidden lg:table-cell">By</th>
+                        <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Location</th>
+                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">By</th>
                         <th className="text-left font-medium px-3 py-2">Reason</th>
                       </tr>
                     </thead>
@@ -929,8 +930,8 @@ function ProductDetailDialog({ productId, onClose, onEdit, onAddVariant, onChang
                           <td className={`px-3 py-2 text-right tabular-nums font-medium ${m.quantity < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
                             {m.quantity > 0 ? '+' : ''}{formatQty(m.quantity)}
                           </td>
-                          <td className="px-3 py-2 hidden md:table-cell">{m.location}</td>
-                          <td className="px-3 py-2 hidden lg:table-cell">{m.user}</td>
+                          <td className="px-3 py-2 hidden sm:table-cell">{m.location}</td>
+                          <td className="px-3 py-2 hidden md:table-cell">{m.user}</td>
                           <td className="px-3 py-2 text-muted-foreground">{m.reason ?? '—'}</td>
                         </tr>
                       ))}
@@ -1164,7 +1165,7 @@ function CategoriesTab({ cats, loading, reload }: {
         parents.map((parent) => {
           const children = childrenOf.get(parent.id) ?? [];
           return (
-            <div key={parent.id} className="rounded-lg border bg-white">
+            <div key={parent.id} className="rounded-lg border bg-card">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:p-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1356,7 +1357,7 @@ function CategoryFormDialog({ open, onOpenChange, editCat, presetParent, parents
             <Input value={editCat.parentName ?? 'Top-level category'} disabled />
           ) : (
             <Select value={parentId} onValueChange={setParentId}>
-              <SelectTrigger className="bg-white w-full" aria-label="Parent category"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background w-full" aria-label="Parent category"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Top-level (no parent)</SelectItem>
                 {parents.map((p) => (

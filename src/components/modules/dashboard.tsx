@@ -51,7 +51,7 @@ export default function DashboardModule() {
         description={`Today's overview${multiBranch && activeBranchId ? ` — ${branches.find((b) => b.id === activeBranchId)?.name}` : ''}`}
         actions={multiBranch ? (
           <Select value={activeBranchId ?? 'all'} onValueChange={(v) => setActiveBranch(v === 'all' ? '' : v)}>
-            <SelectTrigger className="w-[200px] bg-white" aria-label="Branch filter"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-[200px] bg-background" aria-label="Branch filter"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All branches</SelectItem>
               {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -61,16 +61,16 @@ export default function DashboardModule() {
       />
 
       {!hasSales && (
-        <div className="mb-4 rounded-lg border border-dashed bg-white p-4 text-sm text-muted-foreground">
+        <div className="mb-4 rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground">
           No sales recorded yet today. Once transactions are made, live figures will appear here.
         </div>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Today's Sales" value={<Money minor={data.today.salesTotal} />} sub={`${data.today.count} transaction${data.today.count === 1 ? '' : 's'}`} icon={<ShoppingCart className="h-5 w-5" />} />
-        <StatCard title="Avg. Transaction" value={<Money minor={data.today.avgBasket} />} sub="today" icon={<Receipt className="h-5 w-5" />} />
-        <StatCard title="Gross Profit (today)" value={<Money minor={data.today.grossProfit} />} sub="sales value − cost of goods" icon={<Wallet className="h-5 w-5" />} tone={data.today.grossProfit > 0 ? 'success' : 'default'} />
-        <StatCard title="Supplier Outstanding" value={<Money minor={data.supplierOutstanding} />} sub="goods received − payments" icon={<Store className="h-5 w-5" />} />
+        <StatCard title="Today's Sales" value={<Money minor={data.today.salesTotal} />} sub={`${data.today.count} transaction${data.today.count === 1 ? '' : 's'}`} icon={<ShoppingCart className="h-5 w-5" />} tone="navy" />
+        <StatCard title="Avg. Transaction" value={<Money minor={data.today.avgBasket} />} sub="today" icon={<Receipt className="h-5 w-5" />} tone="gold" />
+        <StatCard title="Gross Profit (today)" value={<Money minor={data.today.grossProfit} />} sub="sales value − cost of goods" icon={<Wallet className="h-5 w-5" />} tone="green" />
+        <StatCard title="Supplier Outstanding" value={<Money minor={data.supplierOutstanding} />} sub="goods received − payments" icon={<Store className="h-5 w-5" />} tone="rose" />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 mt-4">

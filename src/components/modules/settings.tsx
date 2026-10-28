@@ -110,16 +110,16 @@ function OrganizationCard({ org, saving, onSave }: {
       <CardContent className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Organization name" required>
-            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} className="bg-white" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} className="bg-background" />
           </Field>
           <Field label="Email">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white" />
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-background" />
           </Field>
           <Field label="Phone">
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="bg-white" />
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="bg-background" />
           </Field>
           <Field label="Address">
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} className="bg-white" />
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} className="bg-background" />
           </Field>
         </div>
         <Field label="Receipt footer" hint="Printed at the bottom of every receipt.">
@@ -187,7 +187,7 @@ function TaxCard({ taxes, saving, onSaveTax, onReload }: {
               </div>
               <div className="flex items-center gap-1">
                 <Input
-                  className="w-20 bg-white text-right" inputMode="decimal" aria-label={`Rate for ${t.name}`}
+                  className="w-20 bg-background text-right" inputMode="decimal" aria-label={`Rate for ${t.name}`}
                   value={rates[t.id] ?? ''}
                   onChange={(e) => setRates((prev) => ({ ...prev, [t.id]: e.target.value }))}
                   disabled={saving}
@@ -275,16 +275,16 @@ function LoyaltyCard({ config, saving, onSave }: {
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Field label="Points per GH₵ 1" hint="Earn rate.">
-            <Input inputMode="numeric" value={earn} onChange={(e) => setEarn(e.target.value)} className="bg-white" />
+            <Input inputMode="numeric" value={earn} onChange={(e) => setEarn(e.target.value)} className="bg-background" />
           </Field>
           <Field label="Point value" hint="What 1 point is worth.">
             <MoneyInput value={pointValue} onChange={setPointValue} />
           </Field>
           <Field label="Min redeem" hint="Minimum points per redemption.">
-            <Input inputMode="numeric" value={minRedeem} onChange={(e) => setMinRedeem(e.target.value)} className="bg-white" />
+            <Input inputMode="numeric" value={minRedeem} onChange={(e) => setMinRedeem(e.target.value)} className="bg-background" />
           </Field>
           <Field label="Signup bonus" hint="Points granted at enrolment.">
-            <Input inputMode="numeric" value={signupBonus} onChange={(e) => setSignupBonus(e.target.value)} className="bg-white" />
+            <Input inputMode="numeric" value={signupBonus} onChange={(e) => setSignupBonus(e.target.value)} className="bg-background" />
           </Field>
         </div>
         <div className="flex justify-end">
@@ -365,7 +365,7 @@ function WholesaleCard({ config, saving, onSave }: {
             <MoneyInput value={threshold} onChange={setThreshold} />
           </Field>
           <Field label="Default credit terms (days)">
-            <Input inputMode="numeric" value={terms} onChange={(e) => setTerms(e.target.value)} className="bg-white" />
+            <Input inputMode="numeric" value={terms} onChange={(e) => setTerms(e.target.value)} className="bg-background" />
           </Field>
         </div>
         <div className="flex items-center justify-between rounded-lg border p-3">

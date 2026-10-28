@@ -201,7 +201,8 @@ export function SaleDetailDialog({
         onOpenChange={onOpenChange}
         title={`Receipt ${sale?.code ?? ''}`}
         description={sale ? `${formatDate(sale.createdAt)} · ${sale.branch.name}` : undefined}
-        wide
+        size="full"
+        icon={<Receipt className="h-5 w-5" />}
         footer={
           sale ? (
             <>
@@ -459,6 +460,8 @@ export function ReturnFormDialog({
         onOpenChange={(o) => { if (!o) { setResult(null); onOpenChange(false); } }}
         title={`Refund receipt ${result.code}`}
         description="The return has been processed and posted."
+        size="full"
+        icon={<Undo2 className="h-5 w-5" />}
         footer={
           <>
             <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
@@ -582,7 +585,7 @@ export function ReturnFormDialog({
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-muted-foreground">Condition</span>
                       <Select value={r.condition} onValueChange={(v) => updateRow(l.id, { condition: v })} disabled={busy}>
-                        <SelectTrigger className="w-[180px] bg-white" aria-label={`Condition for ${l.productName}`}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="w-[180px] bg-background" aria-label={`Condition for ${l.productName}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {Object.entries(CONDITION_LABELS).map(([v, label]) => (
                             <SelectItem key={v} value={v}>{label}</SelectItem>
@@ -607,7 +610,7 @@ export function ReturnFormDialog({
             </Field>
             <Field label="Refund method" required hint={sale.customer ? undefined : 'Credit note requires a customer on the receipt.'}>
               <Select value={refundMethod} onValueChange={setRefundMethod} disabled={busy}>
-                <SelectTrigger className="bg-white w-full" aria-label="Refund method"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background w-full" aria-label="Refund method"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CASH">Cash from till</SelectItem>
                   <SelectItem value="CREDIT_NOTE" disabled={!sale.customer}>Credit note (customer account)</SelectItem>
@@ -700,7 +703,7 @@ export default function SalesModule() {
             <div>
               <Label htmlFor="sale-branch">Branch</Label>
               <Select value={branchId || 'ALL'} onValueChange={(v) => setFilter(() => setBranchId(v === 'ALL' ? '' : v))}>
-                <SelectTrigger id="sale-branch" className="mt-1.5 bg-white w-full" aria-label="Branch filter"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="sale-branch" className="mt-1.5 bg-background w-full" aria-label="Branch filter"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All branches</SelectItem>
                   {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -711,7 +714,7 @@ export default function SalesModule() {
           <div>
             <Label htmlFor="sale-channel">Channel</Label>
             <Select value={channel} onValueChange={(v) => setFilter(() => setChannel(v))}>
-              <SelectTrigger id="sale-channel" className="mt-1.5 bg-white w-full" aria-label="Channel filter"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="sale-channel" className="mt-1.5 bg-background w-full" aria-label="Channel filter"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All channels</SelectItem>
                 <SelectItem value="RETAIL">Retail</SelectItem>
@@ -722,7 +725,7 @@ export default function SalesModule() {
           <div>
             <Label htmlFor="sale-status">Status</Label>
             <Select value={status} onValueChange={(v) => setFilter(() => setStatus(v))}>
-              <SelectTrigger id="sale-status" className="mt-1.5 bg-white w-full" aria-label="Status filter"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="sale-status" className="mt-1.5 bg-background w-full" aria-label="Status filter"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All statuses</SelectItem>
                 <SelectItem value="COMPLETED">Completed</SelectItem>
@@ -735,10 +738,10 @@ export default function SalesModule() {
           <div>
             <Label htmlFor="sale-dates"><CalendarRange className="inline h-3.5 w-3.5 mr-1" />Date range</Label>
             <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center gap-2">
-              <Input id="sale-dates" type="date" className="bg-white" value={dateFrom} max={dateTo || undefined}
+              <Input id="sale-dates" type="date" className="bg-background" value={dateFrom} max={dateTo || undefined}
                 onChange={(e) => setFilter(() => setDateFrom(e.target.value))} aria-label="From date" />
               <span className="text-muted-foreground text-sm">→</span>
-              <Input type="date" className="bg-white" value={dateTo} min={dateFrom || undefined}
+              <Input type="date" className="bg-background" value={dateTo} min={dateFrom || undefined}
                 onChange={(e) => setFilter(() => setDateTo(e.target.value))} aria-label="To date" />
             </div>
           </div>

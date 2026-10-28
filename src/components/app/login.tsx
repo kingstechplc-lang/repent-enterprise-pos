@@ -32,16 +32,16 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-emerald-50 to-white p-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 p-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          <div className="h-14 w-14 rounded-xl bg-emerald-600 flex items-center justify-center mb-3 shadow-sm">
-            <Store className="h-7 w-7 text-white" aria-hidden />
+          <div className="h-14 w-14 rounded-xl bg-gold-500 flex items-center justify-center mb-3 shadow-lg shadow-navy-950/50">
+            <Store className="h-7 w-7 text-navy-950" aria-hidden />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Repent Enterprise</h1>
-          <p className="text-sm text-muted-foreground">POS &amp; Retail Management System</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Repent Enterprise</h1>
+          <p className="text-sm text-navy-200">POS &amp; Retail Management System</p>
         </div>
-        <Card>
+        <Card className="border-navy-700/60 shadow-xl shadow-navy-950/40">
           <CardHeader>
             <CardTitle className="text-lg">{needsSetup ? 'First-run Setup' : 'Sign in'}</CardTitle>
             <CardDescription>
@@ -67,8 +67,8 @@ export function LoginScreen() {
             )}
           </CardContent>
         </Card>
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          Developed and Powered by <span className="font-medium">KINGSTECH PLC</span>
+        <p className="text-center text-xs text-navy-200/80 mt-6">
+          Developed and Powered by <span className="font-medium text-gold-400">KINGSTECH PLC</span>
         </p>
       </div>
     </div>

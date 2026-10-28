@@ -246,11 +246,11 @@ export default function BatchesModule() {
   const totalPages = Math.max(1, Math.ceil(data.total / 25));
   const { summary } = data;
 
-  const summaryCards: { key: string; title: string; value: number; icon: React.ReactNode; tone: 'default' | 'warning' | 'danger' | 'success' }[] = [
-    { key: 'all', title: 'Active batches', value: summary.active, icon: <Layers className="h-5 w-5" />, tone: 'success' },
-    { key: 'soon', title: 'Expiring ≤ 30 days', value: summary.expiringSoon, icon: <CalendarClock className="h-5 w-5" />, tone: 'warning' },
-    { key: 'expired', title: 'Expired', value: summary.expired, icon: <AlertTriangle className="h-5 w-5" />, tone: 'danger' },
-    { key: 'quarantined', title: 'Quarantined', value: summary.quarantined, icon: <ShieldAlert className="h-5 w-5" />, tone: 'default' },
+  const summaryCards: { key: string; title: string; value: number; icon: React.ReactNode; tone: 'slate' | 'green' | 'gold' | 'rose' }[] = [
+    { key: 'all', title: 'Active batches', value: summary.active, icon: <Layers className="h-5 w-5" />, tone: 'green' },
+    { key: 'soon', title: 'Expiring ≤ 30 days', value: summary.expiringSoon, icon: <CalendarClock className="h-5 w-5" />, tone: 'gold' },
+    { key: 'expired', title: 'Expired', value: summary.expired, icon: <AlertTriangle className="h-5 w-5" />, tone: 'rose' },
+    { key: 'quarantined', title: 'Quarantined', value: summary.quarantined, icon: <ShieldAlert className="h-5 w-5" />, tone: 'slate' },
   ];
 
   return (

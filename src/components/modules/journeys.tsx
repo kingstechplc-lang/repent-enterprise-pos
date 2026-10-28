@@ -287,7 +287,7 @@ export default function JourneysModule() {
                 <SearchInput value={pickerQ} onChange={setPickerQ} placeholder="Search by name, phone or code…" />
                 {pickerLoading && <p className="text-xs text-muted-foreground">Searching…</p>}
                 {pickerResults.length > 0 && (
-                  <div className="border rounded-lg divide-y max-h-52 overflow-y-auto bg-white">
+                  <div className="border rounded-lg divide-y max-h-52 overflow-y-auto bg-card">
                     {pickerResults.map((r) => (
                       <button
                         key={r.id}
@@ -343,7 +343,7 @@ export default function JourneysModule() {
               <div className="flex items-center gap-2 text-sm">
                 <Label className="text-muted-foreground">Consent source</Label>
                 <Select value={enrollSource} onValueChange={(v) => setEnrollSource(v as 'counter' | 'phone' | 'online')}>
-                  <SelectTrigger className="w-[150px] bg-white h-9" aria-label="Consent source"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-[150px] bg-background h-9" aria-label="Consent source"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="counter">At counter</SelectItem>
                     <SelectItem value="phone">By phone</SelectItem>
@@ -363,10 +363,10 @@ export default function JourneysModule() {
       {report && (
         <div className="space-y-3 mb-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard title="Enrolled" value={report.enrolled} sub="customers in the journey" icon={<Baby className="h-5 w-5" />} />
-            <StatCard title="Active (90 days)" value={report.activeLast90Days} sub="purchased in the last 90 days" icon={<Activity className="h-5 w-5" />} tone="success" />
-            <StatCard title="Opted out" value={report.optedOut} sub="consent revoked" icon={<UserMinus className="h-5 w-5" />} tone={report.optedOut > 0 ? 'warning' : 'default'} />
-            <StatCard title="Opt-out rate" value={`${report.optOutRate}%`} sub="opt-outs ÷ enrolled" tone={report.optOutRate > 20 ? 'danger' : 'default'} />
+            <StatCard title="Enrolled" value={report.enrolled} sub="customers in the journey" icon={<Baby className="h-5 w-5" />} tone="navy" />
+            <StatCard title="Active (90 days)" value={report.activeLast90Days} sub="purchased in the last 90 days" icon={<Activity className="h-5 w-5" />} tone="green" />
+            <StatCard title="Opted out" value={report.optedOut} sub="consent revoked" icon={<UserMinus className="h-5 w-5" />} tone={report.optedOut > 0 ? 'gold' : 'slate'} />
+            <StatCard title="Opt-out rate" value={`${report.optOutRate}%`} sub="opt-outs ÷ enrolled" tone={report.optOutRate > 20 ? 'rose' : 'sky'} />
           </div>
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Customers by stage</CardTitle></CardHeader>
@@ -394,7 +394,7 @@ export default function JourneysModule() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Search enrolled customers…" />
         <Select value={stageFilter} onValueChange={(v) => { setStageFilter(v); setPage(1); }}>
-          <SelectTrigger className="bg-white" aria-label="Filter by stage"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="bg-background" aria-label="Filter by stage"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All stages</SelectItem>
             {JOURNEY_STAGES.map((s) => <SelectItem key={s} value={s}>{JOURNEY_STAGE_LABELS[s]}</SelectItem>)}
@@ -415,7 +415,8 @@ export default function JourneysModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        wide
+        size="2xl"
+        icon={<Baby className="h-5 w-5" />}
         title={detail ? `${detail.customer.name} — Journey` : 'Loading journey…'}
         description={detail?.journey ? `Enrolled ${formatDate(detail.journey.enrolledAt, false)} · ${detail.customer.code}` : undefined}
       >
@@ -456,7 +457,7 @@ export default function JourneysModule() {
                 <div className="grid sm:grid-cols-2 gap-3">
                   <Field label="Stage">
                     <Select value={form.stage} onValueChange={(v) => setForm({ ...form, stage: v })}>
-                      <SelectTrigger className="bg-white" aria-label="Journey stage"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="bg-background" aria-label="Journey stage"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {JOURNEY_STAGES.map((s) => <SelectItem key={s} value={s}>{JOURNEY_STAGE_LABELS[s]}</SelectItem>)}
                       </SelectContent>
@@ -482,7 +483,7 @@ export default function JourneysModule() {
                       </Field>
                       <Field label="Baby's gender">
                         <Select value={form.babyGender || 'undisclosed-select'} onValueChange={(v) => setForm({ ...form, babyGender: v === 'undisclosed-select' ? '' : v })}>
-                          <SelectTrigger className="bg-white" aria-label="Baby gender"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="bg-background" aria-label="Baby gender"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="undisclosed-select">Not recorded</SelectItem>
                             <SelectItem value="girl">Girl</SelectItem>

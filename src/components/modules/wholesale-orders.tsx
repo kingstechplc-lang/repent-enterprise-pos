@@ -269,7 +269,7 @@ export default function WholesaleOrdersModule() {
             aria-selected={group === t.key}
             onClick={() => setGroup(t.key)}
             className={`px-3 py-1.5 text-sm rounded-full whitespace-nowrap border transition-colors ${
-              group === t.key ? 'bg-emerald-700 text-white border-emerald-700 font-medium' : 'bg-white text-slate-700 hover:bg-muted'
+              group === t.key ? 'bg-emerald-700 text-white border-emerald-700 font-medium' : 'bg-card text-muted-foreground hover:bg-muted'
             }`}
           >
             {t.label}
@@ -290,7 +290,7 @@ export default function WholesaleOrdersModule() {
       <FormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        wide
+        size="2xl"
         title="New wholesale order or quotation"
         description="Prices are resolved by the server from the customer's price list when you save — the estimate below is indicative only."
         footer={
@@ -306,7 +306,7 @@ export default function WholesaleOrdersModule() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Document type" required>
               <Select value={fType} onValueChange={setFType}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {canCreateOrder && <SelectItem value="ORDER">Order</SelectItem>}
                   {canCreateQuote && <SelectItem value="QUOTE">Quotation</SelectItem>}
@@ -315,7 +315,7 @@ export default function WholesaleOrdersModule() {
             </Field>
             <Field label="Customer" required hint="Active wholesale accounts only.">
               <Select value={fCustomer || undefined} onValueChange={setFCustomer}>
-                <SelectTrigger className="bg-white"><SelectValue placeholder="Select customer…" /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue placeholder="Select customer…" /></SelectTrigger>
                 <SelectContent>
                   {customers.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.businessName || c.name} ({c.code})</SelectItem>
@@ -325,7 +325,7 @@ export default function WholesaleOrdersModule() {
             </Field>
             <Field label="Fulfilment" required>
               <Select value={fFulfilment} onValueChange={setFFulfilment}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="PICKUP">Customer pickup</SelectItem>
                   <SelectItem value="DELIVERY">Delivery</SelectItem>
@@ -334,7 +334,7 @@ export default function WholesaleOrdersModule() {
             </Field>
             <Field label="Source location" required hint="Warehouse or branch the order fulfils from.">
               <Select value={fLocation || undefined} onValueChange={setFLocation}>
-                <SelectTrigger className="bg-white"><SelectValue placeholder="Select location…" /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue placeholder="Select location…" /></SelectTrigger>
                 <SelectContent>
                   {locations.map((l) => (
                     <SelectItem key={l.id} value={l.id}>{l.warehouseName || l.branchName || ''} — {l.name} ({l.code})</SelectItem>
@@ -410,7 +410,8 @@ export default function WholesaleOrdersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        wide
+        size="full"
+        icon={<ClipboardList className="h-5 w-5" />}
         title={detail ? `${detail.code} — ${detail.customer.businessName || detail.customer.name}` : 'Loading…'}
         description={detail ? `${detail.type === 'QUOTE' ? 'Quotation' : 'Order'} · created ${formatDate(detail.createdAt)}${detail.createdByName ? ` by ${detail.createdByName}` : ''}` : undefined}
         footer={detail && (
@@ -539,9 +540,9 @@ export default function WholesaleOrdersModule() {
                       <th className="text-left font-medium px-3 py-2">Product</th>
                       <th className="text-right font-medium px-3 py-2">Qty</th>
                       <th className="text-right font-medium px-3 py-2 hidden sm:table-cell">Unit price</th>
-                      <th className="text-right font-medium px-3 py-2 hidden md:table-cell">Discount</th>
+                      <th className="text-right font-medium px-3 py-2 hidden sm:table-cell">Discount</th>
                       <th className="text-right font-medium px-3 py-2">Line total</th>
-                      <th className="text-right font-medium px-3 py-2 hidden lg:table-cell">Picked / Dispatched</th>
+                      <th className="text-right font-medium px-3 py-2 hidden md:table-cell">Picked / Dispatched</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -553,9 +554,9 @@ export default function WholesaleOrdersModule() {
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">{formatQty(l.qty)}</td>
                         <td className="px-3 py-2 text-right tabular-nums hidden sm:table-cell"><Money minor={l.unitPrice} /></td>
-                        <td className="px-3 py-2 text-right tabular-nums hidden md:table-cell">{l.discount > 0 ? <Money minor={l.discount} /> : '—'}</td>
+                        <td className="px-3 py-2 text-right tabular-nums hidden sm:table-cell">{l.discount > 0 ? <Money minor={l.discount} /> : '—'}</td>
                         <td className="px-3 py-2 text-right tabular-nums font-medium"><Money minor={l.lineTotal} /></td>
-                        <td className="px-3 py-2 text-right tabular-nums hidden lg:table-cell text-muted-foreground">
+                        <td className="px-3 py-2 text-right tabular-nums hidden md:table-cell text-muted-foreground">
                           {l.qtyPicked} / {l.qtyDispatched}
                         </td>
                       </tr>
@@ -578,7 +579,7 @@ export default function WholesaleOrdersModule() {
                           <th className="text-left font-medium px-3 py-2">Status</th>
                           <th className="text-right font-medium px-3 py-2">Total</th>
                           <th className="text-right font-medium px-3 py-2 hidden sm:table-cell">Paid</th>
-                          <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Due</th>
+                          <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Due</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -588,7 +589,7 @@ export default function WholesaleOrdersModule() {
                             <td className="px-3 py-2"><StatusBadge status={i.status} /></td>
                             <td className="px-3 py-2 text-right tabular-nums"><Money minor={i.total} /></td>
                             <td className="px-3 py-2 text-right tabular-nums hidden sm:table-cell"><Money minor={i.amountPaid} /></td>
-                            <td className="px-3 py-2 hidden md:table-cell text-muted-foreground">{formatDate(i.dueDate, false)}</td>
+                            <td className="px-3 py-2 hidden sm:table-cell text-muted-foreground">{formatDate(i.dueDate, false)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -855,7 +856,7 @@ function ProductSearch({ onPick }: { onPick: (p: ProductOption) => void }) {
     <div className="relative w-full sm:w-64">
       <SearchInput value={q} onChange={(v) => { setQ(v); }} placeholder={loading ? 'Searching…' : 'Add product (search name / SKU)…'} />
       {open && results.length > 0 && (
-        <div className="absolute z-30 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-64 overflow-y-auto">
+        <div className="absolute z-30 mt-1 w-full bg-popover border rounded-lg shadow-lg max-h-64 overflow-y-auto">
           {results.map((p) => (
             <button
               key={p.id}

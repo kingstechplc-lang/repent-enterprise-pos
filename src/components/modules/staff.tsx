@@ -150,7 +150,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Role" required>
             <Select value={roleId || undefined} onValueChange={setRoleId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Select a role" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Select a role" /></SelectTrigger>
               <SelectContent>
                 {roles.map((r) => (
                   <SelectItem key={r.id} value={r.id} disabled={r.name === 'SUPER_ADMIN' && !isSuper}>
@@ -162,7 +162,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
           </Field>
           <Field label="Branch scope" required hint={isSuper ? 'Org-wide accounts can work at every branch.' : 'Only super administrators can create org-wide accounts.'}>
             <Select value={branchId || undefined} onValueChange={setBranchId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Select a branch" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Select a branch" /></SelectTrigger>
               <SelectContent>
                 {isSuper && <SelectItem value="orgwide">All branches (org-wide)</SelectItem>}
                 {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -489,7 +489,7 @@ function RolesTab() {
       ) : (
         <div className="grid md:grid-cols-2 gap-3">
           {roles.map((r) => (
-            <div key={r.id} className="border rounded-lg p-4 bg-white flex flex-col gap-2">
+            <div key={r.id} className="border rounded-lg p-4 bg-card flex flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-medium flex items-center gap-2 flex-wrap">

@@ -120,7 +120,7 @@ export default function ReportsModule() {
             <div className="md:col-span-1">
               <Label htmlFor="report-type" className="text-xs">Report</Label>
               <Select value={report} onValueChange={setReport}>
-                <SelectTrigger id="report-type" className="bg-white mt-1.5"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="report-type" className="bg-background mt-1.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {REPORTS.map((r) => <SelectItem key={r.key} value={r.key}>{r.label}</SelectItem>)}
                 </SelectContent>
@@ -132,8 +132,8 @@ export default function ReportsModule() {
               <div>
                 <Label className="text-xs flex items-center gap-1"><CalendarRange className="h-3.5 w-3.5" />Date range</Label>
                 <div className="flex gap-2 mt-1.5">
-                  <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} aria-label="From date" className="bg-white" />
-                  <Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} aria-label="To date" className="bg-white" />
+                  <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} aria-label="From date" className="bg-background" />
+                  <Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} aria-label="To date" className="bg-background" />
                 </div>
               </div>
             ) : def.days ? (
@@ -141,7 +141,7 @@ export default function ReportsModule() {
                 <Label htmlFor="days" className="text-xs">Window (days)</Label>
                 <Input id="days" type="number" min={1} max={365} value={days}
                   onChange={(e) => setDays(Math.min(365, Math.max(1, parseInt(e.target.value, 10) || 1)))}
-                  className="bg-white mt-1.5" />
+                  className="bg-background mt-1.5" />
                 <p className="text-xs text-muted-foreground mt-1.5">Look-ahead (expiring) or look-back (slow moving) window.</p>
               </div>
             ) : <div className="hidden md:block" />}
@@ -150,7 +150,7 @@ export default function ReportsModule() {
               <div>
                 <Label htmlFor="branch-filter" className="text-xs">Branch</Label>
                 <Select value={branchId} onValueChange={setBranchId}>
-                  <SelectTrigger id="branch-filter" className="bg-white mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="branch-filter" className="bg-background mt-1.5"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All branches</SelectItem>
                     {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}

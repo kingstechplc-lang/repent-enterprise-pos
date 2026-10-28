@@ -189,7 +189,7 @@ function WarehousesTab() {
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                             {w.locations.map((l) => (
-                              <div key={l.id} className="flex items-center justify-between gap-2 border rounded-md px-3 py-2 bg-white">
+                              <div key={l.id} className="flex items-center justify-between gap-2 border rounded-md px-3 py-2 bg-card">
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium truncate">
                                     <span className="text-muted-foreground">{l.code}</span> · {l.name}
@@ -310,14 +310,14 @@ function LocationsTab() {
           <SearchInput value={q} onChange={setQ} placeholder="Search locations…" />
         </div>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-full sm:w-[170px] bg-white" aria-label="Filter by type"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[170px] bg-background" aria-label="Filter by type"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
             {STOCK_LOCATION_TYPES.map((t) => <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={ownerFilter} onValueChange={setOwnerFilter}>
-          <SelectTrigger className="w-full sm:w-[170px] bg-white" aria-label="Filter by owner"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[170px] bg-background" aria-label="Filter by owner"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All owners</SelectItem>
             <SelectItem value="warehouse">Warehouses</SelectItem>
@@ -442,7 +442,7 @@ function WarehouseDialog({ dialog, onClose, onSaved }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Type">
             <Select value={type} onValueChange={setType}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {WAREHOUSE_TYPES.map((t) => (
                   <SelectItem key={t} value={t}>{t === 'CENTRAL' ? 'Central warehouse' : 'Branch warehouse'}</SelectItem>
@@ -452,7 +452,7 @@ function WarehouseDialog({ dialog, onClose, onSaved }: {
           </Field>
           <Field label="Linked branch" hint="Optional — a warehouse may serve one branch.">
             <Select value={branchId} onValueChange={setBranchId}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not linked</SelectItem>
                 {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -599,7 +599,7 @@ function LocationDialog({ dialog, onClose, onSaved }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Type">
             <Select value={type} onValueChange={setType}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {STOCK_LOCATION_TYPES.map((t) => <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>)}
               </SelectContent>
@@ -607,7 +607,7 @@ function LocationDialog({ dialog, onClose, onSaved }: {
           </Field>
           <Field label="Belongs to" required hint={editing ? 'Ownership is fixed once created.' : 'Pick the branch or warehouse that owns this location.'}>
             <Select value={owner} onValueChange={setOwner} disabled={!!editing}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Select owner" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Select owner" /></SelectTrigger>
               <SelectContent>
                 {warehouses.length > 0 && (
                   <SelectGroup>

@@ -175,7 +175,7 @@ function PurchaseOrdersTab() {
           <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by PO number or supplier…" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-[190px] bg-white" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[190px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {PO_STATUS.map((s) => <SelectItem key={s} value={s}>{s.replaceAll('_', ' ').toLowerCase()}</SelectItem>)}
@@ -297,7 +297,7 @@ function CreatePODialog({ open, onOpenChange, onCreated }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      wide
+      size="2xl"
       title="New purchase order"
       description="Draft an order to a supplier. It starts as DRAFT and needs approval before receiving."
       footer={
@@ -314,7 +314,7 @@ function CreatePODialog({ open, onOpenChange, onCreated }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Supplier" required>
             <Select value={supplierId} onValueChange={setSupplierId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder={suppliers.loading ? 'Loading…' : 'Choose supplier'} /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder={suppliers.loading ? 'Loading…' : 'Choose supplier'} /></SelectTrigger>
               <SelectContent>
                 {suppliers.items.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
               </SelectContent>
@@ -322,7 +322,7 @@ function CreatePODialog({ open, onOpenChange, onCreated }: {
           </Field>
           <Field label="Destination location" hint="Where goods will be received.">
             <Select value={locationId} onValueChange={setLocationId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Optional" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Optional" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not specified</SelectItem>
                 {locations.items.map((l) => (
@@ -351,11 +351,11 @@ function CreatePODialog({ open, onOpenChange, onCreated }: {
           {lines.map((l) => {
             const p = productMap.get(l.productId);
             return (
-              <div key={l.key} className="grid grid-cols-12 gap-2 items-start p-2 rounded-md border bg-white">
+              <div key={l.key} className="grid grid-cols-12 gap-2 items-start p-2 rounded-md border bg-card">
                 <div className="col-span-12 sm:col-span-5">
                   <Field label="Product">
                     <Select value={l.productId} onValueChange={(v) => onPickProduct(l.key, v)}>
-                      <SelectTrigger className="bg-white"><SelectValue placeholder={products.loading ? 'Loading…' : 'Select product'} /></SelectTrigger>
+                      <SelectTrigger className="bg-background"><SelectValue placeholder={products.loading ? 'Loading…' : 'Select product'} /></SelectTrigger>
                       <SelectContent>
                         {products.products.map((opt) => (
                           <SelectItem key={opt.id} value={opt.id}>
@@ -480,7 +480,8 @@ function PODetailDialog({ poId, onClose, onChanged }: {
       <FormDialog
         open={!!poId}
         onOpenChange={(o) => { if (!o && !busyAction) onClose(); }}
-        wide
+        size="full"
+        icon={<Truck className="h-5 w-5" />}
         title={detail ? `Purchase order ${detail.code}` : 'Loading…'}
         description={detail ? `${detail.supplier.name} · raised by ${detail.createdByName ?? '—'}${detail.approvedByName ? ` · approved by ${detail.approvedByName}` : ''}` : undefined}
         footer={detail && (
@@ -579,7 +580,7 @@ function PODetailDialog({ poId, onClose, onChanged }: {
                       <tr>
                         <th className="text-left font-medium px-3 py-2">GR #</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Into</th>
-                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">By</th>
+                        <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">By</th>
                         <th className="text-left font-medium px-3 py-2">Date</th>
                         <th className="text-right font-medium px-3 py-2">Total</th>
                       </tr>
@@ -589,7 +590,7 @@ function PODetailDialog({ poId, onClose, onChanged }: {
                         <tr key={gr.id} className="border-t">
                           <td className="px-3 py-2 font-medium">{gr.code}</td>
                           <td className="px-3 py-2 hidden sm:table-cell">{gr.locationName}</td>
-                          <td className="px-3 py-2 hidden md:table-cell">{gr.receivedByName ?? '—'}</td>
+                          <td className="px-3 py-2 hidden sm:table-cell">{gr.receivedByName ?? '—'}</td>
                           <td className="px-3 py-2 text-muted-foreground">{formatDate(gr.receivedAt)}</td>
                           <td className="px-3 py-2 text-right"><Money minor={gr.total} /></td>
                         </tr>
@@ -755,7 +756,7 @@ function ReceiveDialog({ open, onOpenChange, detail, onDone }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      wide
+      size="2xl"
       title="Receive goods"
       description={detail ? `Record delivery against ${detail.code} from ${detail.supplier.name}.` : undefined}
       footer={
@@ -771,7 +772,7 @@ function ReceiveDialog({ open, onOpenChange, detail, onDone }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Receiving location" required hint="Stock is booked into this location immediately.">
             <Select value={locationId} onValueChange={setLocationId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder={locations.loading ? 'Loading…' : 'Choose location'} /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder={locations.loading ? 'Loading…' : 'Choose location'} /></SelectTrigger>
               <SelectContent>
                 {locations.items.map((l) => (
                   <SelectItem key={l.id} value={l.id}>{l.name}{l.warehouseName ? ` · ${l.warehouseName}` : l.branchName ? ` · ${l.branchName}` : ''}</SelectItem>
@@ -789,7 +790,7 @@ function ReceiveDialog({ open, onOpenChange, detail, onDone }: {
         ) : (
           <div className="space-y-2">
             {lines.map((l) => (
-              <div key={l.poLineId} className="border rounded-lg p-3 bg-white space-y-2">
+              <div key={l.poLineId} className="border rounded-lg p-3 bg-card space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <p className="font-medium text-sm">{l.productName}</p>
@@ -874,7 +875,8 @@ function GoodsReceiptsTab() {
       <FormDialog
         open={!!selected}
         onOpenChange={(o) => { if (!o) setSelected(null); }}
-        wide
+        size="full"
+        icon={<PackageCheck className="h-5 w-5" />}
         title={selected ? `Goods receipt ${selected.code}` : ''}
         description={selected ? `${selected.supplierName} → ${selected.locationName}${selected.purchaseOrderCode ? ` · PO ${selected.purchaseOrderCode}` : ''}` : undefined}
       >
@@ -906,8 +908,8 @@ function GoodsReceiptsTab() {
                     <th className="text-left font-medium px-3 py-2">Product</th>
                     <th className="text-right font-medium px-3 py-2">Received</th>
                     <th className="text-right font-medium px-3 py-2 hidden sm:table-cell">Rejected</th>
-                    <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Batch</th>
-                    <th className="text-left font-medium px-3 py-2 hidden lg:table-cell">Expiry</th>
+                    <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Batch</th>
+                    <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Expiry</th>
                     <th className="text-right font-medium px-3 py-2">Unit cost</th>
                     <th className="text-right font-medium px-3 py-2">Line total</th>
                   </tr>
@@ -924,8 +926,8 @@ function GoodsReceiptsTab() {
                         {l.qtyRejected > 0 ? <span className="text-rose-600">{l.qtyRejected}</span> : '0'}
                         {l.qtyRejected > 0 && l.rejectReason && <span className="text-xs text-muted-foreground block">{l.rejectReason}</span>}
                       </td>
-                      <td className="px-3 py-2 hidden md:table-cell">{l.batchNumber ?? '—'}</td>
-                      <td className="px-3 py-2 hidden lg:table-cell text-muted-foreground">{l.expiryDate ? formatDate(l.expiryDate, false) : '—'}</td>
+                      <td className="px-3 py-2 hidden sm:table-cell">{l.batchNumber ?? '—'}</td>
+                      <td className="px-3 py-2 hidden md:table-cell text-muted-foreground">{l.expiryDate ? formatDate(l.expiryDate, false) : '—'}</td>
                       <td className="px-3 py-2 text-right"><Money minor={l.unitCost} /></td>
                       <td className="px-3 py-2 text-right"><Money minor={l.lineTotal} /></td>
                     </tr>

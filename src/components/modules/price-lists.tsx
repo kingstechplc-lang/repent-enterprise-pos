@@ -121,7 +121,7 @@ export default function PriceListsModule() {
                 key={l.id}
                 onClick={() => setSelectedId(l.id)}
                 aria-pressed={selectedId === l.id}
-                className={`w-full text-left border rounded-lg p-3 transition-colors ${selectedId === l.id ? 'border-emerald-600 bg-emerald-50/60' : 'bg-white hover:bg-muted/50'}`}
+                className={`w-full text-left border rounded-lg p-3 transition-colors ${selectedId === l.id ? 'border-emerald-600 bg-emerald-50/60' : 'bg-card hover:bg-muted/50'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium truncate">{l.name}</span>
@@ -408,7 +408,7 @@ function RuleProductSearch({ selected, onPick }: { selected: ProductOption | nul
     <div className="relative">
       <SearchInput value={q} onChange={(v) => setQ(v)} placeholder="Search products…" />
       {open && results.length > 0 && (
-        <div className="absolute z-30 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
+        <div className="absolute z-30 mt-1 w-full bg-popover border rounded-lg shadow-lg max-h-60 overflow-y-auto">
           {results.map((p) => (
             <button
               key={p.id}

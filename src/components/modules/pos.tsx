@@ -6,13 +6,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { formatMoney, parseMoney } from '@/lib/money';
 import { useApp } from '../app/store';
-import { Money, MoneyInput, Loading, EmptyState, Badge2 } from '../app/shared';
+import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader } from '../app/shared';
 import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -310,7 +310,7 @@ export default function POSModule() {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') onSearchEnter(); }}
               placeholder="Scan barcode or search product / SKU…"
-              className="pl-8 h-10 bg-white"
+              className="pl-8 h-10 bg-background"
               aria-label="Product search"
             />
           </div>
@@ -322,7 +322,7 @@ export default function POSModule() {
         <div className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
           <button
             onClick={() => setActiveCategory('ALL')}
-            className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === 'ALL' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white'}`}
+            className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === 'ALL' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-card'}`}
           >
             All
           </button>
@@ -330,7 +330,7 @@ export default function POSModule() {
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === cat.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white'}`}
+              className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === cat.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-card'}`}
             >
               {cat.name}
             </button>
@@ -346,7 +346,7 @@ export default function POSModule() {
                 key={p.id}
                 onClick={() => addToCart(p)}
                 disabled={p.stock - inCart <= 0}
-                className={`text-left p-3 rounded-lg border bg-white hover:border-emerald-400 hover:shadow-sm transition-all disabled:opacity-50 disabled:hover:border-default ${
+                className={`text-left p-3 rounded-lg border bg-card hover:border-emerald-400 hover:shadow-sm transition-all disabled:opacity-50 disabled:hover:border-default ${
                   low ? 'border-amber-300' : ''
                 }`}
               >
@@ -366,7 +366,7 @@ export default function POSModule() {
       </div>
 
       {/* Right: cart */}
-      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-white lg:h-full">
+      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-card lg:h-full">
         <div className="p-3 border-b flex items-center justify-between">
           <div>
             <p className="font-semibold text-sm">{activeRegisterSession.registerName}</p>
@@ -399,7 +399,7 @@ export default function POSModule() {
                 onChange={(e) => setCustQuery(e.target.value)} aria-label="Attach customer"
               />
               {custResults.length > 0 && (
-                <div className="absolute z-20 mt-1 w-full rounded-md border bg-white shadow-lg max-h-48 overflow-y-auto">
+                <div className="absolute z-20 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-48 overflow-y-auto">
                   {custResults.map((c) => (
                     <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted"
                       onClick={() => { setCustomer(c); setCustQuery(''); setCustResults([]); }}>
@@ -519,30 +519,29 @@ export default function POSModule() {
 
       {/* Park dialog */}
       <Dialog open={parkOpen} onOpenChange={setParkOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Parked sales</DialogTitle>
-            <DialogDescription>Park the current cart or resume a parked transaction.</DialogDescription>
-          </DialogHeader>
-          {cart.length > 0 && (
-            <div className="space-y-2 border-b pb-3 mb-3">
-              <Label htmlFor="park-ref">Reference (optional)</Label>
-              <Input id="park-ref" value={parkRef} onChange={(e) => setParkRef(e.target.value)} placeholder="e.g. customer name" />
-              <Button className="w-full" onClick={parkSale}><Pause className="h-4 w-4 mr-2" />Park current sale</Button>
-            </div>
-          )}
-          <div className="space-y-2 max-h-72 overflow-y-auto">
-            {parkedList.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-4">No parked sales.</p>
-            ) : parkedList.map((p) => (
-              <div key={p.id} className="flex items-center justify-between border rounded-lg p-2.5">
-                <div>
-                  <p className="text-sm font-medium">{p.reference || p.customerName || 'Parked sale'}</p>
-                  <p className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleString()} · {p.cart?.length ?? 0} items</p>
-                </div>
-                <Button size="sm" onClick={() => resumeParked(p.id)}><Play className="h-3.5 w-3.5 mr-1" />Resume</Button>
+        <DialogContent className="max-w-md p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+          <GradientHeader title="Parked sales" description="Park the current cart or resume a parked transaction." icon={<Pause className="h-5 w-5" />} />
+          <div className="px-5 sm:px-6 py-4">
+            {cart.length > 0 && (
+              <div className="space-y-2 border-b pb-3 mb-3">
+                <Label htmlFor="park-ref">Reference (optional)</Label>
+                <Input id="park-ref" value={parkRef} onChange={(e) => setParkRef(e.target.value)} placeholder="e.g. customer name" />
+                <Button className="w-full" onClick={parkSale}><Pause className="h-4 w-4 mr-2" />Park current sale</Button>
               </div>
-            ))}
+            )}
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              {parkedList.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">No parked sales.</p>
+              ) : parkedList.map((p) => (
+                <div key={p.id} className="flex items-center justify-between border rounded-lg p-2.5">
+                  <div>
+                    <p className="text-sm font-medium">{p.reference || p.customerName || 'Parked sale'}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleString()} · {p.cart?.length ?? 0} items</p>
+                  </div>
+                  <Button size="sm" onClick={() => resumeParked(p.id)}><Play className="h-3.5 w-3.5 mr-1" />Resume</Button>
+                </div>
+              ))}
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -582,21 +581,21 @@ function RegisterGate({ registers, onOpened }: { registers: { id: string; name: 
   }
 
   return (
-    <Card className="max-w-md mx-auto mt-10">
-      <CardContent className="p-6 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-lg bg-emerald-600 flex items-center justify-center">
-            <LogIn className="h-5 w-5 text-white" />
-          </div>
-          <div>
-            <h2 className="font-semibold">Open your register</h2>
-            <p className="text-sm text-muted-foreground">Count your opening float and open the register to begin selling.</p>
-          </div>
+    <Card className="max-w-md mx-auto mt-10 overflow-hidden">
+      <div className="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/60 px-6 py-4 flex items-center gap-3">
+        <div className="h-10 w-10 rounded-lg bg-gold-500 flex items-center justify-center shrink-0">
+          <LogIn className="h-5 w-5 text-navy-950" />
         </div>
+        <div>
+          <h2 className="font-semibold text-white">Open your register</h2>
+          <p className="text-sm text-white/75">Count your opening float and open the register to begin selling.</p>
+        </div>
+      </div>
+      <CardContent className="p-6 space-y-4">
         <div className="space-y-1.5">
           <Label>Register</Label>
           <Select value={registerId} onValueChange={setRegisterId}>
-            <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               {registers.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
             </SelectContent>
@@ -655,23 +654,22 @@ function PaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Wallet className="h-5 w-5 text-emerald-600" /> Take payment</DialogTitle>
-          <DialogDescription>
-            Total <span className="font-semibold text-foreground">{formatMoney(total)}</span>
-            {loyaltyRedeemAmount > 0 && <> · loyalty covers {formatMoney(loyaltyRedeemAmount)}</>}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-md p-0 gap-0 max-h-[92vh] overflow-y-auto [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader
+          title="Take payment"
+          icon={<Wallet className="h-5 w-5" />}
+          tone="green"
+          description={<>Total <span className="font-semibold text-white">{formatMoney(total)}</span>{loyaltyRedeemAmount > 0 && <> · loyalty covers {formatMoney(loyaltyRedeemAmount)}</>}</>}
+        />
 
-        <div className="space-y-3">
+        <div className="px-5 sm:px-6 py-4 space-y-3">
           {rows.map((row, i) => {
             const method = methods.find((m) => m.type === row.method);
             return (
               <div key={i} className="rounded-lg border p-3 space-y-2 bg-muted/30">
                 <div className="flex gap-2">
                   <Select value={row.method} onValueChange={(v) => setRow(i, { method: v, reference: undefined })}>
-                    <SelectTrigger className="bg-white flex-1" aria-label="Payment method"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="bg-background flex-1" aria-label="Payment method"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {methods.filter((m) => online || m.allowOffline).map((m) => (
                         <SelectItem key={m.id} value={m.type}>{m.name}</SelectItem>
@@ -731,12 +729,14 @@ function PaymentDialog({
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
-          <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={submit} disabled={submitting || paid !== total}>
-            {submitting ? 'Processing…' : <><CheckCircle2 className="h-4 w-4 mr-1.5" />Complete sale</>}
-          </Button>
-        </DialogFooter>
+        <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={submit} disabled={submitting || paid !== total}>
+              {submitting ? 'Processing…' : <><CheckCircle2 className="h-4 w-4 mr-1.5" />Complete sale</>}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -746,15 +746,16 @@ function PaymentDialog({
 function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Receipt className="h-5 w-5 text-emerald-600" />Sale complete</DialogTitle>
-          <DialogDescription>
-            {sale.org.name} · {sale.branch.name} · Receipt <span className="font-semibold text-foreground">{sale.code}</span>
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-sm p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader
+          title="Sale complete"
+          icon={<Receipt className="h-5 w-5" />}
+          tone="green"
+          description={<>{sale.org.name} · {sale.branch.name} · Receipt <span className="font-semibold text-white">{sale.code}</span></>}
+        />
 
-        <div id="receipt-print" className="receipt-print text-xs font-mono bg-white border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
+        <div className="px-5 sm:px-6 py-4">
+        <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
           <div className="text-center">
             <p className="font-bold text-sm">{sale.org.name}</p>
             <p>{sale.branch.name}</p>
@@ -794,11 +795,14 @@ function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => vo
           <div className="border-t border-dashed my-2" />
           {sale.org.receiptFooter && <div className="text-center whitespace-pre-line text-[10px]">{sale.org.receiptFooter}</div>}
         </div>
+        </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print receipt</Button>
-          <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={onClose}>Done</Button>
-        </DialogFooter>
+        <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print receipt</Button>
+            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={onClose}>Done</Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -855,12 +859,9 @@ function RegisterDialog({ open, onOpenChange, sessionId, onClosed }: {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setMode('menu'); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Register management</DialogTitle>
-          <DialogDescription>Cash movements and end-of-day cash-up.</DialogDescription>
-        </DialogHeader>
-
+      <DialogContent className="max-w-md p-0 gap-0 max-h-[92vh] overflow-y-auto [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader title="Register management" description="Cash movements and end-of-day cash-up." icon={<Wallet className="h-5 w-5" />} tone="navy" />
+        <div className="px-5 sm:px-6 py-4">
         {mode === 'menu' && (
           <div className="grid grid-cols-3 gap-2">
             <Button variant="outline" className="h-20 flex-col gap-1" onClick={() => setMode('payout')}><LogOut className="h-5 w-5" />Pay out</Button>
@@ -917,6 +918,7 @@ function RegisterDialog({ open, onOpenChange, sessionId, onClosed }: {
             </div>
           </div>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

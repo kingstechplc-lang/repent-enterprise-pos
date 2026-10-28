@@ -11,7 +11,7 @@ import {
 } from '../app/shared';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Wallet } from 'lucide-react';
 
 // ---------- types (mirror API responses) ----------
 
@@ -138,7 +138,7 @@ export default function PaymentsModule() {
         </p>
         {orgWide && (
           <Select value={branchId} onValueChange={(v) => { setBranchId(v); list.setPage(1); }}>
-            <SelectTrigger className="w-full sm:w-[190px] bg-white" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[190px] bg-background" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All branches</SelectItem>
               {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -190,7 +190,8 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
     <FormDialog
       open={!!sessionId}
       onOpenChange={(o) => !o && onClose()}
-      wide
+      size="full"
+      icon={<Wallet className="h-5 w-5" />}
       title="Register Session"
       description={detail ? `${detail.register} · ${detail.branch}` : undefined}
       footer={<button className="text-sm text-muted-foreground hover:underline" onClick={onClose}>Close</button>}
@@ -265,7 +266,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
                       <th className="text-left font-medium px-3 py-2">Type</th>
                       <th className="text-right font-medium px-3 py-2">Amount</th>
                       <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Reason</th>
-                      <th className="text-left font-medium px-3 py-2 hidden md:table-cell">By</th>
+                      <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">By</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -275,7 +276,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
                         <td className="px-3 py-2">{m.type === 'PAYIN' ? <Badge2 tone="green">pay-in</Badge2> : <Badge2 tone="amber">pay-out</Badge2>}</td>
                         <td className="px-3 py-2 text-right tabular-nums"><Money minor={m.amount} /></td>
                         <td className="px-3 py-2 hidden sm:table-cell">{m.reason ?? '—'}</td>
-                        <td className="px-3 py-2 hidden md:table-cell text-muted-foreground">{m.createdBy ?? '—'}</td>
+                        <td className="px-3 py-2 hidden sm:table-cell text-muted-foreground">{m.createdBy ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>

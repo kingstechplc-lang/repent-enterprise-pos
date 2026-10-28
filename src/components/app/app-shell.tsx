@@ -12,8 +12,9 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2 } from 'lucide-react';
+import { ThemeToggle } from './theme-toggle';
 
 // Module registry — each module is a self-contained view.
 const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
@@ -59,7 +60,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     <nav aria-label="Main navigation" className="flex flex-col gap-4 py-3">
       {groups.map((g) => (
         <div key={g.label}>
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">{g.label}</p>
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gold-300/80">{g.label}</p>
           <ul>
             {g.items.map((item) => {
               const Icon = item.icon;
@@ -70,10 +71,12 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={() => { setView(item.key); onNavigate?.(); }}
                     aria-current={active ? 'page' : undefined}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md text-left transition-colors ${
-                      active ? 'bg-emerald-600 text-white font-medium shadow-sm' : 'text-slate-700 hover:bg-muted'
+                      active
+                        ? 'bg-gold-500 text-navy-950 font-semibold shadow-sm'
+                        : 'text-navy-100/85 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-navy-950' : 'text-gold-300/70'}`} aria-hidden />
                     <span className="truncate">{item.label}</span>
                   </button>
                 </li>
@@ -117,10 +120,10 @@ export function AppShell() {
 
   if (!booted || loadingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-12 w-12 rounded-xl bg-emerald-600 flex items-center justify-center">
-            <Store className="h-6 w-6 text-white" aria-hidden />
+          <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center shadow-md">
+            <Store className="h-6 w-6 text-gold-400" aria-hidden />
           </div>
           <p className="text-sm text-muted-foreground">Loading Repent Enterprise…</p>
         </div>
@@ -135,9 +138,9 @@ export function AppShell() {
   // Desktop (lg+): fixed app shell — header, sidebar and footer stay in place;
   // only the main pane scrolls. Mobile keeps natural document scrolling.
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50/60 lg:h-screen lg:overflow-hidden">
+    <div className="min-h-screen flex flex-col bg-background lg:h-screen lg:overflow-hidden">
       {/* Header */}
-      <header className="sticky top-0 z-40 shrink-0 border-b bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 shrink-0 border-b bg-background/95 backdrop-blur">
         <div className="flex items-center gap-2 px-3 sm:px-4 h-14">
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <SheetTrigger asChild>
@@ -145,18 +148,27 @@ export function AppShell() {
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-72 overflow-y-auto">
-              <div className="px-4 pt-4 pb-2 border-b">
-                <p className="font-semibold">Repent Enterprise</p>
-                <p className="text-xs text-muted-foreground">POS &amp; Retail Management</p>
+            <SheetContent side="left" className="p-0 w-72 overflow-y-auto bg-gradient-to-b from-navy-900 to-navy-950 border-navy-800">
+              <SheetTitle className="sr-only">Main navigation</SheetTitle>
+              <SheetDescription className="sr-only">Repent Enterprise POS module navigation</SheetDescription>
+              <div className="px-4 pt-4 pb-3 border-b border-white/10">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-gold-500 flex items-center justify-center">
+                    <Store className="h-4.5 w-4.5 text-navy-950" aria-hidden />
+                  </div>
+                  <div className="leading-tight">
+                    <p className="font-semibold text-white">Repent Enterprise</p>
+                    <p className="text-[11px] text-navy-200">POS &amp; Retail Management</p>
+                  </div>
+                </div>
               </div>
               <SidebarNav onNavigate={() => setMobileNavOpen(false)} />
             </SheetContent>
           </Sheet>
 
           <div className="flex items-center gap-2 cursor-default">
-            <div className="h-8 w-8 rounded-lg bg-emerald-600 flex items-center justify-center">
-              <Store className="h-4.5 w-4.5 text-white" aria-hidden />
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center shadow-sm">
+              <Store className="h-4.5 w-4.5 text-gold-400" aria-hidden />
             </div>
             <div className="hidden sm:block leading-tight">
               <p className="font-semibold text-sm">{org?.name ?? 'Repent Enterprise'}</p>
@@ -170,7 +182,7 @@ export function AppShell() {
             <div className="hidden sm:flex items-center gap-1.5 text-sm text-muted-foreground mr-1">
               <Building2 className="h-4 w-4" aria-hidden />
               <Select value={activeBranchId ?? undefined} onValueChange={setActiveBranch}>
-                <SelectTrigger className="h-9 w-[180px] bg-white" aria-label="Select branch">
+                <SelectTrigger className="h-9 w-[180px] bg-background" aria-label="Select branch">
                   <SelectValue placeholder="Branch" />
                 </SelectTrigger>
                 <SelectContent>
@@ -179,6 +191,8 @@ export function AppShell() {
               </Select>
             </div>
           )}
+
+          <ThemeToggle />
 
           <span
             className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border ${
@@ -212,10 +226,14 @@ export function AppShell() {
       </header>
 
       <div className="flex flex-1 lg:min-h-0">
-        {/* Desktop sidebar — independently scrollable, never moves with main content */}
-        <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 border-r bg-white">
-          <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
+        {/* Desktop sidebar — brand navy, independently scrollable, never moves with main content */}
+        <aside className="hidden lg:block w-60 shrink-0 border-r border-navy-800/70 bg-gradient-to-b from-navy-900 to-navy-950">
+          <div className="h-full overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: '#2B4D88 transparent' }}>
+            <div className="h-1 bg-gradient-to-r from-gold-500 via-gold-400 to-transparent" aria-hidden />
             <SidebarNav />
+            <div className="px-3 pt-2 pb-4">
+              <p className="text-[10px] text-navy-300/60 leading-relaxed">Developed and Powered by<br /><span className="text-gold-400/80 font-medium">KINGSTECH PLC</span></p>
+            </div>
           </div>
         </aside>
 
@@ -228,10 +246,10 @@ export function AppShell() {
       </div>
 
       {/* Footer — pinned to the bottom of the viewport on desktop; natural bottom on mobile */}
-      <footer className="mt-auto shrink-0 border-t bg-white">
-        <div className="px-4 py-3 text-center text-xs text-muted-foreground">
+      <footer className="mt-auto shrink-0 border-t border-navy-900 bg-navy-950">
+        <div className="px-4 py-3 text-center text-xs text-navy-200">
           {org?.name ?? 'Repent Enterprise'} — POS &amp; Retail Management System · Developed and Powered by{' '}
-          <span className="font-semibold text-slate-700">KINGSTECH PLC</span>
+          <span className="font-semibold text-gold-400">KINGSTECH PLC</span>
         </div>
       </footer>
     </div>

@@ -3,6 +3,38 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ============================================================
+   REPENT ENTERPRISE BRAND SYSTEM
+   Brand colors: NAVY BLUE · GOLD · WHITE · GREEN
+   Developed and Powered by KINGSTECH PLC
+   ============================================================ */
+
+/* Brand scales — usable as bg-navy-800, text-gold-400, etc. */
+@theme {
+  --color-navy-50: #F0F4FB;
+  --color-navy-100: #DCE5F4;
+  --color-navy-200: #B9CCE8;
+  --color-navy-300: #8FABD9;
+  --color-navy-400: #5D85C2;
+  --color-navy-500: #3B64A6;
+  --color-navy-600: #2B4D88;
+  --color-navy-700: #1F3A6A;
+  --color-navy-800: #152A4C;
+  --color-navy-900: #0F1D3A;
+  --color-navy-950: #08122A;
+
+  --color-gold-50: #FBF7EA;
+  --color-gold-100: #F6EDC9;
+  --color-gold-200: #EDDA93;
+  --color-gold-300: #E3C35C;
+  --color-gold-400: #D9AE33;
+  --color-gold-500: #C9981F;
+  --color-gold-600: #A87B16;
+  --color-gold-700: #866014;
+  --color-gold-800: #6D4E16;
+  --color-gold-900: #5C4017;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -45,71 +77,77 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.508 0.118 165.612);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Light — white surfaces on a soft navy-tinted canvas */
+  --background: #F2F5FB;
+  --foreground: #101A2E;
+  --card: #FFFFFF;
+  --card-foreground: #101A2E;
+  --popover: #FFFFFF;
+  --popover-foreground: #101A2E;
+  /* Brand green (emerald) for primary actions */
+  --primary: #059669;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E8EDF6;
+  --secondary-foreground: #1F3A6A;
+  --muted: #E8EDF6;
+  --muted-foreground: #5D6B84;
+  /* Soft gold hover accent (brand warmth) */
+  --accent: #F6EFDA;
+  --accent-foreground: #5C4017;
+  --destructive: #E11D48;
+  --border: #E1E7F1;
+  --input: #D6DEEC;
+  --ring: #3B64A6;
+  /* Chart palette — navy, gold, green, rose, sky */
+  --chart-1: #1F3A6A;
+  --chart-2: #C9981F;
+  --chart-3: #059669;
+  --chart-4: #E11D48;
+  --chart-5: #0284C7;
+  /* Sidebar stays brand navy in BOTH themes */
+  --sidebar: #0F1D3A;
+  --sidebar-foreground: #E6EBF5;
+  --sidebar-primary: #C9981F;
+  --sidebar-primary-foreground: #08122A;
+  --sidebar-accent: #1F3A6A;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #3B64A6;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Dark — deep navy night theme */
+  --background: #0A0F20;
+  --foreground: #E7EBF4;
+  --card: #111A31;
+  --card-foreground: #E7EBF4;
+  --popover: #131D36;
+  --popover-foreground: #E7EBF4;
+  --primary: #10B981;
+  --primary-foreground: #06281E;
+  --secondary: #1B2643;
+  --secondary-foreground: #E7EBF4;
+  --muted: #1B2643;
+  --muted-foreground: #97A5C2;
+  --accent: #232F52;
+  --accent-foreground: #F0E4BC;
+  --destructive: #F43F5E;
+  --border: rgba(255, 255, 255, 0.10);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #5D85C2;
+  --chart-1: #5D85C2;
+  --chart-2: #E3C35C;
+  --chart-3: #10B981;
+  --chart-4: #FB7185;
+  --chart-5: #38BDF8;
+  --sidebar: #0F1D3A;
+  --sidebar-foreground: #E6EBF5;
+  --sidebar-primary: #C9981F;
+  --sidebar-primary-foreground: #08122A;
+  --sidebar-accent: #1F3A6A;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #5D85C2;
 }
 
 @layer base {
@@ -119,6 +157,11 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Subtle thin scrollbars for scroll panes */
+* {
+  scrollbar-width: thin;
 }
 
 /* Thermal receipt printing (58–80mm) — prints only the receipt area */

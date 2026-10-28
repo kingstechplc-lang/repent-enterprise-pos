@@ -75,7 +75,7 @@ export default function IntegrationsModule() {
         description="External provider connections. Status is reported honestly — nothing is marked connected until credentials are verified."
       />
 
-      <div className="mb-4 rounded-lg border border-slate-200 bg-white p-4 text-sm text-muted-foreground flex gap-2">
+      <div className="mb-4 rounded-lg border bg-card p-4 text-sm text-muted-foreground flex gap-2">
         <ShieldQuestion className="h-4 w-4 mt-0.5 shrink-0" />
         <span>{data.note}</span>
       </div>

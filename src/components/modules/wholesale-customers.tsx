@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, HandCoins, Pencil } from 'lucide-react';
+import { Plus, HandCoins, Pencil, Building2 } from 'lucide-react';
 
 // ---------- types ----------
 
@@ -305,7 +305,7 @@ export default function WholesaleCustomersModule() {
             </Field>
             <Field label="Price list" hint="Quantity-break pricing resolves from this list.">
               <Select value={form.priceListId} onValueChange={(v) => setForm({ ...form, priceListId: v })}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Default (product wholesale prices)</SelectItem>
                   {priceLists.map((pl) => <SelectItem key={pl.id} value={pl.id}>{pl.name}</SelectItem>)}
@@ -314,7 +314,7 @@ export default function WholesaleCustomersModule() {
             </Field>
             <Field label="Sales rep">
               <Select value={form.salesRepId} onValueChange={(v) => setForm({ ...form, salesRepId: v })}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
                   {salesReps.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
@@ -339,7 +339,7 @@ export default function WholesaleCustomersModule() {
             {editing && (
               <Field label="Account status" hint="HOLD / INACTIVE accounts cannot receive new orders.">
                 <Select value={form.wholesaleStatus} onValueChange={(v) => setForm({ ...form, wholesaleStatus: v })}>
-                  <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ACTIVE">Active</SelectItem>
                     <SelectItem value="HOLD">On hold</SelectItem>
@@ -362,7 +362,8 @@ export default function WholesaleCustomersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        wide
+        size="full"
+        icon={<Building2 className="h-5 w-5" />}
         title={detail ? detail.businessName || detail.name : 'Loading…'}
         description={detail ? `${detail.code} · ${detail.priceListName ?? 'Default pricing'} · sales rep ${detail.salesRepName ?? 'unassigned'}` : undefined}
         footer={detail && (
@@ -458,7 +459,7 @@ export default function WholesaleCustomersModule() {
                         <th className="text-left font-medium px-3 py-2">Date</th>
                         <th className="text-left font-medium px-3 py-2">Method</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Reference</th>
-                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Applied to</th>
+                        <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Applied to</th>
                         <th className="text-right font-medium px-3 py-2">Amount</th>
                       </tr>
                     </thead>
@@ -468,7 +469,7 @@ export default function WholesaleCustomersModule() {
                           <td className="px-3 py-2 text-muted-foreground">{formatDate(p.receivedAt, false)}</td>
                           <td className="px-3 py-2"><Badge2 tone="sky">{p.method}</Badge2></td>
                           <td className="px-3 py-2 hidden sm:table-cell">{p.reference ?? '—'}</td>
-                          <td className="px-3 py-2 hidden md:table-cell text-muted-foreground">
+                          <td className="px-3 py-2 hidden sm:table-cell text-muted-foreground">
                             {p.allocations.length > 0 ? p.allocations.map((a) => a.invoiceNumber).join(', ') : 'On account'}
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums font-medium"><Money minor={p.amount} /></td>
@@ -505,7 +506,7 @@ export default function WholesaleCustomersModule() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Method" required>
               <Select value={payMethod} onValueChange={setPayMethod}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CASH">Cash</SelectItem>
                   <SelectItem value="BANK">Bank transfer</SelectItem>

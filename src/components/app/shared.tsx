@@ -147,43 +147,81 @@ export function ConfirmDialog({ open, onOpenChange, title, description, onConfir
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={busy}
-            className={destructive ? 'bg-rose-600 hover:bg-rose-700 text-white' : ''}
-            onClick={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              try { await onConfirm(); onOpenChange(false); } finally { setBusy(false); }
-            }}
-          >
-            {busy ? 'Working…' : confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+      <AlertDialogContent className="p-0 gap-0">
+        <div className={`bg-gradient-to-r border-b px-6 py-4 ${destructive ? 'from-rose-800 via-rose-700 to-rose-600 border-rose-900/60' : 'from-navy-900 via-navy-800 to-navy-700 border-gold-500/60'}`}>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">{title}</AlertDialogTitle>
+            {description && <AlertDialogDescription className="text-white/75">{description}</AlertDialogDescription>}
+          </AlertDialogHeader>
+        </div>
+        <div className="px-6 py-4">
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              className={destructive ? 'bg-rose-600 hover:bg-rose-700 text-white' : ''}
+              onClick={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                try { await onConfirm(); onOpenChange(false); } finally { setBusy(false); }
+              }}
+            >
+              {busy ? 'Working…' : confirmLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-export function FormDialog({ open, onOpenChange, title, description, children, footer, wide }: {
-  open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string;
-  children: React.ReactNode; footer?: React.ReactNode; wide?: boolean;
+/** Brand gradient header for dialogs (navy with gold hairline; rose/green/gold variants available). */
+export function GradientHeader({ title, description, icon, tone = 'navy' }: {
+  title: React.ReactNode; description?: React.ReactNode; icon?: React.ReactNode; tone?: 'navy' | 'rose' | 'green' | 'gold';
 }) {
+  const grad = tone === 'rose'
+    ? 'from-rose-800 via-rose-700 to-rose-600 border-rose-900/60'
+    : tone === 'green'
+      ? 'from-emerald-800 via-emerald-700 to-emerald-600 border-emerald-900/60'
+      : tone === 'gold'
+        ? 'from-gold-600 via-gold-500 to-gold-400 border-gold-700/60'
+        : 'from-navy-900 via-navy-800 to-navy-700 border-gold-500/60';
+  return (
+    <div className={`bg-gradient-to-r ${grad} border-b px-5 sm:px-6 py-4 flex items-start gap-3`}>
+      {icon && <div className="h-9 w-9 shrink-0 rounded-lg bg-white/15 flex items-center justify-center text-gold-300">{icon}</div>}
+      <div className="min-w-0">
+        <DialogTitle className="text-white leading-snug">{title}</DialogTitle>
+        {description && <DialogDescription className="text-white/75 mt-1">{description}</DialogDescription>}
+      </div>
+    </div>
+  );
+}
+
+export function FormDialog({ open, onOpenChange, title, description, children, footer, wide, size, icon, tone }: {
+  open: boolean; onOpenChange: (o: boolean) => void; title: React.ReactNode; description?: React.ReactNode;
+  children: React.ReactNode; footer?: React.ReactNode; wide?: boolean;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'; icon?: React.ReactNode; tone?: 'navy' | 'rose' | 'green' | 'gold';
+}) {
+  // wide=true (legacy) maps to xl. Detail views should use size="2xl"/"full" so tables fit without horizontal scrolling.
+  const s = size ?? (wide ? 'xl' : 'md');
+  const sizeCls: Record<string, string> = {
+    sm: 'sm:max-w-md',
+    md: '',
+    lg: 'sm:max-w-2xl',
+    xl: 'sm:max-w-3xl',
+    '2xl': 'sm:max-w-3xl md:max-w-4xl lg:max-w-5xl',
+    full: 'sm:max-w-4xl md:max-w-5xl lg:max-w-6xl',
+  };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={wide ? 'max-w-3xl max-h-[90vh] overflow-y-auto' : 'max-w-lg max-h-[90vh] overflow-y-auto'}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        {children}
-        {footer && <DialogFooter>{footer}</DialogFooter>}
+      <DialogContent className={`p-0 gap-0 max-h-[92vh] overflow-y-auto ${sizeCls[s]} [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white`}>
+        <GradientHeader title={title} description={description} icon={icon} tone={tone} />
+        <div className="px-5 sm:px-6 py-4">{children}</div>
+        {footer && (
+          <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+            <DialogFooter>{footer}</DialogFooter>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -199,17 +237,46 @@ export function Field({ label, children, hint, required }: { label: string; chil
   );
 }
 
+/** StatCard — solid brand-colored KPI card. Each card carries its own color. */
 export function StatCard({ title, value, sub, icon, tone }: {
-  title: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode; tone?: 'default' | 'warning' | 'danger' | 'success';
+  title: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode;
+  tone?: 'navy' | 'green' | 'gold' | 'rose' | 'teal' | 'sky' | 'violet' | 'slate' | 'warning' | 'danger' | 'success' | 'default';
 }) {
-  const toneCls = tone === 'warning' ? 'text-amber-600' : tone === 'danger' ? 'text-rose-600' : tone === 'success' ? 'text-emerald-600' : '';
+  // Legacy semantic tones map onto brand colors so every KPI card is solid-colored.
+  const key = tone === 'warning' ? 'gold' : tone === 'danger' ? 'rose' : tone === 'success' ? 'green' : tone;
+  const solid: Record<string, string> = {
+    navy: 'from-navy-600 to-navy-800',
+    green: 'from-emerald-500 to-emerald-700',
+    gold: 'from-gold-500 to-gold-700',
+    rose: 'from-rose-500 to-rose-700',
+    teal: 'from-teal-500 to-teal-700',
+    sky: 'from-sky-500 to-sky-700',
+    violet: 'from-violet-500 to-violet-700',
+    slate: 'from-slate-600 to-slate-800',
+  };
+  if (key && key !== 'default' && solid[key]) {
+    return (
+      <div className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${solid[key]} p-4 text-white shadow-md`}>
+        <div className="pointer-events-none absolute -right-5 -top-5 h-20 w-20 rounded-full bg-white/10" aria-hidden />
+        <div className="pointer-events-none absolute -right-10 top-8 h-14 w-14 rounded-full bg-white/10" aria-hidden />
+        <div className="relative flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs text-white/80 font-medium uppercase tracking-wide">{title}</p>
+            <p className="text-xl font-semibold mt-1 text-white">{value}</p>
+            {sub && <p className="text-xs text-white/70 mt-1">{sub}</p>}
+          </div>
+          {icon && <div className="shrink-0 rounded-lg bg-white/20 p-2 text-white">{icon}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{title}</p>
-            <p className={`text-xl font-semibold mt-1 ${toneCls}`}>{value}</p>
+            <p className="text-xl font-semibold mt-1">{value}</p>
             {sub && <p className="text-xs text-muted-foreground mt-1">{sub}</p>}
           </div>
           {icon && <div className="text-muted-foreground/60">{icon}</div>}
@@ -281,13 +348,15 @@ export function formatQty(n: number | null | undefined): string {
   return (n ?? 0).toLocaleString('en-GH');
 }
 
-export function Badge2({ children, tone = 'slate' }: { children: React.ReactNode; tone?: 'slate' | 'green' | 'amber' | 'rose' | 'sky' }) {
+export function Badge2({ children, tone = 'slate' }: { children: React.ReactNode; tone?: 'slate' | 'green' | 'amber' | 'rose' | 'sky' | 'navy' | 'gold' }) {
   const tones = {
     slate: 'bg-slate-100 text-slate-700',
     green: 'bg-emerald-100 text-emerald-800',
     amber: 'bg-amber-100 text-amber-800',
     rose: 'bg-rose-100 text-rose-800',
     sky: 'bg-sky-100 text-sky-800',
+    navy: 'bg-navy-100 text-navy-800',
+    gold: 'bg-gold-100 text-gold-900',
   };
   return <Badge variant="outline" className={`${tones[tone]} border-transparent`}>{children}</Badge>;
 }

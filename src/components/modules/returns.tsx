@@ -70,7 +70,8 @@ function ReturnDetailDialog({ row, open, onOpenChange }: { row: ReturnRow | null
       onOpenChange={onOpenChange}
       title={`Return ${row.code}`}
       description={`Refund against receipt ${row.saleCode} · ${formatDate(row.createdAt)}`}
-      wide
+      size="full"
+      icon={<Undo2 className="h-5 w-5" />}
       footer={
         <>
           <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
@@ -186,7 +187,7 @@ function FindSaleCard({ onOpenSale }: { onOpenSale: (saleId: string) => void }) 
         <div className="max-w-md">
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input className="pl-8 bg-white" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Receipt code or customer name…" aria-label="Find a sale for return" />
+            <Input className="pl-8 bg-background" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Receipt code or customer name…" aria-label="Find a sale for return" />
             {loading && <Loader2 className="absolute right-2.5 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
         </div>
@@ -301,7 +302,7 @@ export default function ReturnsModule() {
             <div>
               <Label htmlFor="return-branch">Branch</Label>
               <Select value={branchId || 'ALL'} onValueChange={(v) => setFilter(() => setBranchId(v === 'ALL' ? '' : v))}>
-                <SelectTrigger id="return-branch" className="mt-1.5 bg-white w-full" aria-label="Branch filter"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="return-branch" className="mt-1.5 bg-background w-full" aria-label="Branch filter"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All branches</SelectItem>
                   {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -312,10 +313,10 @@ export default function ReturnsModule() {
           <div>
             <Label htmlFor="return-dates"><CalendarRange className="inline h-3.5 w-3.5 mr-1" />Date range</Label>
             <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center gap-2">
-              <Input id="return-dates" type="date" className="bg-white" value={dateFrom} max={dateTo || undefined}
+              <Input id="return-dates" type="date" className="bg-background" value={dateFrom} max={dateTo || undefined}
                 onChange={(e) => setFilter(() => setDateFrom(e.target.value))} aria-label="From date" />
               <span className="text-muted-foreground text-sm">→</span>
-              <Input type="date" className="bg-white" value={dateTo} min={dateFrom || undefined}
+              <Input type="date" className="bg-background" value={dateTo} min={dateFrom || undefined}
                 onChange={(e) => setFilter(() => setDateTo(e.target.value))} aria-label="To date" />
             </div>
           </div>

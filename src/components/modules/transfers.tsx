@@ -103,7 +103,7 @@ export default function TransfersModule() {
           <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by transfer number…" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-[190px] bg-white" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[190px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {TRANSFER_STATUS.map((s) => <SelectItem key={s} value={s}>{s.replaceAll('_', ' ').toLowerCase()}</SelectItem>)}
@@ -296,7 +296,7 @@ function CreateTransferDialog({ open, onOpenChange, onCreated }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      wide
+      size="2xl"
       title="New stock transfer"
       description="Move stock from one location to another. The source must hold the stock; it will be re-checked at dispatch."
       footer={
@@ -315,7 +315,7 @@ function CreateTransferDialog({ open, onOpenChange, onCreated }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="From location" required hint="Stock is deducted from here on dispatch.">
             <Select value={fromLocationId} onValueChange={setFromLocationId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Choose source" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Choose source" /></SelectTrigger>
               <SelectContent>
                 {locations.filter((l) => l.id !== toLocationId).map((l) => (
                   <SelectItem key={l.id} value={l.id}>{l.code} · {locationLabel(l)}</SelectItem>
@@ -325,7 +325,7 @@ function CreateTransferDialog({ open, onOpenChange, onCreated }: {
           </Field>
           <Field label="To location" required hint="Stock arrives here on receipt.">
             <Select value={toLocationId} onValueChange={setToLocationId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Choose destination" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Choose destination" /></SelectTrigger>
               <SelectContent>
                 {locations.filter((l) => l.id !== fromLocationId).map((l) => (
                   <SelectItem key={l.id} value={l.id}>{l.code} · {locationLabel(l)}</SelectItem>
@@ -353,11 +353,11 @@ function CreateTransferDialog({ open, onOpenChange, onCreated }: {
           {lines.map((l) => {
             const over = l.stock !== null && l.qty > l.stock;
             return (
-              <div key={l.key} className="grid grid-cols-12 gap-2 items-start p-2 rounded-md border bg-white">
+              <div key={l.key} className="grid grid-cols-12 gap-2 items-start p-2 rounded-md border bg-card">
                 <div className="col-span-12 sm:col-span-6">
                   <Field label="Product">
                     <Select value={l.productId} onValueChange={(v) => onPickProduct(l.key, v)}>
-                      <SelectTrigger className="bg-white"><SelectValue placeholder={productsLoading ? 'Loading…' : 'Select product'} /></SelectTrigger>
+                      <SelectTrigger className="bg-background"><SelectValue placeholder={productsLoading ? 'Loading…' : 'Select product'} /></SelectTrigger>
                       <SelectContent>
                         {products.map((opt) => (
                           <SelectItem key={opt.id} value={opt.id}>
@@ -582,7 +582,8 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
       <FormDialog
         open={!!transferId}
         onOpenChange={(o) => { if (!o && !busyAction) onClose(); }}
-        wide
+        size="full"
+        icon={<Truck className="h-5 w-5" />}
         title={detail ? `Transfer ${detail.code}` : 'Loading…'}
         description={detail ? `${locationLabel(detail.fromLocation)} → ${locationLabel(detail.toLocation)}` : undefined}
         footer={detail && (
@@ -636,7 +637,7 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
                   {i > 0 && <ArrowLeftRight className="h-3 w-3 text-muted-foreground/50 mx-0.5" />}
                   <span className={`px-2 py-1 rounded-full font-medium ${
                     detail.status === s ? 'bg-emerald-100 text-emerald-800'
-                      : stepIndex >= 0 && i < stepIndex ? 'bg-slate-100 text-slate-600'
+                      : stepIndex >= 0 && i < stepIndex ? 'bg-muted text-muted-foreground'
                       : 'bg-muted text-muted-foreground'
                   }`}>{s.replaceAll('_', ' ').toLowerCase()}</span>
                 </React.Fragment>
@@ -724,7 +725,7 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
                   <p className="text-xs text-muted-foreground">{l.sku} · requested {l.qtyRequested}</p>
                 </div>
                 <Input
-                  type="number" min={0} max={l.qtyRequested} className="w-24 text-right bg-white"
+                  type="number" min={0} max={l.qtyRequested} className="w-24 text-right bg-background"
                   value={approveQtys[l.id] ?? l.qtyRequested}
                   onChange={(e) => setApproveQtys((q) => ({ ...q, [l.id]: Math.max(0, parseInt(e.target.value, 10) || 0) }))}
                   aria-label={`Approved quantity for ${l.productName}`}
@@ -763,7 +764,7 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
                     </p>
                   </div>
                   <Input
-                    type="number" min={0} max={remaining} className="w-24 text-right bg-white"
+                    type="number" min={0} max={remaining} className="w-24 text-right bg-background"
                     value={receiveQtys[l.id] ?? remaining}
                     disabled={remaining <= 0}
                     onChange={(e) => setReceiveQtys((q) => ({ ...q, [l.id]: Math.max(0, parseInt(e.target.value, 10) || 0) }))}

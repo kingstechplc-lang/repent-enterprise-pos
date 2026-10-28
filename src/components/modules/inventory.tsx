@@ -332,7 +332,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
         <SearchInput value={q} onChange={setQ} placeholder="Search product or SKU…" />
         {orgWide && branchOpts.length > 1 && (
           <Select value={branchId || 'all'} onValueChange={changeBranch}>
-            <SelectTrigger className="bg-white" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All branches</SelectItem>
               {branchOpts.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -341,7 +341,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
         )}
         {!grouped && (
           <Select value={locationId || 'all'} onValueChange={changeLocation}>
-            <SelectTrigger className="bg-white" aria-label="Filter by location"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background" aria-label="Filter by location"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All locations</SelectItem>
               {data.locations.map((l) => (
@@ -350,7 +350,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
             </SelectContent>
           </Select>
         )}
-        <div className="flex items-center gap-4 rounded-lg border bg-white px-3 py-2">
+        <div className="flex items-center gap-4 rounded-lg border bg-card px-3 py-2">
           <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
             <Switch checked={lowOnly} onCheckedChange={(v) => { setLowOnly(v); setPage(1); }} aria-label="Show only low stock" />
             <span className="flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5 text-amber-600" /> Low stock only</span>
@@ -365,9 +365,9 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
       {/* Valuation summary (grouped view) */}
       {grouped && data.valuation && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-          <StatCard title="Products in view" value={formatQty(data.valuation.productCount)} icon={<Boxes className="h-5 w-5" />} />
-          <StatCard title="Units on hand" value={formatQty(data.valuation.totalOnHand)} sub="within the current filters" />
-          <StatCard title="Stock value at cost" value={<Money minor={data.valuation.totalValue} />} sub="total on hand × product cost" />
+          <StatCard title="Products in view" value={formatQty(data.valuation.productCount)} icon={<Boxes className="h-5 w-5" />} tone="navy" />
+          <StatCard title="Units on hand" value={formatQty(data.valuation.totalOnHand)} sub="within the current filters" tone="teal" />
+          <StatCard title="Stock value at cost" value={<Money minor={data.valuation.totalValue} />} sub="total on hand × product cost" tone="gold" />
         </div>
       )}
 
@@ -395,7 +395,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Mode">
               <Select value={adjMode} onValueChange={(v) => setAdjMode(v as 'DELTA' | 'SET')}>
-                <SelectTrigger className="bg-white" aria-label="Adjustment mode"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background" aria-label="Adjustment mode"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DELTA">Delta — add / remove</SelectItem>
                   <SelectItem value="SET">Set — counted quantity</SelectItem>
@@ -542,7 +542,7 @@ function MovementsLedger() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Search product or SKU…" />
         <Select value={type || 'all'} onValueChange={(v) => { setType(v === 'all' ? '' : v); list.setPage(1); }}>
-          <SelectTrigger className="bg-white" aria-label="Filter by movement type"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="bg-background" aria-label="Filter by movement type"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
             {STOCK_MOVEMENT_TYPES.map((t) => (
@@ -550,9 +550,9 @@ function MovementsLedger() {
             ))}
           </SelectContent>
         </Select>
-        <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} aria-label="From date" className="bg-white" />
+        <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} aria-label="From date" className="bg-background" />
         <div className="flex gap-2">
-          <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} aria-label="To date" className="bg-white" />
+          <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} aria-label="To date" className="bg-background" />
           <Button variant="outline" size="icon" aria-label="Refresh movements" onClick={() => list.refresh()}>
             <RefreshCw className="h-4 w-4" />
           </Button>

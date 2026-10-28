@@ -306,7 +306,7 @@ export default function CustomersModule() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
             <SearchInput value={search} onChange={setSearch} placeholder="Search name, phone, code or business…" />
             <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); list.setPage(1); }}>
-              <SelectTrigger className="bg-white" aria-label="Filter by type"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background" aria-label="Filter by type"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All types</SelectItem>
                 <SelectItem value="RETAIL">Retail</SelectItem>
@@ -314,7 +314,7 @@ export default function CustomersModule() {
               </SelectContent>
             </Select>
             <Select value={activeFilter} onValueChange={(v) => { setActiveFilter(v); list.setPage(1); }}>
-              <SelectTrigger className="bg-white" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="true">Active only</SelectItem>
@@ -374,7 +374,7 @@ export default function CustomersModule() {
             </Field>
             <Field label="Customer type">
               <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as 'RETAIL' | 'WHOLESALE' })}>
-                <SelectTrigger className="bg-white" aria-label="Customer type"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background" aria-label="Customer type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="RETAIL">Retail</SelectItem>
                   <SelectItem value="WHOLESALE">Wholesale</SelectItem>
@@ -385,7 +385,7 @@ export default function CustomersModule() {
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Customer group">
               <Select value={form.customerGroupId || 'none'} onValueChange={(v) => setForm({ ...form, customerGroupId: v === 'none' ? '' : v })}>
-                <SelectTrigger className="bg-white" aria-label="Customer group"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background" aria-label="Customer group"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No group</SelectItem>
                   {groups.map((g) => (
@@ -413,7 +413,7 @@ export default function CustomersModule() {
               <div className="grid sm:grid-cols-2 gap-3">
                 <Field label="Trade status">
                   <Select value={form.wholesaleStatus} onValueChange={(v) => setForm({ ...form, wholesaleStatus: v })}>
-                    <SelectTrigger className="bg-white" aria-label="Trade status"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="bg-background" aria-label="Trade status"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ACTIVE">Active</SelectItem>
                       <SelectItem value="HOLD">On hold</SelectItem>
@@ -476,7 +476,8 @@ export default function CustomersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) { setDetail(null); setRevokeType(null); } }}
-        wide
+        size="2xl"
+        icon={<Users className="h-5 w-5" />}
         title={c ? `${c.name}` : 'Loading customer…'}
         description={c ? `${c.code} · ${c.type.toLowerCase()} customer · joined ${formatDate(c.createdAt, false)}` : undefined}
       >
@@ -647,7 +648,7 @@ export default function CustomersModule() {
                   <div className="flex items-center gap-2 text-sm">
                     <Label className="text-muted-foreground">Record source</Label>
                     <Select value={consentSource} onValueChange={(v) => setConsentSource(v as 'counter' | 'phone' | 'online')}>
-                      <SelectTrigger className="w-[140px] bg-white h-8" aria-label="Consent source"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="w-[140px] bg-background h-8" aria-label="Consent source"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="counter">At counter</SelectItem>
                         <SelectItem value="phone">By phone</SelectItem>

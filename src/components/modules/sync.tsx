@@ -136,10 +136,10 @@ export default function SyncModule() {
 
       {/* Device queue summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard title="Pending sync" value={summary.pending} icon={<RefreshCw className="h-5 w-5" />} tone={summary.pending > 0 ? 'warning' : 'default'} />
-        <StatCard title="Synced (this device)" value={summary.synced} icon={<CheckCheck className="h-5 w-5" />} tone="success" />
-        <StatCard title="Rejected" value={summary.rejected} icon={<AlertTriangle className="h-5 w-5" />} tone={summary.rejected > 0 ? 'danger' : 'default'} />
-        <StatCard title="Server conflicts" value={pendingCount} icon={<CloudOff className="h-5 w-5" />} tone={pendingCount > 0 ? 'danger' : 'default'} />
+        <StatCard title="Pending sync" value={summary.pending} icon={<RefreshCw className="h-5 w-5" />} tone={summary.pending > 0 ? 'gold' : 'green'} />
+        <StatCard title="Synced (this device)" value={summary.synced} icon={<CheckCheck className="h-5 w-5" />} tone="green" />
+        <StatCard title="Rejected" value={summary.rejected} icon={<AlertTriangle className="h-5 w-5" />} tone={summary.rejected > 0 ? 'rose' : 'slate'} />
+        <StatCard title="Server conflicts" value={pendingCount} icon={<CloudOff className="h-5 w-5" />} tone={pendingCount > 0 ? 'rose' : 'navy'} />
       </div>
 
       {/* Device queue table */}
@@ -278,7 +278,7 @@ function ResolveConflictDialog({ conflict, onOpenChange, onSaved }: {
         {conflict?.payload ? (
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1.5">Original payload (preserved verbatim)</p>
-            <pre className="max-h-48 overflow-auto rounded-lg bg-slate-950 text-slate-100 text-xs p-3" style={{ scrollbarWidth: 'thin' }}>
+            <pre className="max-h-48 overflow-auto rounded-lg bg-navy-950 text-navy-50 text-xs p-3" style={{ scrollbarWidth: 'thin' }}>
               {JSON.stringify(conflict.payload as Record<string, unknown>, null, 2)}
             </pre>
           </div>

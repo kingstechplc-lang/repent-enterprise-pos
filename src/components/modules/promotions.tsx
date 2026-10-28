@@ -212,7 +212,7 @@ function PromotionFormDialog({ open, onOpenChange, editing, onSaved }: {
         <div className="grid grid-cols-2 gap-4">
           <Field label="Discount type" required>
             <Select value={type} onValueChange={(v: 'PERCENT' | 'FIXED') => { setType(v); setValue(v === 'PERCENT' ? 500 : 500); }}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="PERCENT">Percentage off</SelectItem>
                 <SelectItem value="FIXED">Fixed amount off</SelectItem>
@@ -227,7 +227,7 @@ function PromotionFormDialog({ open, onOpenChange, editing, onSaved }: {
         </div>
         <Field label="Applies to" required>
           <Select value={scope} onValueChange={(v: 'ALL' | 'CATEGORY' | 'PRODUCT') => setScope(v)}>
-            <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All products</SelectItem>
               <SelectItem value="CATEGORY">A category</SelectItem>
@@ -238,7 +238,7 @@ function PromotionFormDialog({ open, onOpenChange, editing, onSaved }: {
         {scope === 'CATEGORY' && (
           <Field label="Category" required>
             <Select value={categoryId || undefined} onValueChange={setCategoryId}>
-              <SelectTrigger className="bg-white"><SelectValue placeholder="Select a category" /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Select a category" /></SelectTrigger>
               <SelectContent className="max-h-72">
                 {categories.map((c) => (
                   <SelectItem key={c.id} value={c.id}>{c.parentName ? `${c.parentName} › ${c.name}` : c.name}</SelectItem>
@@ -253,7 +253,7 @@ function PromotionFormDialog({ open, onOpenChange, editing, onSaved }: {
               <Input value={productQ} onChange={(e) => setProductQ(e.target.value)} placeholder="Search products by name or SKU…" />
               {productsLoading && <p className="text-xs text-muted-foreground">Searching…</p>}
               <Select value={productId || undefined} onValueChange={setProductId}>
-                <SelectTrigger className="bg-white"><SelectValue placeholder={products.length === 0 ? 'No products match' : 'Select a product'} /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue placeholder={products.length === 0 ? 'No products match' : 'Select a product'} /></SelectTrigger>
                 <SelectContent className="max-h-72">
                   {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} ({p.sku})</SelectItem>)}
                 </SelectContent>
@@ -272,7 +272,7 @@ function PromotionFormDialog({ open, onOpenChange, editing, onSaved }: {
           </Field>
           <Field label="Branch" hint="Restrict to one branch or apply everywhere.">
             <Select value={branchId} onValueChange={setBranchId}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All branches</SelectItem>
                 {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -371,7 +371,7 @@ function PromotionsTab() {
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <Select value={activeFilter} onValueChange={setActiveFilter}>
-          <SelectTrigger className="w-full sm:w-[180px] bg-white" aria-label="Status filter"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[180px] bg-background" aria-label="Status filter"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="true">Active only</SelectItem>
             <SelectItem value="false">Inactive only</SelectItem>
@@ -468,7 +468,7 @@ function BundleFormDialog({ open, onOpenChange, onSaved }: {
 
   return (
     <FormDialog
-      open={open} onOpenChange={onOpenChange} wide
+      open={open} onOpenChange={onOpenChange} size="2xl"
       title="New bundle"
       description="Bundle stock is not tracked separately — selling one bundle depletes each component's stock at sale time."
       footer={
@@ -502,7 +502,7 @@ function BundleFormDialog({ open, onOpenChange, onSaved }: {
           </div>
           {loading && <p className="text-xs text-muted-foreground">Searching…</p>}
           {!loading && productQ && products.length > 0 && (
-            <div className="border rounded-lg divide-y max-h-40 overflow-y-auto bg-white">
+            <div className="border rounded-lg divide-y max-h-40 overflow-y-auto bg-card">
               {products.slice(0, 8).map((p) => (
                 <button key={p.id} type="button" className="w-full flex items-center justify-between px-3 py-2 text-sm text-left hover:bg-muted/50"
                   onClick={() => { addComponent(p); setProductQ(''); }}>

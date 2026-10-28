@@ -235,7 +235,7 @@ export default function SuppliersModule() {
           <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by name, phone or contact person…" />
         </div>
         <Select value={activeFilter} onValueChange={(v) => setActiveFilter(v as 'all' | 'true' | 'false')}>
-          <SelectTrigger className="w-full sm:w-[150px] bg-white" aria-label="Filter by status">
+          <SelectTrigger className="w-full sm:w-[150px] bg-background" aria-label="Filter by status">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -303,7 +303,8 @@ export default function SuppliersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        wide
+        size="full"
+        icon={<Store className="h-5 w-5" />}
         title={detail?.name ?? 'Loading…'}
         description="Purchase history, payments and outstanding balance."
         footer={detail && (
@@ -370,7 +371,7 @@ export default function SuppliersModule() {
                         <th className="text-left font-medium px-3 py-2">Code</th>
                         <th className="text-left font-medium px-3 py-2">Status</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Created</th>
-                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">Lines</th>
+                        <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Lines</th>
                         <th className="text-right font-medium px-3 py-2">Total</th>
                       </tr>
                     </thead>
@@ -380,7 +381,7 @@ export default function SuppliersModule() {
                           <td className="px-3 py-2 font-medium">{po.code}</td>
                           <td className="px-3 py-2"><StatusBadge status={po.status} /></td>
                           <td className="px-3 py-2 text-muted-foreground hidden sm:table-cell">{formatDate(po.createdAt, false)}</td>
-                          <td className="px-3 py-2 hidden md:table-cell">{po.lineCount} · {po.qtyReceived}/{po.qtyOrdered} rcv</td>
+                          <td className="px-3 py-2 hidden sm:table-cell">{po.lineCount} · {po.qtyReceived}/{po.qtyOrdered} rcv</td>
                           <td className="px-3 py-2 text-right"><Money minor={po.total} /></td>
                         </tr>
                       ))}
@@ -402,8 +403,8 @@ export default function SuppliersModule() {
                         <th className="text-left font-medium px-3 py-2">Date</th>
                         <th className="text-left font-medium px-3 py-2">Method</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Reference</th>
-                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">PO</th>
-                        <th className="text-left font-medium px-3 py-2 hidden lg:table-cell">By</th>
+                        <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">PO</th>
+                        <th className="text-left font-medium px-3 py-2 hidden md:table-cell">By</th>
                         <th className="text-right font-medium px-3 py-2">Amount</th>
                       </tr>
                     </thead>
@@ -413,8 +414,8 @@ export default function SuppliersModule() {
                           <td className="px-3 py-2 text-muted-foreground">{formatDate(p.paidAt)}</td>
                           <td className="px-3 py-2"><Badge2 tone="sky">{p.method}</Badge2></td>
                           <td className="px-3 py-2 hidden sm:table-cell">{p.reference ?? '—'}</td>
-                          <td className="px-3 py-2 hidden md:table-cell">{p.purchaseOrderCode ?? '—'}</td>
-                          <td className="px-3 py-2 hidden lg:table-cell">{p.createdBy ?? '—'}</td>
+                          <td className="px-3 py-2 hidden sm:table-cell">{p.purchaseOrderCode ?? '—'}</td>
+                          <td className="px-3 py-2 hidden md:table-cell">{p.createdBy ?? '—'}</td>
                           <td className="px-3 py-2 text-right font-medium"><Money minor={p.amount} /></td>
                         </tr>
                       ))}
@@ -449,7 +450,7 @@ export default function SuppliersModule() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Method" required>
               <Select value={payMethod} onValueChange={setPayMethod}>
-                <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CASH">Cash</SelectItem>
                   <SelectItem value="BANK">Bank transfer</SelectItem>
@@ -463,7 +464,7 @@ export default function SuppliersModule() {
           </div>
           <Field label="Apply to purchase order" hint="Optional — links the payment to a specific order.">
             <Select value={payPO} onValueChange={setPayPO}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">General payment (no PO)</SelectItem>
                 {(detail?.purchaseOrders ?? []).map((po) => (

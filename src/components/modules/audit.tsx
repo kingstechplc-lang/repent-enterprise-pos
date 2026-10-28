@@ -74,22 +74,22 @@ export default function AuditModule() {
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5 mb-3">
         <SearchInput value={q} onChange={setQ} placeholder="Search action, entity, reason…" />
         <Select value={action} onValueChange={(v) => { setAction(v); setPage(1); }}>
-          <SelectTrigger className="bg-white" aria-label="Action filter"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="bg-background" aria-label="Action filter"><SelectValue /></SelectTrigger>
           <SelectContent className="max-h-72">
             <SelectItem value="ALL">All actions</SelectItem>
             {actions.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={outcome} onValueChange={(v) => { setOutcome(v); setPage(1); }}>
-          <SelectTrigger className="bg-white" aria-label="Outcome filter"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="bg-background" aria-label="Outcome filter"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All outcomes</SelectItem>
             <SelectItem value="SUCCESS">Success only</SelectItem>
             <SelectItem value="FAILURE">Failures only</SelectItem>
           </SelectContent>
         </Select>
-        <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} aria-label="From date" className="bg-white" />
-        <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} aria-label="To date" className="bg-white" />
+        <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} aria-label="From date" className="bg-background" />
+        <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} aria-label="To date" className="bg-background" />
       </div>
 
       {loading ? (
@@ -128,7 +128,7 @@ export default function AuditModule() {
                     </div>
                   </button>
                   {isOpen && hasMeta && (
-                    <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-slate-950 text-slate-100 text-xs p-3" style={{ scrollbarWidth: 'thin' }}>
+                    <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-navy-950 text-navy-50 text-xs p-3" style={{ scrollbarWidth: 'thin' }}>
                       {JSON.stringify(r.meta, null, 2)}
                     </pre>
                   )}

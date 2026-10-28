@@ -196,10 +196,10 @@ export default function ExpensesModule() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard title="Submitted (month)" value={<Money minor={st.SUBMITTED ?? 0} />} sub={`${summary?.counts.SUBMITTED ?? 0} awaiting approval`} icon={<ReceiptText className="h-5 w-5" />} tone="warning" />
-        <StatCard title="Approved (month)" value={<Money minor={st.APPROVED ?? 0} />} sub={`${summary?.counts.APPROVED ?? 0} ready to pay`} icon={<Check className="h-5 w-5" />} />
-        <StatCard title="Paid (month)" value={<Money minor={st.PAID ?? 0} />} sub={`${summary?.counts.PAID ?? 0} payments posted`} icon={<Wallet className="h-5 w-5" />} tone="success" />
-        <StatCard title="Rejected (month)" value={<Money minor={st.REJECTED ?? 0} />} sub={`${summary?.counts.REJECTED ?? 0} declined`} icon={<X className="h-5 w-5" />} tone="danger" />
+        <StatCard title="Submitted (month)" value={<Money minor={st.SUBMITTED ?? 0} />} sub={`${summary?.counts.SUBMITTED ?? 0} awaiting approval`} icon={<ReceiptText className="h-5 w-5" />} tone="gold" />
+        <StatCard title="Approved (month)" value={<Money minor={st.APPROVED ?? 0} />} sub={`${summary?.counts.APPROVED ?? 0} ready to pay`} icon={<Check className="h-5 w-5" />} tone="sky" />
+        <StatCard title="Paid (month)" value={<Money minor={st.PAID ?? 0} />} sub={`${summary?.counts.PAID ?? 0} payments posted`} icon={<Wallet className="h-5 w-5" />} tone="green" />
+        <StatCard title="Rejected (month)" value={<Money minor={st.REJECTED ?? 0} />} sub={`${summary?.counts.REJECTED ?? 0} declined`} icon={<X className="h-5 w-5" />} tone="rose" />
       </div>
 
       <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); list.setPage(1); }} className="mb-3">
@@ -217,7 +217,7 @@ export default function ExpensesModule() {
           <SearchInput value={list.q} onChange={(v) => { list.setQ(v); list.setPage(1); }} placeholder="Search description or payee…" />
         </div>
         <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); list.setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-[190px] bg-white" aria-label="Filter by category"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[190px] bg-background" aria-label="Filter by category"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
             {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -225,7 +225,7 @@ export default function ExpensesModule() {
         </Select>
         {orgWide && (
           <Select value={branchId} onValueChange={(v) => { setBranchId(v); list.setPage(1); }}>
-            <SelectTrigger className="w-full sm:w-[170px] bg-white" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[170px] bg-background" aria-label="Filter by branch"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All branches</SelectItem>
               {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -233,8 +233,8 @@ export default function ExpensesModule() {
           </Select>
         )}
         <div className="flex gap-2">
-          <Input type="date" className="bg-white w-full sm:w-auto" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} />
-          <Input type="date" className="bg-white w-full sm:w-auto" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} />
+          <Input type="date" className="bg-background w-full sm:w-auto" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} />
+          <Input type="date" className="bg-background w-full sm:w-auto" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} />
         </div>
       </div>
 
@@ -390,7 +390,7 @@ function CreateExpenseDialog({
       <div className="grid gap-4">
         <Field label="Category" required>
           <Select value={categoryId} onValueChange={setCategoryId}>
-            <SelectTrigger className="bg-white" aria-label="Expense category"><SelectValue placeholder="Select a category" /></SelectTrigger>
+            <SelectTrigger className="bg-background" aria-label="Expense category"><SelectValue placeholder="Select a category" /></SelectTrigger>
             <SelectContent>
               {categories.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
@@ -405,19 +405,19 @@ function CreateExpenseDialog({
             <MoneyInput value={amount} onChange={setAmount} autoFocus />
           </Field>
           <Field label="Date" required>
-            <Input type="date" className="bg-white" value={date} onChange={(e) => setDate(e.target.value)} />
+            <Input type="date" className="bg-background" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
         <Field label="Description" required>
-          <Input className="bg-white" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Fuel for delivery van" />
+          <Input className="bg-background" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Fuel for delivery van" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Payee">
-            <Input className="bg-white" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Who was paid" />
+            <Input className="bg-background" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Who was paid" />
           </Field>
           <Field label="Payment method" required>
             <Select value={method} onValueChange={setMethod}>
-              <SelectTrigger className="bg-white" aria-label="Payment method"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background" aria-label="Payment method"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {EXPENSE_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
               </SelectContent>
@@ -426,12 +426,12 @@ function CreateExpenseDialog({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Reference">
-            <Input className="bg-white" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Receipt / voucher no." />
+            <Input className="bg-background" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Receipt / voucher no." />
           </Field>
           {branches.length > 0 ? (
             <Field label="Branch" hint="Leave as org-wide for head-office costs.">
               <Select value={branchId || 'org'} onValueChange={(v) => setBranchId(v === 'org' ? '' : v)}>
-                <SelectTrigger className="bg-white" aria-label="Branch"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="bg-background" aria-label="Branch"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="org">Org-wide (no branch)</SelectItem>
                   {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
@@ -440,12 +440,12 @@ function CreateExpenseDialog({
             </Field>
           ) : (
             <Field label="Branch">
-              <Input disabled className="bg-white" value={forcedBranchName ?? 'Org-wide'} />
+              <Input disabled className="bg-background" value={forcedBranchName ?? 'Org-wide'} />
             </Field>
           )}
         </div>
         <Field label="Note">
-          <Textarea className="bg-white" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional details" />
+          <Textarea className="bg-background" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional details" />
         </Field>
       </div>
     </FormDialog>
@@ -513,14 +513,14 @@ function CreateCategoryDialog({
     >
       <div className="grid gap-4">
         <Field label="Name" required>
-          <Input className="bg-white" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cleaning Supplies" />
+          <Input className="bg-background" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cleaning Supplies" />
         </Field>
         <Field
           label="Expense account"
           hint={accountsAvailable ? 'Unlinked categories post to 6900 Other Expenses.' : 'Account codes are unavailable (requires accounting.view) — this category will post to 6900 Other Expenses.'}
         >
           <Select value={accountCode} onValueChange={setAccountCode} disabled={!accountsAvailable}>
-            <SelectTrigger className="bg-white" aria-label="Expense account"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background" aria-label="Expense account"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Not linked (6900 Other)</SelectItem>
               {accounts.map((a) => <SelectItem key={a.id} value={a.code}>{a.code} — {a.name}</SelectItem>)}
@@ -578,7 +578,7 @@ function RejectExpenseDialog({ target, onClose, onDone }: { target: ExpenseRow |
       }
     >
       <Field label="Reason" required>
-        <Textarea className="bg-white" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this expense being rejected?" />
+        <Textarea className="bg-background" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this expense being rejected?" />
       </Field>
     </FormDialog>
   );

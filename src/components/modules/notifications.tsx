@@ -110,7 +110,7 @@ export default function NotificationsModule() {
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
         <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-[180px] bg-white" aria-label="Type filter"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[180px] bg-background" aria-label="Type filter"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All types</SelectItem>
             <SelectItem value="INFO">Info</SelectItem>
@@ -210,7 +210,7 @@ function AnnounceDialog({ open, onOpenChange, onSaved }: {
         </Field>
         <Field label="Type" required>
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="INFO">Info</SelectItem>
               <SelectItem value="WARNING">Warning</SelectItem>

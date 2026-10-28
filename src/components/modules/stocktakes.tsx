@@ -99,7 +99,7 @@ export default function StocktakesModule() {
           <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by count number…" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-[190px] bg-white" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[190px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {STOCKTAKE_STATUS.map((s) => <SelectItem key={s} value={s}>{s.replaceAll('_', ' ').toLowerCase()}</SelectItem>)}
@@ -233,7 +233,7 @@ function CreateStocktakeDialog({ open, onOpenChange, onCreated }: {
       <div className="space-y-3">
         <Field label="Location" required>
           <Select value={locationId} onValueChange={setLocationId}>
-            <SelectTrigger className="bg-white"><SelectValue placeholder="Choose the location to count" /></SelectTrigger>
+            <SelectTrigger className="bg-background"><SelectValue placeholder="Choose the location to count" /></SelectTrigger>
             <SelectContent>
               {locations.map((l) => (
                 <SelectItem key={l.id} value={l.id}>
@@ -246,7 +246,7 @@ function CreateStocktakeDialog({ open, onOpenChange, onCreated }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Count type">
             <Select value={type} onValueChange={(v) => setType(v as 'FULL' | 'PARTIAL')}>
-              <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="FULL">Full count (all stocked products)</SelectItem>
                 <SelectItem value="PARTIAL">Partial count (selected products)</SelectItem>
@@ -269,7 +269,7 @@ function CreateStocktakeDialog({ open, onOpenChange, onCreated }: {
               <span className="text-xs text-muted-foreground">{selectedProducts.size} selected</span>
             </div>
             <SearchInput value={productQ} onChange={setProductQ} placeholder="Search products…" />
-            <div className="max-h-56 overflow-y-auto rounded-md border bg-white" style={{ scrollbarWidth: 'thin' }}>
+            <div className="max-h-56 overflow-y-auto rounded-md border bg-card" style={{ scrollbarWidth: 'thin' }}>
               {products.length === 0 ? (
                 <p className="text-sm text-muted-foreground p-3 text-center">No products match the search.</p>
               ) : products.map((p) => (
@@ -427,7 +427,8 @@ function StocktakeDetailDialog({ stocktakeId, onClose, onChanged }: {
       <FormDialog
         open={!!stocktakeId}
         onOpenChange={(o) => { if (!o && !busyAction && !dirty) onClose(); }}
-        wide
+        size="full"
+        icon={<ClipboardList className="h-5 w-5" />}
         title={detail ? `Stocktake ${detail.code}` : 'Loading…'}
         description={detail
           ? `${detail.location.name} · ${detail.type === 'FULL' ? 'full count' : 'partial count'}${detail.isBlind ? ' · blind' : ''} · created by ${detail.createdByName ?? '—'} ${formatDate(detail.createdAt)}`
@@ -510,7 +511,7 @@ function StocktakeDetailDialog({ stocktakeId, onClose, onChanged }: {
                           {counting ? (
                             <Input
                               type="number" min={0} inputMode="numeric"
-                              className="w-24 text-right bg-white ml-auto"
+                              className="w-24 text-right bg-background ml-auto"
                               value={local}
                               placeholder="—"
                               onChange={(e) => { setCounts((c) => ({ ...c, [l.id]: e.target.value })); setDirty(true); }}

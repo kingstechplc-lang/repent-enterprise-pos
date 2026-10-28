@@ -262,23 +262,23 @@ function AddAccountDialog({ open, onOpenChange, onAdded }: { open: boolean; onOp
       <div className="grid gap-4">
         <div className="grid grid-cols-[130px_1fr] gap-3">
           <Field label="Code" required>
-            <Input className="bg-white font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6060" />
+            <Input className="bg-background font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6060" />
           </Field>
           <Field label="Name" required>
-            <Input className="bg-white" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Professional Fees" />
+            <Input className="bg-background" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Professional Fees" />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Type" required>
             <Select value={type} onValueChange={setType}>
-              <SelectTrigger className="bg-white" aria-label="Account type"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="bg-background" aria-label="Account type"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ACCOUNT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
           <Field label="Subtype" hint="Optional, e.g. Operating">
-            <Input className="bg-white" value={subtype} onChange={(e) => setSubtype(e.target.value)} />
+            <Input className="bg-background" value={subtype} onChange={(e) => setSubtype(e.target.value)} />
           </Field>
         </div>
       </div>
@@ -335,7 +335,7 @@ function JournalTab({ accounts }: { accounts: AccountRow[] }) {
           <SearchInput value={list.q} onChange={(v) => { list.setQ(v); list.setPage(1); }} placeholder="Search memo or reference…" />
         </div>
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); list.setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-[150px] bg-white" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[150px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="POSTED">Posted</SelectItem>
@@ -343,15 +343,15 @@ function JournalTab({ accounts }: { accounts: AccountRow[] }) {
           </SelectContent>
         </Select>
         <Select value={accountFilter} onValueChange={(v) => { setAccountFilter(v); list.setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-[210px] bg-white" aria-label="Filter by account"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[210px] bg-background" aria-label="Filter by account"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All accounts</SelectItem>
             {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.code} — {a.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <div className="flex gap-2">
-          <Input type="date" className="bg-white w-full sm:w-auto" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} />
-          <Input type="date" className="bg-white w-full sm:w-auto" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} />
+          <Input type="date" className="bg-background w-full sm:w-auto" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); list.setPage(1); }} />
+          <Input type="date" className="bg-background w-full sm:w-auto" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); list.setPage(1); }} />
         </div>
         {canManage && (
           <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />New Entry</Button>
@@ -439,7 +439,8 @@ function JournalDetailDialog({ entryId, onClose, onReversed }: { entryId: string
       <FormDialog
         open={!!entryId}
         onOpenChange={(o) => !o && onClose()}
-        wide
+        size="full"
+        icon={<ArrowLeftRight className="h-5 w-5" />}
         title="Journal Entry"
         description={entry ? `${formatDate(entry.entryDate, false)} · ${entry.refType ?? 'Manual'} · ${entry.source.toLowerCase()}` : undefined}
         footer={
@@ -524,7 +525,7 @@ function JournalDetailDialog({ entryId, onClose, onReversed }: { entryId: string
         }
       >
         <Field label="Reason" required hint="Recorded in the audit log and on the reversal memo.">
-          <Textarea className="bg-white" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Posted to the wrong account" />
+          <Textarea className="bg-background" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Posted to the wrong account" />
         </Field>
       </FormDialog>
     </>
@@ -601,7 +602,7 @@ function ManualEntryDialog({
     <FormDialog
       open={open}
       onOpenChange={(o) => { if (!busy) onOpenChange(o); }}
-      wide
+      size="2xl"
       title="New Journal Entry"
       description="Manual double-entry posting. Debits must equal credits before the entry can be saved."
       footer={
@@ -623,10 +624,10 @@ function ManualEntryDialog({
       <div className="grid gap-4">
         <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-3">
           <Field label="Date" required>
-            <Input type="date" className="bg-white" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} />
+            <Input type="date" className="bg-background" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} />
           </Field>
           <Field label="Memo" required>
-            <Input className="bg-white" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="e.g. Depreciation for March" />
+            <Input className="bg-background" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="e.g. Depreciation for March" />
           </Field>
         </div>
 
@@ -643,7 +644,7 @@ function ManualEntryDialog({
               return (
                 <div key={i} className={`grid grid-cols-[1fr_110px_110px_36px] gap-2 px-3 py-2 items-center ${bad ? 'bg-rose-50/60' : ''}`}>
                   <Select value={l.accountId || 'none'} onValueChange={(v) => setLine(i, { accountId: v === 'none' ? '' : v })}>
-                    <SelectTrigger className="bg-white h-9" aria-label={`Line ${i + 1} account`}>
+                    <SelectTrigger className="bg-background h-9" aria-label={`Line ${i + 1} account`}>
                       <SelectValue placeholder="Select account" />
                     </SelectTrigger>
                     <SelectContent>
@@ -805,10 +806,10 @@ function ProfitLossReport() {
       <PrintStyles />
       <div className="flex flex-col sm:flex-row sm:items-end gap-2 mb-3">
         <Field label="From">
-          <Input type="date" className="bg-white" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input type="date" className="bg-background" value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
         <Field label="To">
-          <Input type="date" className="bg-white" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Input type="date" className="bg-background" value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Button variant="outline" className="sm:ml-auto" onClick={() => window.print()} disabled={!data}>
           <Printer className="h-4 w-4" /> Print
@@ -904,13 +905,13 @@ function GeneralLedgerReport({ accounts }: { accounts: AccountRow[] }) {
     <div>
       <div className="flex flex-col sm:flex-row gap-2 mb-3">
         <Select value={accountId} onValueChange={setAccountId}>
-          <SelectTrigger className="w-full sm:w-[260px] bg-white" aria-label="Account"><SelectValue placeholder="Select an account" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[260px] bg-background" aria-label="Account"><SelectValue placeholder="Select an account" /></SelectTrigger>
           <SelectContent>
             {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.code} — {a.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Input type="date" className="bg-white w-full sm:w-auto" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <Input type="date" className="bg-white w-full sm:w-auto" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <Input type="date" className="bg-background w-full sm:w-auto" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Input type="date" className="bg-background w-full sm:w-auto" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
 
       {loading ? (

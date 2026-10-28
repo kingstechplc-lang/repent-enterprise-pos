@@ -171,14 +171,14 @@ export default function LoyaltyModule() {
         </div>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-          <StatCard title="Members" value={totals?.accounts ?? 0} sub="enrolled loyalty accounts" icon={<Users className="h-5 w-5" />} />
-          <StatCard title="Points outstanding" value={(totals?.pointsOutstanding ?? 0).toLocaleString('en-GH')} sub="unredeemed points" icon={<Coins className="h-5 w-5" />} />
-          <StatCard title="Liability value" value={<Money minor={totals?.liabilityValueMinor ?? 0} />} sub="points × point value" icon={<Scale className="h-5 w-5" />} />
+          <StatCard title="Members" value={totals?.accounts ?? 0} sub="enrolled loyalty accounts" icon={<Users className="h-5 w-5" />} tone="navy" />
+          <StatCard title="Points outstanding" value={(totals?.pointsOutstanding ?? 0).toLocaleString('en-GH')} sub="unredeemed points" icon={<Coins className="h-5 w-5" />} tone="gold" />
+          <StatCard title="Liability value" value={<Money minor={totals?.liabilityValueMinor ?? 0} />} sub="points × point value" icon={<Scale className="h-5 w-5" />} tone="rose" />
           <StatCard
             title="Programme"
             value={config?.enabled ? 'Enabled' : 'Disabled'}
             sub={config ? `${config.earnPointsPerCedi} pt / GH₵1 · min redeem ${config.minRedeemPoints}` : undefined}
-            tone={config?.enabled ? 'success' : 'warning'}
+            tone={config?.enabled ? 'green' : 'gold'}
             icon={<Heart className="h-5 w-5" />}
           />
         </div>
@@ -194,7 +194,7 @@ export default function LoyaltyModule() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
               <div className="space-y-1.5">
                 <Label htmlFor="loyalty-enabled">Programme enabled</Label>
-                <div className="flex items-center gap-2 h-9 rounded-lg border bg-white px-3">
+                <div className="flex items-center gap-2 h-9 rounded-lg border bg-card px-3">
                   <Switch id="loyalty-enabled" checked={draft.enabled} onCheckedChange={(v) => setDraft({ ...draft, enabled: v })} aria-label="Enable loyalty programme" />
                   <span className="text-sm text-muted-foreground">{draft.enabled ? 'Earning & redeeming active' : 'Paused'}</span>
                 </div>
