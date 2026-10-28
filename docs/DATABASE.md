@@ -2,7 +2,7 @@
 
 Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
-The data layer is **Prisma 6** over **SQLite** (`db/custom.db`, datasource `env("DATABASE_URL")`), with **66 models** in `prisma/schema.prisma`. The schema was deliberately written to be **portable to PostgreSQL (Neon)** — see the migration path in §7.
+The data layer is **Prisma 6** over **PostgreSQL (Neon)** (datasource `env("DATABASE_URL")` pooled + `env("DIRECT_URL")` direct), with **66 models** in `prisma/schema.prisma`. The system was originally built on SQLite and migrated to PostgreSQL without model changes — see the migration record in §7.
 
 ## 1. Binding conventions (stated in the schema header)
 
@@ -58,28 +58,29 @@ Rules: entries are **immutable — no deletes, corrections only via reversal** (
 
 `Counter` (unique per `orgId + key`) holds the last sequence value; `nextCode()` increments it **atomically** (single upsert) inside the caller's transaction and returns the formatted code. Codes in use: `RCP-000001` receipts, `RET-` returns, `PO-` purchase orders, `GR-` goods receipts, `TRF-` transfers, `CNT-` stocktakes, `WSO-` wholesale orders, `INV-` invoices, `CN-` credit notes, plus `ADJ-`/`WOF-` used as movement references for adjustments and write-offs.
 
-## 7. SQLite → PostgreSQL (Neon) migration path
+## 7. SQLite → PostgreSQL (Neon) migration — COMPLETED
 
-The original platform request was Neon PostgreSQL; the build environment mandates the Prisma SQLite client. The schema is written to make the switch a **configuration change, not a rewrite** — no SQLite-only types are used, money is integer, enums are strings, and all timestamps are `DateTime`:
+The system was originally built on SQLite (sandbox constraint) and **has been migrated to Neon PostgreSQL** (`ep-fragrant-heart-b5mwvnpu`, database `neondb`). The migration was a configuration change, not a rewrite — money was always integer, enums were always strings, and all timestamps were `DateTime`:
 
-1. **Change the provider** in `prisma/schema.prisma`:
+1. **Provider switched** in `prisma/schema.prisma`:
    ```prisma
    datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")        // Neon POOLED connection string (-pooler)
+     provider  = "postgresql"
+     url       = env("DATABASE_URL")        // Neon POOLED connection string (-pooler) + pgbouncer=true
      directUrl = env("DIRECT_URL")         // Neon DIRECT connection string
    }
    ```
-2. **Set the URLs** in `.env` (see `.env.example`): `DATABASE_URL` = the Neon pooled endpoint (`…-pooler.…neon.tech/…?sslmode=require`) used by the app at runtime; `DIRECT_URL` = the direct endpoint used by the Prisma CLI for migrations/schema pushes (Neon's pooled endpoint does not support advisory locks used by `migrate`).
-3. **Generate + migrate**:
-   ```bash
-   bun run db:generate
-   bunx prisma migrate dev --name init_postgres   # or: prisma db push for a first deployment
-   ```
-4. **Migrate the data.** For a go-live with existing SQLite data, export/import table-by-table (both schemas are structurally identical) or re-run `prisma/seed.ts` against the new database for a fresh start. Verify row counts and that the trial balance still balances.
-5. **Serverless connection hygiene (Vercel + Neon)**: always use the pooled URL for runtime queries (via `DATABASE_URL`), keep `DIRECT_URL` for migrations only, and rely on Prisma's built-in connection pooling rather than long-lived clients. The `db.ts` singleton already caches one `PrismaClient` per process, which is the correct pattern for serverless functions.
+2. **URLs** — see `.env.example`: `DATABASE_URL` = pooled endpoint (runtime, serverless-safe); `DIRECT_URL` = direct endpoint (migrations, local dev).
+3. **Schema created** with `prisma db push` against the direct endpoint, then seeded with `prisma/seed.ts`.
+4. **SQL-dialect fixes applied and verified** (SQLite → PostgreSQL differences found in raw queries):
+   - unquoted identifiers fold to lowercase in PostgreSQL — raw SQL now quotes table/alias names (`FROM "Product"`);
+   - SQLite `date(x/1000, 'unixepoch')` replaced with `to_char(created_at, 'YYYY-MM-DD')`;
+   - PostgreSQL does not allow `GROUP BY <select-alias>` — replaced with ordinal `GROUP BY 1`;
+   - `boolean = 1` comparisons replaced with `= TRUE`;
+   - Prisma `contains` filters gained `mode: 'insensitive'` everywhere (47 call sites) to preserve SQLite-like case-insensitive search.
+5. **Serverless connection hygiene (Vercel + Neon)**: the pooled URL is used at runtime (with `pgbouncer=true`), `DIRECT_URL` is for migrations, and `src/lib/db.ts` caches one `PrismaClient` per process — the correct pattern for serverless functions.
 
-Everything else (models, indexes, unique constraints, application code) is unchanged — `Int` money and string enums behave identically on PostgreSQL.
+The migration was verified end-to-end against the live database: authentication, all module list endpoints, the POS sale write path (receipt + FEFO stock ledger + balanced journal + register session totals), idempotent checkout replay, case-insensitive search in both directions, and the reports engine.
 
 ---
 

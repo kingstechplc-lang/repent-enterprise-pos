@@ -33,18 +33,29 @@ Everything is **multi-branch aware** (users see only their branch unless org-wid
 
 - **Next.js 16 (App Router)** + **React 19** + **TypeScript** (strict)
 - **Tailwind CSS 4** + **shadcn/ui** component library
-- **Prisma 6** with **SQLite** (`db/custom.db`) — 66 models, PostgreSQL-portable schema
+- **Prisma 6** + **PostgreSQL (Neon)** — 66 models (migrated from SQLite; provider is `postgresql` in `prisma/schema.prisma` with a `directUrl` for migrations)
 - **Zod 4** validation, **Zustand** state, **TanStack Query**, **recharts**, **sonner** toasts
 - Custom session auth (Node `crypto` scrypt + DB-backed sessions) — no third-party auth dependency
 - PWA: `public/manifest.webmanifest` + service worker (`public/sw.js`) for offline app shell
 - Runtime: **Bun** (also works with Node for production hosts)
 
+## Live deployment
+
+| Component | Value |
+|---|---|
+| Source (private) | https://github.com/kingstechplc-lang/repent-enterprise-pos |
+| Production app | https://repent-enterprise-pos.vercel.app |
+| Database | Neon PostgreSQL (`ep-fragrant-heart-b5mwvnpu`, `neondb`) — pooled endpoint for the app, direct endpoint for migrations |
+| Hosting | Vercel (Next.js framework, connected to GitHub — every push to `main` auto-deploys) |
+
+Environment variables on Vercel: `DATABASE_URL` (pooled Neon URL, `pgbouncer=true`), `DIRECT_URL` (direct Neon URL). Local development reads the same variables from `.env`.
+
 ## Quick start
 
 ```bash
-bun install                # install dependencies
-cp .env.example .env       # set DATABASE_URL (SQLite path or Neon PostgreSQL — see .env.example)
-bun run db:push            # create the schema (prisma db push)
+bun install                # install dependencies (runs `prisma generate` via postinstall)
+cp .env.example .env       # set DATABASE_URL + DIRECT_URL (Neon PostgreSQL)
+bun run db:push            # create the schema (prisma db push, uses DIRECT_URL)
 bun run db:seed            # seed org, branches, roles, chart of accounts, 24 products with stock
 bun run dev                # start on http://localhost:3000
 ```
@@ -70,7 +81,7 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 | Document | Contents |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | SPA + API design, lib layer, module registry, permissions, transactions, idempotency |
-| [docs/DATABASE.md](docs/DATABASE.md) | Schema by domain, money-as-integer convention, stock ledger, accounting design, SQLite→Neon migration path |
+| [docs/DATABASE.md](docs/DATABASE.md) | Schema by domain, money-as-integer convention, stock ledger, accounting design, SQLite→PostgreSQL migration record |
 | [docs/SECURITY.md](docs/SECURITY.md) | Auth, RBAC, branch isolation, audit trail, maternal-data privacy |
 | [docs/OFFLINE-SYNC.md](docs/OFFLINE-SYNC.md) | PWA, IndexedDB queue, idempotent sync, conflict handling |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Running here, Vercel + Neon, general Node hosts |
@@ -80,11 +91,9 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 
 ## Honest environment notes
 
-This build was produced inside a sandboxed preview environment with platform constraints that are disclosed here (and in the linked docs) rather than hidden:
-
-1. **SQLite instead of Neon PostgreSQL.** The platform mandates the Prisma SQLite client. The schema deliberately avoids SQLite-only features and stores all money as integer minor units, so switching to PostgreSQL/Neon is a provider change plus `prisma migrate` — full steps in [docs/DATABASE.md](docs/DATABASE.md).
-2. **Single user-visible route.** The platform only exposes `/`, so the entire application is a single-page app (`src/app/page.tsx`) with hash-based views (`/#/pos`, `/#/dashboard`, …); the backend lives under `/api/*`.
-3. **No test files.** The platform forbids test-code files, so verification was done via per-module `curl` API tests and agent-browser end-to-end passes — documented honestly in [docs/TESTING.md](docs/TESTING.md).
+1. **Database history.** The system was originally built on SQLite (sandbox constraint) and has been **migrated to Neon PostgreSQL** for production. Money was always stored as exact integer minor units, so the migration was a provider switch plus SQL-dialect fixes (identifier quoting, `to_char` day grouping, boolean predicates, case-insensitive search via `mode: 'insensitive'`) — all verified end-to-end against the live database (auth, sales write path, balanced journals, FEFO ledger, register sessions, idempotent replay).
+2. **Single user-visible route in the preview sandbox.** The preview environment only exposes `/`, so the application is a single-page app (`src/app/page.tsx`) with hash-based views (`/#/pos`, `/#/dashboard`, …); the backend lives under `/api/*`. On Vercel the same SPA is served from `/` — no route changes were needed.
+3. **No test files.** The build platform forbids test-code files, so verification was done via per-module `curl` API tests and agent-browser end-to-end passes — documented honestly in [docs/TESTING.md](docs/TESTING.md).
 4. **No external credentials.** Mobile money, card, SMS, WhatsApp and email credentials were not available; integration adapter boundaries report an honest `NOT_CONFIGURED` status and never simulate success — see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). Payment methods other than cash are recorded against clearing accounts pending statement reconciliation.
 
 ---
