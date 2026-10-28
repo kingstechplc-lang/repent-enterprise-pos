@@ -242,3 +242,35 @@ Work Log:
 Stage Summary:
 - PROJECT COMPLETE. All 30 modules implemented, backend-verified (curl, per-module), and holistically browser-verified. Documentation set complete (README + 8 docs + .env.example). PWA operational. Zero errors, lint clean.
 - Honest environment adaptations (disclosed in README + docs): (1) SQLite instead of Neon PostgreSQL (schema PostgreSQL-portable, integer-minor-unit money, migration path documented); (2) single-route SPA at "/" (platform constraint); (3) no test files (platform constraint) — verification via curl + agent-browser E2E, documented in TESTING.md; (4) integrations unconfigured (no credentials) — honest NOT_CONFIGURED states, no simulated success.
+
+---
+Task ID: 12-a, 12-b, 12-c, 12-d, 12-e
+Agent: Principal Architect (main agent)
+Task: GitHub private repo push, Neon PostgreSQL migration, Vercel production deployment (user-supplied credentials)
+
+Work Log:
+- Connectivity verified: GitHub API (kingstechplc-lang), Vercel API (kingstech-plc team, defaultTeamId team_yWuiKLMQyqzdfyid5SswfIO6), Neon direct TCP 5432 OPEN from sandbox.
+- SECURITY: untracked .env + db/custom.db + tool-results/ + download/ + tests/ from git (were tracked by platform auto-commits); .gitignore updated (/db/, /tool-results/, /download/, /tests/, !.env.example); git identity set to KINGSTECH PLC noreply; token stripped from remote URL after each push; verified .env absent from GitHub (404) and .env.example present (200).
+- NEON MIGRATION: schema.prisma provider sqlite->postgresql + directUrl=env("DIRECT_URL"); dropped channel_binding=require from connection strings (Prisma Rust engine doesn't support it); .env switched to Neon direct endpoint for local dev; prisma db push (71s, 66 tables); seed ran (1 org, 2 branches, 7 users, 24 products, 72 balances/movements, 7 roles).
+- PLATFORM ENV QUIRK: the sandbox harness injects DATABASE_URL=<old SQLite path> into every new shell command (overrides .env because process env wins over dotenv; exports don't persist). FIXED ROBUSTLY: package.json scripts now prefix `env -u DATABASE_URL -u DIRECT_URL` (dev, build, db:push, db:migrate, db:reset, db:seed) so .env is always authoritative; added postinstall "prisma generate" for Vercel builds.
+- POSTGRESQL PORTABILITY FIXES (found by testing against Neon — SQLite->PG dialect differences):
+  1. dashboard + reports raw SQL: unquoted identifiers fold to lowercase in PG -> quoted ("Product", "onHand");
+  2. SQLite date(x/1000,'unixepoch') -> to_char(created_at,'YYYY-MM-DD') in sales_summary;
+  3. PG disallows GROUP BY <select-alias> -> GROUP BY 1 (3 queries);
+  4. boolean = 1 -> = TRUE (4 queries);
+  5. all 47 Prisma contains: filters gained mode:'insensitive' (PG LIKE is case-sensitive; SQLite wasn't) across 24 files — verified 'rice'/'RICE' both match.
+- Dev server restarted with clean env (killed old PID 3851, setsid relaunch); local preview now runs against the SAME production Neon DB.
+- NEON VERIFICATION (via local app): login, setup status, dashboard, 15 endpoint groups 200, products search both cases, POS write path RCP-000001..3 (cash sale, idempotent replay replayed:true, session-tracked sale: expectedCash 5000+300=5300), balanced journal (960 Dr = 960 Cr), FEFO ledger movement, audit sale.completed.
+- GITHUB: private repo created via API: kingstechplc-lang/repent-enterprise-pos (private:true); pushed main (migration commit ae66105 + docs commit 0823f36).
+- VERCEL: CLI installed; project repent-enterprise-pos created (initially framework:None -> first deploy served static only with 404s -> PATCHed framework=nextjs); env vars set DATABASE_URL (pooled + pgbouncer=true) + DIRECT_URL (direct) for production via CLI and preview via REST API; deploy #1 (after framework fix) production-ready in ~52s; vercel git connect -> GitHub integration live (docs push auto-triggered deployment dpl_8Eaj13ejesWsh63UqRo9kebANvAk READY).
+- PRODUCTION VERIFICATION: GET / 200; /api/setup/status OK (org Repent Enterprise); login OK; dashboard live Neon data (Main branch: GH₵ 15.00 today, 4 txns, gross profit GH₵ 6.00 — matches 4 test sales); POS bootstrap 24 products; PRODUCTION SALE RCP-000004 (3× pen, MOMO 450, reference MTN-PROD-001) completed via serverless -> pooled Neon full write path; sales list 4 + payments mix CASH 1050 / MOMO 450.
+- PRODUCTION BROWSER E2E (agent-browser session "prod"): login screen renders; admin login; dashboard branch filter Kasoa->Main shows live figures; POS #/pos renders product grid with live stock (BIC Pen 290 left = 300-10 sold); ZERO page errors, ZERO console errors. Screenshots: download/prod-01..04-*.png.
+- DOCS UPDATED to reflect reality: README (PostgreSQL stack, Live deployment section, env notes), docs/DATABASE.md §7 (migration COMPLETED + dialect fix list), docs/DEPLOYMENT.md §2 (LIVE deployment record), .env.example (Neon DATABASE_URL/DIRECT_URL contract).
+- dev.log clean (0 errors recent); git working tree clean; lint clean.
+
+Stage Summary:
+- GITHUB: https://github.com/kingstechplc-lang/repent-enterprise-pos (PRIVATE) — main branch, 2 pushes, no secrets in repo.
+- DATABASE: Neon PostgreSQL ep-fragrant-heart-b5mwvnpu/neondb — 66 tables, seeded, verified read+write paths; local sandbox preview and Vercel production share this one live DB.
+- PRODUCTION: https://repent-enterprise-pos.vercel.app — Next.js on Vercel (kingstech-plc team), Git auto-deploy connected (push to main = deploy), env vars set for production+preview.
+- Demo logins live in production (admin@repententerprise.com / Admin@123 etc.) — user must change passwords before real trading (disclosed in README + final report).
+- Credentials were used from chat as instructed; recommend rotation after setup complete (disclosed in final report).
