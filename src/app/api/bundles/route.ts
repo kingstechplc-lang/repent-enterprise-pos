@@ -42,7 +42,7 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
   const where = {
     orgId,
     ...(active === 'true' ? { isActive: true } : active === 'false' ? { isActive: false } : {}),
-    ...(q ? { name: { contains: q } } : {}),
+    ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
   };
 
   const [rows, total] = await Promise.all([

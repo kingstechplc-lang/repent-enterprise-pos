@@ -30,7 +30,7 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
 
   const where: Prisma.UserWhereInput = {
     orgId,
-    ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }] } : {}),
     ...(active === 'true' ? { isActive: true } : active === 'false' ? { isActive: false } : {}),
   };
 

@@ -34,7 +34,7 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
     orgId,
     ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
     ...(active === 'true' ? { isActive: true } : active === 'false' ? { isActive: false } : {}),
-    ...(q ? { OR: [{ name: { contains: q } }, { sku: { contains: q } }, { barcode: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { sku: { contains: q, mode: 'insensitive' } }, { barcode: { contains: q, mode: 'insensitive' } }] } : {}),
   };
 
   const [rows, total] = await Promise.all([

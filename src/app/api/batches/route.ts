@@ -47,8 +47,8 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
     ...(q
       ? [{
           OR: [
-            { batchNumber: { contains: q } },
-            { product: { OR: [{ name: { contains: q } }, { sku: { contains: q } }] } },
+            { batchNumber: { contains: q, mode: 'insensitive' } },
+            { product: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { sku: { contains: q, mode: 'insensitive' } }] } },
           ],
         }]
       : []),

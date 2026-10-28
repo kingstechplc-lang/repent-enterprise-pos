@@ -15,7 +15,7 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
 
   const where = {
     orgId,
-    ...(q ? { code: { contains: q } } : {}),
+    ...(q ? { code: { contains: q, mode: 'insensitive' } } : {}),
     ...(status && STOCKTAKE_STATUS.includes(status as (typeof STOCKTAKE_STATUS)[number]) ? { status } : {}),
     ...(locationId ? { locationId } : {}),
   };

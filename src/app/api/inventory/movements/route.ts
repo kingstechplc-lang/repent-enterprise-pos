@@ -39,7 +39,7 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
   const to = parseDate(input.dateTo, true);
 
   const where: Prisma.StockMovementWhereInput = {
-    product: { orgId, ...(q ? { OR: [{ name: { contains: q } }, { sku: { contains: q } }] } : {}) },
+    product: { orgId, ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { sku: { contains: q, mode: 'insensitive' } }] } : {}) },
     location: { orgId, ...(branchScope ? { branchId: branchScope } : {}) },
     ...(input.productId ? { productId: input.productId } : {}),
     ...(input.locationId ? { locationId: input.locationId } : {}),

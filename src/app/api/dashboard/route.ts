@@ -34,11 +34,11 @@ export const GET = route({ permission: 'dashboard.view' }, async (ctx) => {
     }),
     // Low stock: total on-hand below product reorder level
     db.$queryRaw`
-      SELECT p.id, p.name, p.sku, p."reorderLevel", COALESCE((SELECT SUM(b.quantity) FROM "InventoryBalance" b WHERE b."productId" = p.id), 0) AS onHand
-      FROM Product p
-      WHERE p."orgId" = ${orgId} AND p."isActive" = 1 AND p."trackStock" = 1 AND p."reorderLevel" > 0
+      SELECT p.id, p.name, p.sku, p."reorderLevel", COALESCE((SELECT SUM(b.quantity) FROM "InventoryBalance" b WHERE b."productId" = p.id), 0) AS "onHand"
+      FROM "Product" p
+      WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE AND p."reorderLevel" > 0
       AND COALESCE((SELECT SUM(b.quantity) FROM "InventoryBalance" b WHERE b."productId" = p.id), 0) <= p."reorderLevel"
-      ORDER BY onHand ASC LIMIT 10`,
+      ORDER BY "onHand" ASC LIMIT 10`,
     db.stockBatch.findMany({
       where: { status: 'ACTIVE', qtyRemaining: { gt: 0 }, expiryDate: { lte: in30 }, product: { orgId } },
       orderBy: { expiryDate: 'asc' },

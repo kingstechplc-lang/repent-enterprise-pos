@@ -22,9 +22,9 @@ export const GET = route({ permission: 'customers.view' }, async (ctx) => {
     customer: {
       orgId,
       ...(q ? { OR: [
-        { name: { contains: q } },
-        { code: { contains: q } },
-        { phone: { contains: q } },
+        { name: { contains: q, mode: 'insensitive' } },
+        { code: { contains: q, mode: 'insensitive' } },
+        { phone: { contains: q, mode: 'insensitive' } },
       ] } : {}),
     },
   };

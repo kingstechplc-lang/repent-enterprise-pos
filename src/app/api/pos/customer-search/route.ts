@@ -10,7 +10,7 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
     where: {
       orgId,
       isActive: true,
-      OR: [{ name: { contains: q } }, { phone: { contains: q } }, { code: { contains: q } }],
+      OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: { contains: q, mode: 'insensitive' } }, { code: { contains: q, mode: 'insensitive' } }],
     },
     select: { id: true, name: true, phone: true, code: true, loyaltyAccount: { select: { pointsBalance: true } } },
     take: 8,

@@ -43,7 +43,7 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
     product: {
       orgId,
       ...(includeInactive ? {} : { isActive: true }),
-      ...(q ? { OR: [{ name: { contains: q } }, { sku: { contains: q } }] } : {}),
+      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { sku: { contains: q, mode: 'insensitive' } }] } : {}),
       ...(lowStockIds ? { id: { in: lowStockIds } } : {}),
     },
     location: locationScope,

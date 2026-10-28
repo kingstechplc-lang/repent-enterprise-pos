@@ -28,7 +28,7 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
   const where: Prisma.SaleWhereInput = {
     orgId,
     ...(branchScope ? { branchId: branchScope } : {}),
-    ...(q ? { OR: [{ code: { contains: q } }, { customer: { name: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { customer: { name: { contains: q, mode: 'insensitive' } } }] } : {}),
     ...(status && SALE_STATUS.includes(status as (typeof SALE_STATUS)[number]) ? { status } : {}),
     ...(channel === 'RETAIL' || channel === 'WHOLESALE' ? { channel } : {}),
     ...(cashierId ? { userId: cashierId } : {}),

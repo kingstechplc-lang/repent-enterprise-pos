@@ -8,7 +8,9 @@
 // - ALL quantities are INTEGER units. Weight/size variants are distinct SKUs.
 // - Enum-like fields are String, validated at application level (src/lib/types.ts).
 // - Dates/times stored as DateTime (UTC); displayed in org timezone.
-// - Designed to be portable SQLite -> PostgreSQL (Neon) with no model changes.
+// - PRODUCTION: PostgreSQL (Neon). DATABASE_URL = pooled (pgbouncer) URL for
+//   the serverless runtime; DIRECT_URL = direct (non-pooled) URL for
+//   migrations (`prisma db push` / `migrate`).
 // ============================================================================
 
 generator client {
@@ -16,8 +18,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ============================== ORGANIZATION ================================

@@ -70,7 +70,7 @@ export const GET = route({ permission: 'wholesale.orders.view' }, async (ctx) =>
           },
         }
       : {}),
-    ...(q ? { OR: [{ code: { contains: q } }, { customer: { name: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { customer: { name: { contains: q, mode: 'insensitive' } } }] } : {}),
     // Branch-restricted staff only see orders fulfilled from their own branch.
     ...(ctx.user.branchId ? { branchId: ctx.user.branchId } : {}),
   };

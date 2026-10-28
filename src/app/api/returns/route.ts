@@ -31,7 +31,7 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
   const where: Prisma.SaleReturnWhereInput = {
     orgId,
     ...(branchScope ? { branchId: branchScope } : {}),
-    ...(q ? { OR: [{ code: { contains: q } }, { sale: { code: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { sale: { code: { contains: q, mode: 'insensitive' } } }] } : {}),
     ...(saleId ? { saleId } : {}),
     ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
   };

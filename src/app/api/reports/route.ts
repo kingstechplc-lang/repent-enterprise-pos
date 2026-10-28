@@ -70,7 +70,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     const saleStatus = ['COMPLETED', 'PARTIALLY_RETURNED', 'RETURNED'];
     const [salesRows, returnRows] = await Promise.all([
       db.$queryRaw`
-        SELECT date(s."createdAt"/1000, 'unixepoch') AS day, COUNT(*) AS transactions,
+        SELECT to_char(s."createdAt", 'YYYY-MM-DD') AS day, COUNT(*) AS transactions,
                COALESCE(SUM(s."subtotal"), 0) AS gross,
                COALESCE(SUM(s."discountTotal"), 0) AS discounts,
                COALESCE(SUM(s."taxTotal"), 0) AS tax
@@ -78,14 +78,14 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
         WHERE s."orgId" = ${orgId} AND s."status" IN (${saleStatus[0]}, ${saleStatus[1]}, ${saleStatus[2]})
           AND s."createdAt" >= ${from ?? new Date(0)} AND s."createdAt" <= ${to ?? new Date('2999-01-01')}
           ${branchId ? Prisma.sql`AND s."branchId" = ${branchId}` : Prisma.empty}
-        GROUP BY day ORDER BY day ASC`,
+        GROUP BY 1 ORDER BY 1 ASC`,
       db.$queryRaw`
-        SELECT date(r."createdAt"/1000, 'unixepoch') AS day, COUNT(*) AS returnsCount, COALESCE(SUM(r."refundTotal"), 0) AS returns
+        SELECT to_char(r."createdAt", 'YYYY-MM-DD') AS day, COUNT(*) AS returnsCount, COALESCE(SUM(r."refundTotal"), 0) AS returns
         FROM "SaleReturn" r
         WHERE r."orgId" = ${orgId}
           AND r."createdAt" >= ${from ?? new Date(0)} AND r."createdAt" <= ${to ?? new Date('2999-01-01')}
           ${branchId ? Prisma.sql`AND r."branchId" = ${branchId}` : Prisma.empty}
-        GROUP BY day ORDER BY day ASC`,
+        GROUP BY 1 ORDER BY 1 ASC`,
     ]);
 
     const byDay = new Map<string, any>();
@@ -173,7 +173,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
       WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
         AND s."createdAt" >= ${from ?? new Date(0)} AND s."createdAt" <= ${to ?? new Date('2999-01-01')}
         ${branchId ? Prisma.sql`AND s."branchId" = ${branchId}` : Prisma.empty}
-      GROUP BY category
+      GROUP BY 1
       ORDER BY revenue DESC`;
     const rows = (rowsRaw as any[]).map((r) => ({ category: r.category ?? 'Uncategorised', qty: num(r.qty), revenue: num(r.revenue) }));
     const columns: ReportColumn[] = [
@@ -263,7 +263,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
                COALESCE(SUM(b.quantity), 0) * p."costPrice" AS value
         FROM "Product" p
         LEFT JOIN "InventoryBalance" b ON b."productId" = p.id ${locFilter}
-        WHERE p."orgId" = ${orgId} AND p."isActive" = 1 AND p."trackStock" = 1
+        WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE
         GROUP BY p.id, p.name, p.sku, p."costPrice"
         ORDER BY value DESC, p.name ASC
         LIMIT 100`,
@@ -272,7 +272,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
                COALESCE(SUM(b.quantity), 0) AS totalUnits
         FROM "InventoryBalance" b
         JOIN "Product" p ON p.id = b."productId"
-        WHERE p."orgId" = ${orgId} AND p."isActive" = 1 AND p."trackStock" = 1 ${locFilter}`,
+        WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE ${locFilter}`,
     ]);
     const rows = (rowsRaw as any[]).map((r) => ({
       id: r.id, name: r.name, sku: r.sku, onHand: num(r.onHand), costPrice: num(r.costPrice), value: num(r.value),
@@ -362,7 +362,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
         WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
         GROUP BY l."productId"
       ) last ON last."productId" = p.id
-      WHERE p."orgId" = ${orgId} AND p."isActive" = 1 AND p."trackStock" = 1
+      WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE
         AND COALESCE(stock.onHand, 0) > 0
         AND p.id NOT IN (
           SELECT l."productId" FROM "SaleLine" l

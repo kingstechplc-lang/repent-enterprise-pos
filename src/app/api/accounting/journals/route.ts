@@ -42,7 +42,7 @@ export const GET = route({ permission: 'accounting.view' }, async (ctx) => {
     ...(input.status ? { status: input.status } : {}),
     ...(accountId ? { lines: { some: { accountId } } } : {}),
     ...(from || to ? { entryDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
-    ...(q ? { OR: [{ memo: { contains: q } }, { refType: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ memo: { contains: q, mode: 'insensitive' } }, { refType: { contains: q, mode: 'insensitive' } }] } : {}),
   };
 
   const [total, entries] = await Promise.all([

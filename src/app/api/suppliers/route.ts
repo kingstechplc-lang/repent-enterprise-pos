@@ -13,9 +13,9 @@ export const GET = route({ permission: 'suppliers.view' }, async (ctx) => {
   const where = {
     orgId,
     ...(q ? { OR: [
-      { name: { contains: q } },
-      { phone: { contains: q } },
-      { contactPerson: { contains: q } },
+      { name: { contains: q, mode: 'insensitive' } },
+      { phone: { contains: q, mode: 'insensitive' } },
+      { contactPerson: { contains: q, mode: 'insensitive' } },
     ] } : {}),
     ...(active === 'true' ? { isActive: true } : active === 'false' ? { isActive: false } : {}),
   };

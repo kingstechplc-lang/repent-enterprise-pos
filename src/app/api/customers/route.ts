@@ -30,10 +30,10 @@ export const GET = route({ permission: 'customers.view' }, async (ctx) => {
   const where = {
     orgId,
     ...(q ? { OR: [
-      { name: { contains: q } },
-      { phone: { contains: q } },
-      { code: { contains: q } },
-      { businessName: { contains: q } },
+      { name: { contains: q, mode: 'insensitive' } },
+      { phone: { contains: q, mode: 'insensitive' } },
+      { code: { contains: q, mode: 'insensitive' } },
+      { businessName: { contains: q, mode: 'insensitive' } },
     ] } : {}),
     ...(type === 'RETAIL' || type === 'WHOLESALE' ? { type } : {}),
     ...(active === 'true' ? { isActive: true } : active === 'false' ? { isActive: false } : {}),

@@ -16,8 +16,8 @@ export const GET = route({ permission: 'purchases.view' }, async (ctx) => {
   const where = {
     orgId,
     ...(q ? { OR: [
-      { code: { contains: q } },
-      { supplier: { name: { contains: q } } },
+      { code: { contains: q, mode: 'insensitive' } },
+      { supplier: { name: { contains: q, mode: 'insensitive' } } },
     ] } : {}),
     ...(status && PO_STATUS.includes(status as (typeof PO_STATUS)[number]) ? { status } : {}),
     ...(supplierId ? { supplierId } : {}),

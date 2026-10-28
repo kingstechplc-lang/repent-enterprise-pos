@@ -42,7 +42,7 @@ export const GET = route({ permission: 'expenses.view' }, async (ctx) => {
     orgId,
     ...(input.status ? { status: input.status } : {}),
     ...(categoryId ? { categoryId } : {}),
-    ...(q ? { OR: [{ description: { contains: q } }, { payee: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ description: { contains: q, mode: 'insensitive' } }, { payee: { contains: q, mode: 'insensitive' } }] } : {}),
     ...(from || to ? { date: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
     // Org-wide (branchId null) expenses stay visible to branch-restricted users.
     ...(branchScope ? { OR: [{ branchId: branchScope }, { branchId: null }] } : {}),

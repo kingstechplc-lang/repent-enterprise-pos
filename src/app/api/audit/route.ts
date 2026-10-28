@@ -28,9 +28,9 @@ export const GET = route({ permission: 'audit.view' }, async (ctx) => {
 
   const where: Prisma.AuditLogWhereInput = {
     orgId,
-    ...(q ? { OR: [{ action: { contains: q } }, { entityType: { contains: q } }, { entityId: { contains: q } }, { reason: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ action: { contains: q, mode: 'insensitive' } }, { entityType: { contains: q, mode: 'insensitive' } }, { entityId: { contains: q, mode: 'insensitive' } }, { reason: { contains: q, mode: 'insensitive' } }] } : {}),
     ...(userId ? { userId } : {}),
-    ...(action ? { action: { contains: action } } : {}),
+    ...(action ? { action: { contains: action, mode: 'insensitive' } } : {}),
     ...(outcome ? { outcome } : {}),
     ...(branchId ? { branchId } : {}),
     ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),

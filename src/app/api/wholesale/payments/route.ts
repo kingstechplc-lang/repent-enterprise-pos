@@ -57,9 +57,9 @@ export const GET = route({ permission: 'wholesale.invoices.view' }, async (ctx) 
     ...(q
       ? {
           OR: [
-            { reference: { contains: q } },
-            { customer: { name: { contains: q } } },
-            { customer: { businessName: { contains: q } } },
+            { reference: { contains: q, mode: 'insensitive' } },
+            { customer: { name: { contains: q, mode: 'insensitive' } } },
+            { customer: { businessName: { contains: q, mode: 'insensitive' } } },
           ],
         }
       : {}),
