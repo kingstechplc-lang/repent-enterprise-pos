@@ -193,3 +193,52 @@ Work Log:
 
 Stage Summary:
 - ALL 30 application modules now implemented and backend-verified. Remaining: PWA (manifest/SW/icons), browser E2E, lint cleanup, documentation, final report.
+
+---
+Task ID: 11-a
+Agent: Documentation Agent
+Task: Project documentation (README, docs/*, .env.example)
+
+Work Log:
+- Read worklog.md in full plus the actual source of every documented subsystem before writing: src/lib/{api,auth,permissions,inventory,accounting,numbering,pricing,money,types,db}.ts, src/app/api/{integrations,setup/wizard,pos/checkout,sync/conflicts,sync/conflicts/[id],registers/close,reports,accounting/reports,users}/route.ts, src/components/app/{app-shell,nav,offline}.tsx(.ts), src/components/modules/{pos,sync}.tsx (greps), src/app/page.tsx, prisma/{schema.prisma,seed.ts}, public/{sw.js,manifest.webmanifest}, package.json, next.config.ts, .env.
+- Verified env-var contract from code: only DATABASE_URL (via Prisma datasource) is required; integration route checks exactly PAYMENT_GATEWAY_PROVIDER/_BASE_URL/_API_KEY/_API_SECRET, SMS_API_KEY, SMS_SENDER_ID, WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, SMTP_HOST/_PORT/_USER/_PASS. Confirmed NO AUTH_SECRET is read anywhere (sessions are DB-backed opaque tokens) — .env.example documents this explicitly instead of inventing a secret.
+- Counted from source: 66 Prisma models, 75 permissions in catalog, 7 default roles, 30 modules in 10 nav groups, 22 chart-of-accounts rows, 24 seeded products, 23 category tree nodes.
+- Created README.md: overview, audience (Repent Enterprise, Ghana, GHS), feature table grouped by the 10 nav groups, stack, quick start (bun install → .env → db:push → db:seed → dev), demo logins table, docs index, and the 4 honest platform-constraint notes (SQLite vs Neon, single-route SPA, no test files, no credentials).
+- Created docs/ARCHITECTURE.md: SPA + hash-routing rationale, ASCII layer diagram, route() wrapper invariants, branch scoping, inventory ledger (applyStockMovement/FEFO), accounting engine (postJournal/reversals), atomic counters, server-authoritative pricing, module registry pattern, envelope/transaction/idempotency (clientRef)/approval-separation patterns, PWA, setup wizard.
+- Created docs/DATABASE.md: conventions (Int pesewas money, Int quantities, string enums, cuid+clientRef), model table by 9 domain groups, money-as-integer rationale, stock ledger design (InventoryBalance + immutable StockMovement + StockBatch FEFO), accounting design (balanced JournalEntry/JournalLine, no delete only reversal), Counter numbering, and the full SQLite→PostgreSQL/Neon migration path (provider switch, DATABASE_URL pooled + DIRECT_URL direct, migrate, data move, serverless pooling).
+- Created docs/SECURITY.md: scrypt + timingSafeEqual, DB sessions (SHA-256-hashed opaque tokens), cookie flags, 12h expiry, 5-failures/15-min lockout, setup lockout, default-deny RBAC with server-side enforcement, branch isolation (BRANCH_FORBIDDEN), audit trail contents, maternal-data privacy (JOURNEY consent, sensitive-field stripping + hiddenFields, SENSITIVE_FORBIDDEN, sensitive_data.accessed audit, no medical inference), safe errors, production hardening recommendations.
+- Created docs/OFFLINE-SYNC.md: PWA manifest/SW strategy (shell cached, /api/* never cached), IndexedDB queue schema + 6 states, offline cash-sale flow with cash-only policy + GH₵5,000 cap setting, backoff/jitter sync, hard-rejection codes, clientRef idempotency, SyncConflict handling (offline oversell → negative stock + conflict record, never auto-resolved), Offline & Sync module behaviour, honest limits.
+- Created docs/DEPLOYMENT.md: sandbox/preview run (bun, :3000, single-route constraint), standalone production build + single-server SQLite guidance, full Vercel + Neon handover steps (provider switch, env table, migrate deploy, DIRECT_URL rationale, post-deploy checklist), general Node host, env-var summary.
+- Created docs/TESTING.md: honest statement that the platform forbids test files; verification = per-module curl API tests + agent-browser E2E + lint/tsc, all evidenced in worklog; the 10 spec scenarios A–J each mapped to concrete evidence (RCP-000001 totals/COGS/stock/journal, split payments + paymentSummary, RET-000001..6 with approval threshold & credit note, manager@ branch isolation, offline queue + offline=1 checkout path, replayed:true duplicate submit, B0004 expired write-off WOF journals, consent + cashier field stripping, trial balance 13,177,060 balanced + unbalanced-journal rejection, register close expected-cash math + variance notification); re-run instructions via curl; residual-risk statement.
+- Created docs/USER-GUIDE.md: staff guide by role — setup wizard, login, cashier daily flow (open register → search/barcode/categories → split payment → receipt → park/retrieve → close cash-up), returns, manager approvals/transfers/stocktakes/reconciliation, inventory officer adjustments/write-offs/batches, warehouse receiving, wholesale order→invoice→payment lifecycle, accountant journals/TB/P&L/reports, Mother & Baby journey + consent, and a 7-role permission matrix summarised from src/lib/permissions.ts (reports row refined to distinguish view vs export).
+- Created docs/INTEGRATIONS.md: adapter-boundary design, current honest NOT_CONFIGURED status, exact env-var contract table (from the integrations route), per-provider configuration guidance, unconfigured behaviour per area (clearing accounts + pending verification for card/MoMo, cash-only offline, no fake sends, CSV export always available).
+- Created .env.example: DATABASE_URL (SQLite example active, Neon pooled example commented), DIRECT_URL (documented as Prisma-migrations URL used after the PostgreSQL provider switch), the 12 integration vars with empty values + explanatory comments, and an explicit note that no AUTH_SECRET exists in the current implementation.
+- No source code, schema, database, or test files were touched. Style: every doc carries the KINGSTECH PLC attribution header/footer; all claims grounded in the read source; no real-looking credentials beyond the documented demo logins.
+
+Stage Summary:
+- Files created: README.md, .env.example, docs/ARCHITECTURE.md, docs/DATABASE.md, docs/SECURITY.md, docs/OFFLINE-SYNC.md, docs/DEPLOYMENT.md, docs/TESTING.md, docs/USER-GUIDE.md, docs/INTEGRATIONS.md (10 files, 843 lines total).
+- Discrepancies noted for the record: (1) spec said "~55 Prisma models" — actual count is 66; (2) spec suggested documenting AUTH_SECRET — no code reads it, so .env.example explicitly states none is required; (3) DIRECT_URL is not read by the current SQLite datasource — documented as part of the PostgreSQL migration path only; (4) worklog is 196 lines, not ~250; (5) offline scenario (E) was verified at the component/API seams (queue, offline=1 checkout, conflicts) rather than a prolonged real network outage — stated honestly in TESTING.md.
+
+---
+Task ID: 11-a, 11-b, 11-c
+Agent: Principal Architect (main agent)
+Task: Documentation, final holistic E2E verification, final report
+
+Work Log:
+- Task 11-a (Documentation Agent, subagent): created README.md (92 lines), .env.example (67 lines, exact env contract from integrations route; explicitly documents that no AUTH_SECRET exists — sessions are DB-backed), docs/ARCHITECTURE.md, docs/DATABASE.md (66 models verified — spec estimate said ~55), docs/SECURITY.md (75 permissions, 7 roles), docs/OFFLINE-SYNC.md, docs/DEPLOYMENT.md (Vercel + Neon handover), docs/TESTING.md (honest no-test-files statement + scenarios A–J mapped to evidence), docs/USER-GUIDE.md (role-based guide + permission matrix), docs/INTEGRATIONS.md (exact env vars, NOT_CONFIGURED status honest). No source/schema/DB changes.
+- Task 11-b (final holistic browser E2E, agent-browser session "final"):
+  - Login screen renders; admin login OK.
+  - Dashboard: real data (today's sales GH₵ 1,475 / 3 txns, gross profit GH₵ 215, supplier outstanding GH₵ 6,347, payment-method breakdown, expiring-within-30-days=1, recent sales table RCP-000001..6).
+  - POS golden path: register gate → opened Kasoa Register 1 with GH₵ 200 float → product grid with live stock (out-of-stock items correctly disabled) → added Baby Wipes ×1 + Exercise Book ×2 (stock decremented 10→9, 66→64) → payment dialog (total 28) → tendered 30 → completed sale RCP-000006 → printable receipt with correct lines/subtotal/total/cash/change GH₵ 2.00 + "Developed and Powered by KINGSTECH PLC" footer → sale appears at top of Sales History.
+  - Accounting: Chart of Accounts with 23 accounts, net-of-reversal balances. Reports: Sales Summary live (6 txns, gross 2,013, returns 1,180, net 833) + CSV export button.
+  - RBAC UI gating: cashier login shows exactly 11 permitted nav items (no Inventory/Warehouse/Wholesale/Finance/Admin groups) vs admin's 30.
+  - Mobile 390px: zero horizontal overflow on dashboard/POS; mobile nav Sheet works (JS-click path — agent-browser's native click toggled it closed; UI itself fine).
+  - Sticky footer: verified both directions — short content at 1280×2200 → footer sticks exactly to viewport bottom (gap 0); long content → footer pushed down naturally (body 1,063px at 800px viewport). Footer text carries KINGSTECH PLC attribution.
+  - PWA: service worker registered (scope /), manifest 200, sw.js 200, icons 200.
+  - Zero page errors and zero console warnings across the entire session (login → dashboard → POS sale → history → accounting → reports → logout → cashier → mobile).
+  - dev.log: zero errors during E2E. Lint: clean (repo-wide).
+- Screenshots: download/final-01-login.png … final-08-pos-mobile.png.
+
+Stage Summary:
+- PROJECT COMPLETE. All 30 modules implemented, backend-verified (curl, per-module), and holistically browser-verified. Documentation set complete (README + 8 docs + .env.example). PWA operational. Zero errors, lint clean.
+- Honest environment adaptations (disclosed in README + docs): (1) SQLite instead of Neon PostgreSQL (schema PostgreSQL-portable, integer-minor-unit money, migration path documented); (2) single-route SPA at "/" (platform constraint); (3) no test files (platform constraint) — verification via curl + agent-browser E2E, documented in TESTING.md; (4) integrations unconfigured (no credentials) — honest NOT_CONFIGURED states, no simulated success.

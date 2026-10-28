@@ -1,0 +1,196 @@
+     1→# Repent Enterprise POS & Retail Management System — Worklog
+     2→
+     3→Project: Repent Enterprise POS & Retail Management System
+     4→Developed and Powered by KINGSTECH PLC
+     5→
+     6→---
+     7→Task ID: 0
+     8→Agent: Principal Architect (main agent)
+     9→Task: Repository audit and phased implementation plan
+    10→
+    11→Work Log:
+    12→- Inspected repo: fresh Next.js 16 scaffold (App Router, React 19, TS5), 48 shadcn/ui components, Prisma 6.11 + SQLite (db/custom.db, demo User/Post models only), Tailwind 4, Zod 4, RHF, TanStack Query, Zustand, lucide-react, recharts, sonner. Dev server runs on :3000.
+    13→- No pre-existing business code to preserve. Git has only initial scaffold commit.
+    14→
+    15→Stage Summary (assessment):
+    16→- WORKS: scaffold, dev server, component library, Prisma connection.
+    17→- MUST ADD: entire retail domain (schema, auth/RBAC/sessions, audit, products, inventory ledger, batches, POS, sales, returns, customers, journey, loyalty, wholesale, warehouse, purchasing, accounting, reports, PWA/offline).
+    18→- ENVIRONMENT ADAPTATIONS (documented, must be disclosed in final report):
+    19→  1. Platform mandates SQLite (Prisma SQLite client). User requested Neon PostgreSQL. Schema is written PostgreSQL-compatible; ALL money stored as INTEGER minor units (pesewas) — exact, no floats, portable. Migration path documented in docs/DATABASE.md.
+    20→  2. Platform restricts user-visible routes to "/" only → entire app is a single-page application in src/app/page.tsx with hash-based view switching; backend is /api/* routes.
+    21→  3. Platform forbids test-code files → verification done via agent-browser E2E; documented honestly.
+    22→  4. No external credentials (payments/SMS/email) → integration adapter boundaries implemented with honest "unconfigured" states; NO simulated success.
+    23→  5. Vercel/Neon deployment cannot be executed from this sandbox (no owner accounts) → full deployment docs + handover provided; status reported honestly.
+    24→
+    25→ARCHITECTURE DECISIONS (binding for all subagents):
+    26→- Money: Int minor units everywhere (1 GHS = 100 pesewas). Helper: src/lib/money.ts.
+    27→- Quantities: Int units (pack-size SKUs handle weights; a 5kg and 25kg bag are distinct SKUs).
+    28→- Enums: String columns validated by TS/zod constants in src/lib/types.ts (SQLite-safe, PG-portable).
+    29→- IDs: cuid() server-side; offline sales carry client UUID in Sale.clientRef (unique) for idempotency.
+    30→- Auth: scrypt password hashing (Node crypto), opaque session tokens (SHA-256 hashed in DB), httpOnly cookie, 12h expiry, login rate limiting via LoginAttempt table.
+    31→- RBAC: permission catalog in src/lib/permissions.ts; Role+RolePermission in DB; User.roleId + User.branchId (null = org-wide for super admins); branch scoping enforced server-side in every endpoint via api wrapper.
+    32→- API envelope: { ok:true, data } | { ok:false, error:{code,message} }.
+    33→- Frontend: single-page app; modules in src/components/modules/<name>.tsx; shell in src/components/app/*; Zustand store src/components/app/store.tsx; API client src/lib/api-client.ts.
+    34→- Every stock change goes through applyStockMovement() (ledger + balance + batch). Every financial event through postJournal() (double-entry, balanced).
+    35→- Number sequences via Counter table (atomic) — codes like RCP-000001, PO-000001, WSO-000001.
+    36→
+    37→---
+    38→Task ID: 1
+    39→Agent: Principal Architect (main agent)
+    40→Task: Complete Prisma schema
+    41→
+    42→Work Log:
+    43→- (in progress)
+    44→
+    45→---
+    46→Task ID: 1-6
+    47→Agent: Principal Architect (main agent)
+    48→Task: Foundation + POS terminal (schemas, libs, auth, shell, dashboard, POS backend+UI)
+    49→
+    50→Work Log:
+    51→- Full Prisma schema pushed (~55 models). Money = Int minor units everywhere.
+    52→- Core libs: money.ts, types.ts, permissions.ts (catalog + 7 role templates), auth.ts (scrypt + DB sessions + rate limiting), api.ts (route wrapper: auth/permission/branch-scope/zod/safe errors/audit), numbering.ts (atomic counters), inventory.ts (applyStockMovement ledger + FEFO), accounting.ts (postJournal + domain posting helpers + reversals), pricing.ts (wholesale tiers, qty breaks, promotions).
+    53→- Seed: org, 2 branches, central warehouse + 6 stock locations, roles+permissions, 7 demo staff, COA (22 accounts), tax categories, payment methods, expense categories, registers, 4 top categories + 19 subcategories, 24 products with REAL opening stock movements + balanced opening journal, wholesale price list with qty breaks, settings.
+    54→- Auth API: /api/auth/login|logout|me, /api/setup/status|wizard (locked after first user).
+    55→- App shell: single-page app in src/app/page.tsx; sidebar (permission-gated, grouped), header (branch selector, online status, user menu), sticky footer "Developed and Powered by KINGSTECH PLC"; login screen + first-run setup wizard; shared.tsx UI kit (DataTable, Money, MoneyInput, useList, StatCard, dialogs); Zustand store; offline.ts IndexedDB engine.
+    56→- POS: /api/pos/bootstrap (catalog+stock+methods+registers+promos), /api/pos/checkout (atomic, idempotent via clientRef, server-side pricing/promos/tax, FEFO batch deduction, split payments, loyalty earn/redeem, double-entry journal, register totals, offline oversell -> SyncConflict), /api/pos/park + actions, /api/pos/customer-search, /api/registers/open|close|cash-movement|sessions (expected-cash math, payout->expense+journal).
+    57→- POS UI: product grid w/ search+categories+barcode-enter, cart w/ qty/discount/promos/stock warnings, customer attach, loyalty redeem, split-payment dialog (cash tendered/change), printable 80mm receipt, parked sales, register gate + cash-up/close dialogs, offline cash-sale queueing.
+    58→- Verified via curl: login, bootstrap, register open, cash sale (RCP-000001: total 27000, change 3000, COGS 22000), stock movement -2 balanceAfter 4 (Kasoa branch, correct), balanced journal, register cashTotal 24000, idempotent duplicate submit -> replayed:true, exactly 1 sale row.
+    59→
+    60→Stage Summary:
+    61→- Foundation + POS COMPLETE and verified. Schema is FROZEN (subagents must not modify it).
+    62→- Dev DB has 2 real test sales (RCP-000001/2) from verification.
+    63→- DEMO LOGINS (dev seed): admin@repententerprise.com/Admin@123 (super admin), manager@…/Manager@123, cashier@…/Cashier@123, inventory@…/Stock@123, warehouse@…/Store@123, wholesale@…/Sales@123, accounts@…/Books@123.
+    64→
+    65→---
+    66→Task ID: 7-c
+    67→Agent: Procurement Module Agent
+    68→Task: Suppliers, purchase orders, goods receiving, supplier payments (backend + UI)
+    69→
+    70→Work Log:
+    71→- Read conventions (schema FROZEN, api.ts/inventory.ts/accounting.ts/numbering.ts/types.ts, shared.tsx kit, store, dashboard example). Schema is FROZEN and was NOT modified.
+    72→- Created 8 API routes: /api/suppliers (list w/ totalReceived-totalPaid-outstanding aggregates, q search, active filter; create), /api/suppliers/[id] (detail w/ last-20 POs+payments+outstanding; PATCH update/isActive), /api/suppliers/[id]/payments (POST in tx with postSupplierPaymentJournal + 60s duplicate guard → 409 DUPLICATE; GET list), /api/purchases (paginated list w/ supplier/destination/progress; create DRAFT w/ nextCode PO + server-computed total), /api/purchases/locations (active stock locations for selects), /api/purchases/[id] (detail; PATCH submit/approve/reject/cancel/update — approval separation: cannot approve own PO unless superadmin; cancel blocked when receipts exist; update replaces lines in DRAFT only), /api/purchases/[id]/receive (atomic goods receipt: 5% overage guard per line, batch REQUIRED for trackBatches products, StockBatch find-or-create, applyStockMovement PURCHASE w/ weighted-average cost, postGoodsReceiptJournal, PO status roll-forward), /api/goods-receipts (register w/ q/supplierId/date filters + lines).
+    73→- Created 2 UI modules: suppliers.tsx (directory table w/ received/paid/outstanding, add/edit, detail dialog w/ PO+payment history, record-payment dialog, activate/deactivate) and purchases.tsx (tabs: Purchase Orders + Goods Receipts; PO create dialog w/ debounced product search via /api/products, line editor w/ MoneyInput + live total; PO detail w/ status-aware action buttons + ConfirmDialogs; receive dialog prefilled w/ remaining qty + batch fields for batch-tracked items; GR register + detail). Approve button hidden from creator unless superadmin.
+    74→- Fixed 3 issues found during verification: (1) PurchaseOrderLine has no createdAt → removed invalid orderBy; (2) SupplierPayment has no createdAt → duplicate guard now uses paidAt; (3) batch qty double-increment (my increment + applyStockMovement's) → applyStockMovement is now the single source of truth; repaired the two affected dev-data batches.
+    75→- Curl-verified with admin + manager sessions: supplier create/search/detail; payment posting (BANK/MOMO) with balanced journals; duplicate payment → 409 DUPLICATE; PO lifecycle (submit→approve→receive, reject reason required 400, cancel blocked w/ receipts); approval separation (manager self-approve → 403 APPROVAL_SEPARATION); goods receiving on BABY-DIAPER-S3 (batch-tracked, batch required; overage >5% rejected) and PROV-RICE-5 (non-batch); stock increases confirmed via /api/inventory at CW-RECV (diapers 30, wipes 25, rice 25, oil 10, milo 12); MILO-B772 batch created w/ expiry+supplier; 7 balanced GR journals + 2 payment journals; full audit trail.
+    76→- Browser (agent-browser) smoke test: admin login → suppliers table/detail/payment dialog; purchases tabs; created PO-000005 via UI (product search "MILO"), submitted, approved, received (GR-000007) → PO RECEIVED; manager login → Approve button hidden on own submitted PO; rejected PO-000006 w/ reason (audit carries reason).
+    77→- Lint: all my files clean. Pre-existing lint errors remain in dashboard.tsx/pos.tsx (task 1-6 files, out of scope, untouched).
+    78→
+    79→Stage Summary:
+    80→- Files created: src/app/api/suppliers/route.ts, src/app/api/suppliers/[id]/route.ts, src/app/api/suppliers/[id]/payments/route.ts, src/app/api/purchases/route.ts, src/app/api/purchases/locations/route.ts, src/app/api/purchases/[id]/route.ts, src/app/api/purchases/[id]/receive/route.ts, src/app/api/goods-receipts/route.ts, src/components/modules/suppliers.tsx, src/components/modules/purchases.tsx. No schema/lib/shared/other-module changes.
+    81→- Verification: ALL PASS (suppliers, payments + duplicate guard, PO lifecycle + approval separation, receiving w/ batches & overage guard, stock/journals/audits, UI flows). Dev DB now has 6 POs (PO-000001..000006), 7 goods receipts (GR-000001..000007), 2 suppliers, 2 supplier payments — real test data for downstream verification.
+    82→- Note for other agents: /api/purchases/locations exists for location selects; PO list items include qtyOrdered/qtyReceived sums; supplier list items include totalReceived/totalPaid/outstanding.
+    83→
+    84→---
+    85→Task ID: 7-b
+    86→Agent: Inventory Module Agent
+    87→Task: Inventory core — stock balances, movement ledger, adjustments, write-offs, batch & expiry management (APIs + UI)
+    88→
+    89→Work Log:
+    90→- Read worklog, schema (frozen), api.ts/inventory.ts/accounting.ts/numbering.ts conventions, shared.tsx kit, store, dashboard module.
+    91→- Created /api/branches (minimal GET, authenticated-only, resolveBranchScope so branch-restricted users see just their branch) — needed for the branch filter dropdown.
+    92→- Created /api/inventory GET: paginated InventoryBalance rows joined with product + location (branch/warehouse names). Filters: q, branchId, warehouseId, locationId, lowStock (ORG-WIDE total <= product.reorderLevel, precomputed via groupBy), includeInactive, groupBy=product (per-product totalOnHand + totalValue=Σqty×costPrice + valuation summary, sorted by value desc). Response also carries `locations` (distinct locations with stock records in scope — powers the location filter) and per-row orgOnHand (drives OUT/LOW/OK badges). Permission inventory.view; branch-restricted users see only location.branchId = their branch (server-enforced).
+    93→- Created /api/inventory/movements GET: paginated StockMovement ledger with product/location/user/refType/refId/reason; filters productId, locationId, type (zod-validated against STOCK_MOVEMENT_TYPES), dateFrom/dateTo (date-only strings get start/end-of-day), q. Same branch scope.
+    94→- Created /api/inventory/adjust POST (permission inventory.adjust): {productId, locationId, batchId?, mode SET|DELTA, value, reason>=5}. Single db.$transaction: validates product+location (org + branch scope), optional batch (must match product+location), computes delta, allowNegative only for SET, applies via applyStockMovement (type ADJUSTMENT, refType 'Adjustment', refId from nextCode ADJ-000001…), zero-delta returns adjusted:false without ledger noise. Audits 'inventory.adjusted' with before/after/mode meta.
+    95→- Created /api/inventory/write-off POST (permission inventory.adjust): {productId, locationId, batchId?, quantity>0, reason>=5, damaged}. Transaction: explicit batchId validated against product+location; else if product.trackBatches → allocateBatchesFEFO(includeExpired:true) loop per batch + untracked remainder; else single movement. Type DAMAGE when damaged. Posts balanced journal Dr 5100 / Cr 1100 for product.costPrice×qty (refType 'WriteOff', refId WOF-0000xx). Audits 'inventory.write_off'.
+    96→- Created /api/batches GET (permission inventory.view): runs refreshBatchStatuses(db) in try/catch before querying (auto-marks past-expiry ACTIVE batches EXPIRED). Filters: q (product/sku/batchNumber), status, expiring=soon (ACTIVE, expiry ≤30d), expired (status EXPIRED or past date), productId, locationId, branchId; qtyRemaining>0 only. Returns rows (product, location, batchNumber, expiryDate, receivedAt, qtyRemaining, status, costPrice) + summary counts {active, expiringSoon, expired, quarantined}.
+    97→- Created /api/batches/[id] PATCH (permission batches.manage): status change ACTIVE/QUARANTINED/EXPIRED/WRITE_OFF with mandatory reason (>=5); validates org + branch scope; audits 'inventory.batch_status' with from→to meta.
+    98→- Built src/components/modules/inventory.tsx (replaced stub): Tabs "Stock Levels" / "Movements". Stock Levels: debounced search, branch Select (/api/branches, org-wide users only), location Select (from API `locations` meta, narrows with branch), Low-stock-only + By-product switches; per-location table (product, location, on hand, reserved, available, stock status badge) with permission-gated Adjust (FormDialog: DELTA/SET, value, reason) and Write off (FormDialog: qty, reason, damaged switch); grouped view shows total on hand, stock value at cost, reorder level + 3 valuation StatCards. Movements: debounced product search, type Select, date range, table (date, product, type badge, ±qty colored, balance after, location, reference, user, reason) via useList.
+    99→- Built src/components/modules/batches.tsx (replaced stub): 4 clickable summary cards (active / expiring ≤30d / expired / quarantined), filter Tabs All/Expiring soon/Expired/Quarantined, debounced search, table (product, batch no, location, received, expiry — red when expired / amber ≤30d with days-left hint, qty remaining, status badge) with permission-gated Quarantine/Release (reason dialog → PATCH) and Write off (reuses /api/inventory/write-off with batch prefilled, qty defaults to batch remaining). Responsive, no horizontal overflow at 390px.
+   100→- Dev-server note: the platform-started dev server was OOM-killed mid-task (tsc + Turbopack + chrome exceeded the 4GB sandbox limit); restarted it as a PID-1 orphan (double-fork) — stable since. tsc no longer used; lint only.
+   101→- NOTE for other agents: demo data now contains one ACTIVE batch expiring in ~20 days (B0002 Milo @ Kasoa) and one EXPIRED batch (B0004 Milk @ Main, 43 left) so expiry features are demonstrable; several real ADJ/WOF ledger rows exist from verification.
+   102→
+   103→Stage Summary (files created/verified):
+   104→- Files: src/app/api/branches/route.ts, src/app/api/inventory/route.ts, src/app/api/inventory/movements/route.ts, src/app/api/inventory/adjust/route.ts, src/app/api/inventory/write-off/route.ts, src/app/api/batches/route.ts, src/app/api/batches/[id]/route.ts, src/components/modules/inventory.tsx, src/components/modules/batches.tsx. No schema/lib/app-shell changes.
+   105→- curl (admin@repententerprise.com): inventory list 77 rows (product+location+orgOnHand, 4 locations meta); groupBy=product → 24 products, valuation {6,525 units, GH₵ 128,458.95}; lowStock=true verified end-to-end (pushed BABY-BATHTUB org total to 3 ≤ reorder 3 → 3 rows shown, then restored); movements type=SALE → 2 seeded sales, invalid type → 400 VALIDATION_ERROR; adjust DELTA +2 → ADJ-000001 balance 30→32 + ledger row + audit; adjust SET same value → adjusted:false; reason<5 → 400; overdraw → 400 INSUFFICIENT_STOCK; write-off 1 Milo (FEFO, damaged) → WOF-000001 cost 4600, batch 8→7, balanced journal Dr 5100 4600 / Cr 1100 4600, audit; write-off 2 from EXPIRED batch B0004 by batchId → WOF-000002 46 left; batch PATCH quarantine→release (changed:true) + bad status/short reason → 400; batches auto-expired B0004 (ACTIVE→EXPIRED via refreshBatchStatuses), summary 26/1/1/0.
+   106→- Branch isolation (manager@, Main-only): inventory 24 rows all SL-MAIN, locations meta [SL-MAIN]; movements/batches scoped; cross-branch adjust → 403 BRANCH_FORBIDDEN; /api/branches returns only MAIN. Permissions: cashier@ (no inventory.view) → 403 on /api/inventory; wholesale@ (no batches.manage) → 403 on batch PATCH.
+   107→- Browser E2E (agent-browser, isolated session): login → Inventory module renders (25 rows/page, filters, actions); By-product toggle shows valuation cards + grouped rows; Low-stock empty state; Adjust dialog submit → toast "Stock adjusted (+2) … ADJ-000009", table refreshed to 1,502; Movements tab (columns incl. reference/user/reason, SALE filter, debounced q=rice → 10 rows); Batches module: cards 26/1/1/0, Expiring-soon tab → B0002 only, quarantine via UI → toast + cards update, release via UI, expired-tab write-off 3 tins → WOF-000003 "journal posted", batch 46→43; branch filter → Kasoa narrows location dropdown to Kasoa Shop Floor; zero console/page errors; no mobile overflow (390px). Screenshots in download/ (inv-desktop, inv-mobile, batches-desktop, batches-mobile).
+   108→- lint: my files clean (remaining lint errors are pre-existing in other agents' modules). Dev server healthy on :3000.
+   109→
+   110→---
+   111→Task ID: 7-a
+   112→Agent: Products Module Agent
+   113→Task: Products & Categories module (API+UI)
+   114→
+   115→Work Log:
+   116→- Read worklog, frozen schema, api.ts/money.ts/shared.tsx/store.tsx/nav.ts/app-shell.tsx and seed to absorb conventions (money = int minor units, route() wrapper, envelope, permission catalog, two-level category tree, Product/ProductVariant/InventoryBalance/StockMovement models have no createdAt on Category/ProductVariant).
+   117→- Created API routes (all org-scoped, no branch scoping, audited mutations):
+   118→  - /api/categories: GET flat ordered list (parent then its children) with parentName, productCount, childCount, isActive; POST create with parent validation (must be top-level → two-level tree), explicit uniqueness check within parent (SQLite NULL-parent unique gap) + P2002→409, sortOrder after last sibling.
+   119→  - /api/categories/[id]: PATCH name/description/isActive; deactivation rejected when products assigned or subcategories exist (409 CATEGORY_IN_USE).
+   120→  - /api/settings/tax-categories: GET (id, name, rateBp, ratePercent, isDefault, isActive) for form selects.
+   121→  - /api/products: GET paginated with q search (name/sku/barcode), categoryId filter including children, active filter, org-wide stock totals via inventoryBalance.groupBy, low-stock flag (stock<=reorderLevel), category + tax info; costPrice stripped when caller lacks inventory.view. POST create with full validation: sku unique per org (P2002→409), prices int>=0, wholesale optional, reorderLevel>=0, isbn10 /^\\d{9}[\\dXx]$/, isbn13 13 digits, stageTag enum, taxCategoryId defaults to org default tax category, categoryId/taxCategoryId org-checked.
+   122→  - /api/products/[id]: GET detail (category w/ parent, tax, variants with parsed attributes, balances by location incl. branch/warehouse names, last 20 movements with user+reason, stockTotals); PATCH with changed-field tracking — SKU change blocked when sale lines exist (409 SKU_LOCKED), deactivation blocked while stock on hand > 0 (409 STOCK_ON_HAND, message tells user to transfer/write off first), reference validations, audit meta.changed.
+   123→  - /api/products/[id]/variants: GET list (attributes JSON parsed); POST add variant (sku unique within product via compound unique + P2002→409, attributes object → JSON string with size cap, priceOverride/costOverride optional >= 0).
+   124→- Created src/components/modules/products.tsx (replaced stub; registered module key "products"): two tabs.
+   125→  - Products tab: useList table (SKU, name+barcode, category "Parent › Sub", brand, cost [only inventory.view], retail, wholesale, stock colored rose/amber when <= reorder level, status, edit action), debounced search, hierarchical category filter select, active filter, Add Product (products.create). Row click → wide detail dialog: info grid, low-stock banner, book/baby sections when present, variants, stock-by-location table, last-20 movements table, footer Edit / Add Variant / Deactivate(ConfirmDialog) / Reactivate. Product form dialog with sections Basics / Pricing (NullableMoneyInput supporting null wholesale) / Tax & Tracking (tax select defaulting to org default, reorder level, batch switch) / collapsible Book Details + Mother & Baby Details (stageTag select) — same dialog prefetched+prefilled for edit.
+   126→  - Variant dialog with dynamic key-value attribute editor and money overrides.
+   127→  - Categories tab: two-level tree (parent cards + indented children, product/subcategory counts, status badges), Add Category / Add Sub / Edit dialogs (parent locked on edit), Deactivate with ConfirmDialog + guard toasts, Reactivate.
+   128→  - Responsive (columns hidden on small screens), toast feedback everywhere, permission-gated actions, audit-backed.
+   129→- Fixed issues found during verification: removed createdAt from Category/ProductVariant payloads (fields don't exist in frozen schema), TS generics on change-tracking helper, NullableMoneyInput rewritten with render-time sync pattern to satisfy react-hooks/set-state-in-effect.
+   130→- Verified via curl (admin + cashier): category create/dup 409/two-level 400/deactivate-in-use 409; product create with book fields, dup SKU 409, bad ISBN 400, negative price 400; list q/barcode search, category subtree filter (Provisions → 9), active filter; detail balances by location + movements; variant add + dup 409; PATCH changed-fields/no-op/SKU-lock 409/stock-guard 409/invalid stageTag 400; cashier 403 on create + costPrice hidden without inventory.view.
+   131→- Verified via agent-browser E2E (isolated sessions): login, products table with real data, debounced search, hierarchical category filter, row-click detail (stock by location + movements), product create through UI (book section), edit prefill + save (wholesale 1.30→1.35 reflected), variant add through UI (persisted), category create through UI (tree updated), deactivation guard error toasts for both category and product, cashier role sees no cost column and no manage buttons, mobile 390px layout, zero console/page errors. Screenshots: /home/z/verify-7a-products-desktop.png, verify-7a-categories-desktop.png, verify-7a-mobile.png.
+   132→- Note: dev server flapped a few times during the session (restarts caused transient curl failures; one 500 from another agent's in-progress inventory.tsx import). All verifications re-run successfully after recovery; dev.log clean for my routes.
+   133→
+   134→Stage Summary:
+   135→- Files created: src/app/api/categories/route.ts, src/app/api/categories/[id]/route.ts, src/app/api/products/route.ts, src/app/api/products/[id]/route.ts, src/app/api/products/[id]/variants/route.ts, src/app/api/settings/tax-categories/route.ts, src/components/modules/products.tsx (full implementation replacing stub).
+   136→- No schema/lib/shared changes. No test files. ESLint clean for all created files (remaining repo errors are pre-existing in dashboard.tsx/pos.tsx owned by other tasks). tsc clean for all created files.
+   137→- Dev DB side effects from verification: products "Verified Physics Textbook (2nd Ed.)" (BK-VERIFY-01B, inactive, has variant BK-VERIFY-01-ED2) and "UI Test Mathematics Workbook" (BK-UI-TEST-01, active, variant BK-UI-TEST-01-TCHR, no stock); categories "Test Category A", "Test Sub A", "Test Sub Under A", "UI Test Subcategory" (under Mother & Babycare); BIC Pen Blue wholesale price updated to 1.35 via UI test. Audit log records all of the above.
+   138→
+   139→---
+   140→Task ID: 8-a
+   141→Agent: Sales & Returns Agent
+   142→Task: Sales history & returns/refunds (APIs + UI)
+   143→
+   144→Work Log:
+   145→- Read worklog, frozen schema (Sale/SaleLine/SalePayment/SaleReturn/SaleReturnLine/RegisterSession/StockMovement/StockBatch/LoyaltyAccount/LoyaltyTransaction/Customer/CreditNote), api.ts/inventory.ts/accounting.ts/numbering.ts/types.ts conventions, shared.tsx kit, store, dashboard example. Schema NOT modified; no lib/app-shell/other-module changes.
+   146→- Created /api/sales GET (sales.view): paginated receipt register. Filters: q (code/customer name), branchId, status, channel, dateFrom/dateTo, cashierId. Rows: code, createdAt, branch/cashier/customer names, channel, status, total, paymentSummary (distinct methods joined "+", e.g. CASH+MOMO), itemCount (units); plus aggregate filteredTotal for the current filter set. Branch-restricted users see only their branch (resolveBranchScope).
+   147→- Created /api/sales/[id] GET (sales.view): full receipt — lines with returnableQty = qty − qtyReturned, payments with CONFIRMED/PENDING_VERIFICATION status, returns history (lines mapped to product names, user + approver), customer, branch, cashier, register session info (register, operator, status, cash/card/momo/bank totals), returnedTotal/netTotal. 404 unknown id; 403 BRANCH_FORBIDDEN cross-branch.
+   148→- Created /api/returns GET (sales.view): paginated refund register with q (return/sale code), branchId, saleId, date range; rows carry code, saleCode, refundTotal, refundMethod, reason, user, approver, restockQty, lines (product/qty/condition/restock) so the UI detail dialog works without an extra endpoint; plus filteredRefundTotal aggregate.
+   149→- Created /api/returns POST (sales.refund) — single db.$transaction: (a) loads sale with lines+payments+customer.loyaltyAccount, validates org + branch scope + status COMPLETED/PARTIALLY_RETURNED, CREDIT_NOTE requires customer; (b) per-line: belongs-to-sale, no duplicate lines, qty ≤ qty − qtyReturned (else 400 QTY_EXCEEDED), proportional integer refund round(lineTotal/qty×qty); (c) refundTotal > 20000 (GH₵ 200) requires sales.refund.approve or superadmin — sets approvedBy, else 403 APPROVAL_REQUIRED; (d) creates SaleReturn (nextCode 'return'/'RET') + SaleReturnLines, increments SaleLine.qtyReturned, flips Sale.status to RETURNED when every line fully returned else PARTIALLY_RETURNED; (e) stock via applyStockMovement ONLY: restock lines go to branch sales-floor location (fallback any active branch location), GOOD → type RETURN_IN into the ORIGINAL batch when saleLine.batchId still exists at that location (and not WRITE_OFF), else batch-tracked goods get a segregated RETURNS batch `RET-{code}` (upserted, ACTIVE); DAMAGED/EXPIRED → type DAMAGE (original batch if known, else untracked — module 7-b write-off covers the untracked remainder); restock=false or non-trackStock products → no movement; (f) CASH/ORIGINAL_METHOD refunds decrement the sale's registerSession.cashTotal by the cash portion (ORIGINAL_METHOD = proportional to cash paid, capped; negative cash allowed); (g) loyalty reversal: earned points from sale.loyaltyPointsEarned with fallback to the EARN ledger transaction (POS does not persist the sale field — read-only fallback, no POS code touched), pointsToReverse = min(balance, round(earned × refund/total)), LoyaltyTransaction type REVERSE; (h) postReturnJournal with taxPortion = round(taxTotal × refund/total), restockCost (GOOD+restock lines at costPrice snapshot), damagedCost (DAMAGED/EXPIRED+restock); (i) CREDIT_NOTE creates a CreditNote row (amount, reason, createdBy); audit 'sale.returned' with meta {code, saleCode, refundTotal}. Returns the full return with lines + side-effect summary.
+   150→- Created src/components/modules/sales.tsx: Sales History — filter card (debounced search, branch select for multi-branch users, channel, status, stacked-on-mobile date range), DataTable (receipt code bold/clickable, date, branch/cashier hidden progressively, items, payment-method badge, status badge, total), PaginationBar. Row click → SaleDetailDialog (exported): printable receipt view (id="receipt-print" class="receipt-print", monospace, org header + KINGSTECH footer) with lines incl. returnable remaining, payments with verification status badges, per-return history blocks, register-session card; Print via window.print with scoped @media print CSS; permission-gated New Return button (disabled when nothing returnable). ReturnFormDialog (exported): per-line qty input + All button (max = returnable), restock switch + condition select per line, live proportional refund preview, reason (min 4 chars), refund method select (CREDIT_NOTE disabled without customer), GH₵ 200 approval hint (green when user can approve, amber otherwise), submit → switches to printable refund receipt (code, lines, method, cash portion, loyalty reversed, new sale status).
+   151→- Created src/components/modules/returns.tsx: Returns & Exchanges — "Find a sale to return" card (debounced receipt-code/customer search → result buttons → SaleDetailDialog) with amber permission notice for users lacking sales.refund; refund register with search/branch/date filters; row click → ReturnDetailDialog (printable refund receipt). Both dialogs shared by importing SaleDetailDialog/ReturnFormDialog from sales.tsx.
+   152→- Issues found & fixed during verification: (1) batch number doubling — RETURNS batch uses literal `RET-{code}` template per spec (RET-RET-000001); (2) sale.loyaltyPointsEarned is not persisted by the POS checkout (returns 0) — added read-only fallback to the loyalty EARN ledger transaction so proportional reversal actually works; (3) mobile horizontal overflow (409px at 390px viewport) from side-by-side date inputs — stacked with flex-col sm:flex-row in both modules → 390px clean; (4) react-hooks/set-state-in-effect in FindSaleCard — moved the reset branch into the debounce timeout callback.
+   153→- Curl-verified (admin@ / jar /tmp/c8a.txt): sales list (5 receipts, filters status/channel/q/date/cashierId, filteredTotal aggregate); sale detail (returnableQty, payments badges, session info); partial return RET-000001 (1× diapers GOOD restock CASH on RCP-000001) → qtyReturned 0→1, sale PARTIALLY_RETURNED, RETURN_IN +1 @ SL-KASOA (RET batch created, diapers are batch-tracked), balanced journal (Dr 4100 13500 / Dr 1100 11000, Cr 1000 13500 / Cr 5000 11000), register session cash 24000→10500; exceeding returnable (2 when 1 left) → 400 QTY_EXCEEDED; short reason → 400; cashier (no sales.refund) → 403 FORBIDDEN on POST; with temp-granted sales.refund: 24000 refund → 403 APPROVAL_REQUIRED, 12000 refund → success (threshold boundary); damaged return RET-000002 (DAMAGED, restock) → DAMAGE movement + Dr 5100 journal, sale RETURNED, session cash went negative (−3000, allowed); credit-note return RET-000004 → CreditNote row (Ama Mensah, 15000) + loyalty reversal 300→150 (REVERSE −150) + AR (1200) credited instead of cash; ORIGINAL_METHOD on MOMO-only sale → cashRefunded 0; EXPIRED return RET-000006 → DAMAGE movement + damagedCost journal; 6/6 return journals balanced; 6 'sale.returned' audits. Branch scoping: manager@ (Main) sees 0 Kasoa sales, cross-branch detail → 403 BRANCH_FORBIDDEN.
+   154→- Browser E2E (agent-browser, isolated sessions): admin → Sales History table (RCP-000001..5), RCP-000001 detail (fully returned → New Return disabled, Print present), RCP-000003 → New Return → qty/reason/submit → RET-000005 refund receipt dialog (GH₵ 520.00, "approved by Administrator", sale now partially returned); Returns module → find "RCP-000004" → result button → receipt detail (1 returned · 1 returnable, Credit note method available); return register rows; return detail dialog RET-000004 (credit note receipt). Cashier (Main-only, no sales.refund) → amber permission notice, returns list scoped to Main (only RET-000003 visible), receipt detail WITHOUT New Return button. Mobile 390px: no horizontal overflow in either module (fixed). Zero page errors. Screenshots: /home/z/verify-8a-sales-desktop.png, verify-8a-returns-mobile-fixed.png, verify-8a-cashier-mobile.png, verify-8a-sales-mobile.png.
+   155→- Note: transient dev-server 500s during the session came from a concurrent agent's mid-edit warehouses.tsx parse error (recovered on its own; my routes unaffected — re-verified after recovery). Dev DB test data added: sales RCP-000003..5, returns RET-000001..6, customer CUST-T001 "Ama Mensah" (+loyalty account), credit note 15000, RETURNS batch RET-RET-000001 at SL-KASOA.
+   156→
+   157→Stage Summary:
+   158→- Files created: src/app/api/sales/route.ts, src/app/api/sales/[id]/route.ts, src/app/api/returns/route.ts, src/components/modules/sales.tsx (full implementation replacing stub; exports SaleDetailDialog + ReturnFormDialog for reuse), src/components/modules/returns.tsx (full implementation replacing stub). No schema/lib/shared/app-shell changes; no test files.
+   159→- Verification: ALL PASS — list/detail/partial return/qty-exceed/approval threshold/permission gates/branch scoping/damaged+expired handling/credit notes/loyalty reversal/register cash decrement/balanced journals/audits, plus browser E2E incl. permission gating and mobile. Lint clean for all created files (remaining repo errors are pre-existing/other agents').
+   160→- Note for other agents: /api/sales returns filteredTotal aggregate; /api/returns rows include full lines; SaleDetailDialog/ReturnFormDialog are exported from modules/sales.tsx for reuse; the POS checkout does not persist Sale.loyaltyPointsEarned (EARN ledger is authoritative — worth fixing in POS task if revisited).
+   161→
+   162→---
+   163→Task ID: 8-b, 9-a, 9-b (verification)
+   164→Agent: Principal Architect (main agent)
+   165→Task: Verification of Warehouse/Customers/Wholesale modules (subagents completed code but exceeded turn limits before verifying)
+   166→
+   167→Work Log:
+   168→- All 14 API endpoints from the three agents smoke-tested: all OK.
+   169→- FIXED bug: transfers receive with empty receipts array bypassed default-receive-all (empty array truthy in JS) — fixed in transfers/[id]/route.ts.
+   170→- Transfer lifecycle verified: TRF-000004 CW-A1→SL-MAIN 10 rice: submit→approve→dispatch (103→93)→receive (final status RECEIVED, qty 10/10).
+   171→- Stocktake verified: CNT-000004 FULL at SL-MAIN (24 lines), start→save_counts (1 variance −2)→submit_review→approve→APPROVED, stock adjusted via STOCKTAKE movements.
+   172→- Wholesale lifecycle verified: WSO-000008 12× rice: submit→approve→start_picking→record_pick→pack→dispatch (stock 93→81)→deliver (POD-124)→invoice INV-000004 132,000→payment (FIFO auto-allocation)→order COMPLETED/PAID. Server-side price resolution confirmed: 12 units → 11,000/unit from 10+ qty-break rule (not retail 12,000).
+   173→- ALL journals in DB verified balanced (query: zero unbalanced entries).
+   174→- Customer privacy verified: JOURNEY consent creates journey; babyName/EDD visible to admin but STRIPPED for cashier (no customer_sensitive_data.view); cashier PATCH journey → 403 FORBIDDEN; audits written for consent.changed, journey.updated, sensitive_data.accessed. Duplicate phone → 409. Loyalty adjust posts journal.
+   175→
+   176→Stage Summary:
+   177→- Modules 8-b, 9-a, 9-b: IMPLEMENTED AND VERIFIED. Fixed 1 bug (transfer receive).
+   178→- DB now contains realistic test transactions from verification (transfers, stocktakes, wholesale orders, invoices, payments, customers, journeys).
+   179→
+   180→---
+   181→Task ID: 10-a, 10-b (verification)
+   182→Agent: Principal Architect (main agent)
+   183→Task: Verification of Accounting/Expenses/Payments + Reports/Settings/Admin/Promotions modules (agents completed code, exceeded turns before reporting)
+   184→
+   185→Work Log:
+   186→- All 18 endpoint groups smoke-tested OK (accounting accounts/journals/reports, expenses + categories, promotions, bundles, reports + CSV export, users, roles, branches, notifications, audit, settings, integrations, sync/conflicts, registers/session-details).
+   187→- Trial balance balanced: totalDebit == totalCredit == 13,177,060 (real posted journals).
+   188→- P&L month-to-date: revenue 393,000 / expenses 110,100 / net 282,900.
+   189→- Unbalanced manual journal rejected (UNBALANCED); balanced manual journal posted; reversal creates inverse; TB still balanced after.
+   190→- Expense flow: create → approve → pay (journal posted).
+   191→- User creation OK (hashed). Branch create validation OK (duplicate code rejected — Tema existed from agent test). Promotion + bundle with margin created. CSV export works with proper headers.
+   192→- Settings PATCH (receipt footer) OK.
+   193→
+   194→Stage Summary:
+   195→- ALL 30 application modules now implemented and backend-verified. Remaining: PWA (manifest/SW/icons), browser E2E, lint cleanup, documentation, final report.
+   196→
