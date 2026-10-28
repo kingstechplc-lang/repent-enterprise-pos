@@ -274,3 +274,36 @@ Stage Summary:
 - PRODUCTION: https://repent-enterprise-pos.vercel.app — Next.js on Vercel (kingstech-plc team), Git auto-deploy connected (push to main = deploy), env vars set for production+preview.
 - Demo logins live in production (admin@repententerprise.com / Admin@123 etc.) — user must change passwords before real trading (disclosed in README + final report).
 - Credentials were used from chat as instructed; recommend rotation after setup complete (disclosed in final report).
+
+---
+Task ID: 12
+Agent: Principal Architect (main agent)
+Task: Fix nav issue — scrolling the main content area also scrolled the side menu on laptop/desktop
+
+Work Log:
+- Root cause: app shell scrolled at the DOCUMENT level (root min-h-screen, natural page flow). The sidebar had its own inner overflow-y-auto + maxHeight, but since the whole document scrolled, the entire sidebar (with its scrollbar) rode along when main content was long.
+- Fix (src/components/app/app-shell.tsx) — fixed app shell on lg+ only, mobile untouched:
+  1. Root: added lg:h-screen lg:overflow-hidden (shell locked to viewport; document never scrolls on desktop).
+  2. Header: added shrink-0 (stays 3.5rem, never compressed).
+  3. Middle row: added lg:min-h-0 (lets children shrink below content height inside the fixed shell).
+  4. Sidebar: restructured to hidden lg:flex lg:flex-col w-60 shrink-0 with inner flex-1 overflow-y-auto wrapper (removed old inline maxHeight calc). Sidebar now scrolls independently, NEVER moves with main content.
+  5. Main: ref + lg:overflow-y-auto — the ONLY scrolling area on desktop; scrollbarWidth thin.
+  6. Footer: added shrink-0 — pinned to viewport bottom on desktop (content scrolls above it, never overlaps); mobile keeps natural bottom (min-h-screen + mt-auto unchanged).
+  7. Added scroll-reset effect: main pane scrolls to top on every view switch (app-like navigation).
+- Fix (src/components/modules/pos.tsx): lg:h-[calc(100vh-11rem)] -> lg:h-full — POS workspace now exactly fills the main pane content box (gains ~2.2rem of usable height; catalog + cart scroll internally; main itself never scrolls on POS).
+- Verified no regressions from scroll-container change: all sticky <thead> elements live inside their own max-h/overflow cards; custom absolute dropdowns (pos customer attach, price-lists, wholesale-orders) are inside dialogs/panes; Radix menus portal to body.
+- Lint clean; dev.log clean (0 errors, 0 500s).
+- E2E VERIFICATION (agent-browser, local preview vs live Neon DB):
+  * Desktop 1280x720 accounting view: scrolled main to its max (112px) -> sidebar rect IDENTICAL (y 57->57, bottom 679->679), window.scrollY stayed 0, "Dashboard" nav item still pinned at sidebar top.
+  * Sidebar internal scroll: scrolled sidebar 500px independently; main scrollTop unaffected (112); header pinned top (rect.top=0); footer pinned to viewport bottom (rect.bottom=720).
+  * View change: main scrollTop resets to 0 on navigation.
+  * POS at desktop: main never scrolls (scrollHeight==clientHeight), posRoot fills main content box, catalog grid scrolls internally, sidebar/footer pinned.
+  * Register flows re-verified through real UI: closed stale Main Branch session via POS RegisterDialog cash-up (counted 53.00 = expected 53.00, variance 0), then opened Kasoa Register 1 with 100.00 float via POS gate -> workspace appeared (earlier 400 SESSION_EXISTS was the one-open-session-per-cashier business rule firing correctly on the stale session, surfaced as an honest toast).
+  * Mobile 390x844: sidebar hidden, natural document scroll (docScrolls true, root not fixed, main not a scroll container), hamburger visible, footer visible at natural document bottom after full scroll, KINGSTECH PLC attribution present.
+  * Zero page errors; only benign pre-existing Radix DialogContent aria warning.
+  * Screenshots: screenshots/nav-fix-desktop-top.png, nav-fix-desktop-scrolled.png, nav-fix-pos-desktop.png, nav-fix-mobile.png.
+
+Stage Summary:
+- FIXED: on laptop/desktop (lg+) the sidebar, header and footer are now permanently stationary; ONLY the main content pane scrolls; sidebar scrolls independently within its own column; main scroll resets on navigation; footer pinned to viewport bottom without ever overlapping content. Mobile behavior unchanged (natural document scrolling, footer at natural bottom).
+- POS terminal now exactly fills the available workspace height (no more viewport-math scrollbar drift).
+- Noted (pre-existing, out of scope, no data impact): a cashier with an open register session on branch A who switches active branch to B sees POS's open-register gate; opening fails with honest SESSION_EXISTS toast until the session on A is closed. Real users are single-branch so this only affects super admins; documented here for awareness.

@@ -299,7 +299,7 @@ export default function POSModule() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-11rem)]">
+    <div className="flex flex-col lg:flex-row gap-4 lg:h-full">
       {/* Left: catalog */}
       <div className="flex-1 min-w-0 flex flex-col gap-3">
         <div className="flex gap-2 items-center">

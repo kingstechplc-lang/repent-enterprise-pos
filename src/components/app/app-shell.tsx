@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — application shell: sidebar, header, module router, footer.
 // Developed and Powered by KINGSTECH PLC.
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, can } from './store';
 import { NAV, findNavItem } from './nav';
 import { LoginScreen } from './login';
@@ -89,6 +89,10 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, view, setView, online, logout } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Reset the main pane scroll position when switching views (app-like navigation).
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view]);
 
   useEffect(() => { useApp.getState().boot(); }, []);
 
@@ -128,10 +132,12 @@ export function AppShell() {
 
   const ActiveModule = Modules[view] ?? Modules.dashboard;
 
+  // Desktop (lg+): fixed app shell — header, sidebar and footer stay in place;
+  // only the main pane scrolls. Mobile keeps natural document scrolling.
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50/60">
+    <div className="min-h-screen flex flex-col bg-slate-50/60 lg:h-screen lg:overflow-hidden">
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 shrink-0 border-b bg-white/95 backdrop-blur">
         <div className="flex items-center gap-2 px-3 sm:px-4 h-14">
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <SheetTrigger asChild>
@@ -205,22 +211,24 @@ export function AppShell() {
         </div>
       </header>
 
-      <div className="flex flex-1">
-        {/* Desktop sidebar */}
-        <aside className="hidden lg:block w-60 shrink-0 border-r bg-white overflow-y-auto" style={{ maxHeight: 'calc(100vh - 3.5rem)' }}>
-          <SidebarNav />
+      <div className="flex flex-1 lg:min-h-0">
+        {/* Desktop sidebar — independently scrollable, never moves with main content */}
+        <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 border-r bg-white">
+          <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
+            <SidebarNav />
+          </div>
         </aside>
 
-        {/* Main content */}
-        <main className="flex-1 min-w-0 p-3 sm:p-5 pb-6">
+        {/* Main content — the only scrolling area on desktop */}
+        <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-6" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
             <ActiveModule />
           </Suspense>
         </main>
       </div>
 
-      {/* Sticky footer */}
-      <footer className="mt-auto border-t bg-white">
+      {/* Footer — pinned to the bottom of the viewport on desktop; natural bottom on mobile */}
+      <footer className="mt-auto shrink-0 border-t bg-white">
         <div className="px-4 py-3 text-center text-xs text-muted-foreground">
           {org?.name ?? 'Repent Enterprise'} — POS &amp; Retail Management System · Developed and Powered by{' '}
           <span className="font-semibold text-slate-700">KINGSTECH PLC</span>
