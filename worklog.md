@@ -332,3 +332,5 @@ Stage Summary:
 - KPI CARDS: every dashboard/module stat card is a distinct solid brand color with white text.
 - THEME: light/dark toggle in header, persisted, full token-based dark palette across all 28 modules (162 hardcoded light-only classes swept).
 - DIALOGS: all dialogs have navy gradient headers (rose/green variants for destructive/success contexts); detail dialogs widened to 2xl/full so tables fit WITHOUT horizontal scrolling (product view dialog confirmed fixed at 1152px, zero h-scroll); sticky dialog footers.
+- SHIPPED: commit 43b3873 pushed to GitHub main (intermediate platform auto-commit 55dbb58 included harmlessly; .env confirmed NOT tracked; token stripped from remote). Vercel auto-deploy dpl_8CqXCWNLMyEUkrNsJ9w8aLLxV9J4 READY.
+- PRODUCTION VERIFIED at https://repent-enterprise-pos.vercel.app (1440x900): navy sidebar, gold active nav rgb(201,152,31), 4 solid KPI cards, theme toggle works; DARK MODE + product view dialog verified together — dialog 1152px, ZERO horizontal scrollers, navy gradient header, on live Neon data; zero console/page errors. Screenshots: screenshots/brand-prod-light.png, brand-prod-dark-dialog.png.
