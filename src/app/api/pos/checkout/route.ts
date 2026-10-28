@@ -1,0 +1,386 @@
+// Repent Enterprise — POS checkout. Atomic, idempotent (clientRef), server-priced.
+// Persists sale + lines + payments + stock movements + journals + loyalty in ONE
+// database transaction. A retried request NEVER duplicates a sale.
+// Developed and Powered by KINGSTECH PLC.
+import { z } from 'zod';
+import { route, validate, ApiError, audit, requireBranch } from '@/lib/api';
+import { db } from '@/lib/db';
+import { nextCode } from '@/lib/numbering';
+import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
+import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
+import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
+import { Prisma } from '@prisma/client';
+
+const schema = z.object({
+  branchId: z.string().min(1),
+  registerSessionId: z.string().nullish(),
+  clientRef: z.string().max(80).nullish(),
+  customerId: z.string().nullish(),
+  lines: z.array(z.object({
+    productId: z.string(),
+    variantId: z.string().nullish(),
+    qty: z.number().int().positive().max(100000),
+    discount: z.number().int().min(0).nullish(), // manual line discount (minor units)
+  })).min(1, 'Cart is empty'),
+  orderDiscount: z.number().int().min(0).default(0),
+  payments: z.array(z.object({
+    method: z.enum(['CASH', 'CARD', 'MOMO', 'BANK', 'CREDIT', 'LOYALTY']),
+    amount: z.number().int().positive(),
+    tendered: z.number().int().nullish(),
+    reference: z.string().max(120).nullish(),
+  })).min(1, 'At least one payment is required'),
+  loyaltyRedeemPoints: z.number().int().min(0).nullish(),
+  note: z.string().max(500).nullish(),
+});
+
+const MAX_LINE_DISCOUNT_BP = 1500; // 15% without approval permission
+
+export const POST = route({ permission: 'sales.create' }, async (ctx) => {
+  const input = validate(schema, ctx.body);
+  const orgId = ctx.user.orgId!;
+  const branchId = requireBranch(ctx.user, input.branchId);
+  const userId = ctx.user.id;
+  const canDiscount = ctx.user.isSuperAdmin || ctx.user.permissions.includes('sales.discount.apply');
+  const canDiscountDeep = ctx.user.isSuperAdmin || ctx.user.permissions.includes('sales.discount.approve');
+
+  // ---- Idempotency: replay-safe offline sync ----
+  if (input.clientRef) {
+    const existing = await db.sale.findUnique({
+      where: { clientRef: input.clientRef },
+      include: { lines: true, payments: true, branch: true, customer: true },
+    });
+    if (existing) return { replayed: true, sale: existing };
+  }
+
+  const offline = !!ctx.searchParams.get('offline');
+
+  const result = await db.$transaction(async (tx) => {
+    const org = await tx.organization.findUnique({ where: { id: orgId } });
+    if (!org) throw new ApiError(500, 'NO_ORG', 'Organization not found.');
+    const loyaltyCfg = await tx.setting.findUnique({ where: { orgId_key: { orgId, key: 'loyalty' } } });
+    const loyalty = loyaltyCfg ? JSON.parse(loyaltyCfg.value) : { enabled: false, earnPointsPerCedi: 1, pointValueMinor: 5, minRedeemPoints: 100 };
+    const posCfgSetting = await tx.setting.findUnique({ where: { orgId_key: { orgId, key: 'pos' } } });
+    const posCfg = posCfgSetting ? JSON.parse(posCfgSetting.value) : { allowOversell: false };
+
+    const branch = await tx.branch.findUnique({ where: { id: branchId } });
+    if (!branch || !branch.isActive) throw new ApiError(400, 'BRANCH_INACTIVE', 'This branch is not active.');
+
+    // ---- Load & validate products; SERVER resolves prices ----
+    const productIds = [...new Set(input.lines.map((l) => l.productId))];
+    const products = await tx.product.findMany({
+      where: { id: { in: productIds }, orgId },
+      include: { taxCategory: true, variants: true },
+    });
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    for (const l of input.lines) {
+      const p = productMap.get(l.productId);
+      if (!p || !p.isActive) throw new ApiError(400, 'PRODUCT_INVALID', 'A product in the cart is unavailable or inactive.');
+      if (l.variantId && !p.variants.some((v) => v.id === l.variantId)) {
+        throw new ApiError(400, 'VARIANT_INVALID', 'Invalid product variant in cart.');
+      }
+    }
+
+    // ---- Active promotions (branch-aware) ----
+    const now = new Date();
+    const promos = (await tx.promotion.findMany({
+      where: { orgId, isActive: true, OR: [{ branchId: null }, { branchId }] },
+    })).filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt >= now));
+
+    // ---- Compute authoritative line values ----
+    type LineCalc = {
+      productId: string; variantId: string | null; productName: string; sku: string;
+      qty: number; unitPrice: number; manualDiscount: number; promoDiscount: number;
+      lineNet: number; taxAmount: number; lineTotal: number; costPrice: number; promoName?: string;
+    };
+    const lines: LineCalc[] = [];
+    let subtotal = 0, discountTotal = 0, taxTotal = 0, costTotal = 0;
+
+    for (const l of input.lines) {
+      const p = productMap.get(l.productId)!;
+      const variant = l.variantId ? p.variants.find((v) => v.id === l.variantId) : null;
+      const unitPrice = variant?.priceOverride ?? p.retailPrice;
+      const gross = unitPrice * l.qty;
+
+      // Manual discount — permission + depth checks
+      let manualDiscount = l.discount ?? 0;
+      if (manualDiscount > 0) {
+        if (!canDiscount) throw new ApiError(403, 'DISCOUNT_FORBIDDEN', 'You do not have permission to apply discounts.');
+        const maxAuto = Math.round((gross * MAX_LINE_DISCOUNT_BP) / 10000);
+        if (manualDiscount > maxAuto && !canDiscountDeep) {
+          throw new ApiError(403, 'DISCOUNT_APPROVAL_REQUIRED', `Discounts above ${MAX_LINE_DISCOUNT_BP / 100}% require a manager's approval.`);
+        }
+        if (manualDiscount > gross) manualDiscount = gross;
+      }
+
+      // Automatic promotion (best for customer)
+      const applicable = promos.filter((pr) =>
+        (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId === p.categoryId) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
+      const promo = bestLineDiscount(applicable, l.qty, unitPrice);
+      const promoDiscount = promo?.discount ?? 0;
+
+      const lineNet = gross - manualDiscount - promoDiscount;
+      const rateBp = p.taxCategory?.rateBp ?? 0;
+      const taxAmount = org.taxInclusive
+        ? taxPortionInclusive(lineNet, rateBp)
+        : Math.round((lineNet * rateBp) / 10000);
+      const lineTotal = org.taxInclusive ? lineNet : lineNet + taxAmount;
+
+      subtotal += gross;
+      discountTotal += manualDiscount + promoDiscount;
+      taxTotal += taxAmount;
+      costTotal += p.costPrice * l.qty;
+
+      lines.push({
+        productId: p.id, variantId: variant?.id ?? null, productName: p.name,
+        sku: variant?.sku ?? p.sku, qty: l.qty, unitPrice,
+        manualDiscount, promoDiscount, lineNet, taxAmount, lineTotal,
+        costPrice: p.costPrice, promoName: promo?.name,
+      });
+    }
+
+    // Order-level discount
+    if (input.orderDiscount > 0) {
+      if (!canDiscount) throw new ApiError(403, 'DISCOUNT_FORBIDDEN', 'You do not have permission to apply discounts.');
+      if (input.orderDiscount > discountTotal + 100 && !canDiscountDeep) {
+        throw new ApiError(403, 'DISCOUNT_APPROVAL_REQUIRED', 'Large order discounts require a manager\'s approval.');
+      }
+      discountTotal += input.orderDiscount;
+    }
+
+    const total = lines.reduce((s, l) => s + l.lineTotal, 0) - input.orderDiscount;
+    if (total < 0) throw new ApiError(400, 'INVALID_TOTAL', 'Total cannot be negative.');
+
+    // ---- Stock validation & deduction (branch sales-floor locations) ----
+    const branchLocations = await tx.stockLocation.findMany({ where: { branchId, isActive: true } });
+    const locIds = branchLocations.map((l) => l.id);
+    if (locIds.length === 0) throw new ApiError(400, 'NO_STOCK_LOCATION', 'This branch has no stock locations configured.');
+
+    const shortages: { productId: string; productName: string; requested: number; available: number }[] = [];
+    for (const line of lines) {
+      const p = productMap.get(line.productId)!;
+      if (!p.trackStock) continue;
+      const avail = await tx.inventoryBalance.aggregate({
+        where: { productId: line.productId, variantId: line.variantId, locationId: { in: locIds } },
+        _sum: { quantity: true },
+      });
+      const available = avail._sum.quantity ?? 0;
+      if (available < line.qty) {
+        if (offline) {
+          // Offline policy: complete the sale, record the conflict for review
+          shortages.push({ productId: p.id, productName: p.name, requested: line.qty, available });
+        } else if (!posCfg.allowOversell) {
+          throw new ApiError(400, 'INSUFFICIENT_STOCK', `Insufficient stock for ${p.name} (available: ${available}).`);
+        }
+      }
+    }
+
+    // ---- Payments ----
+    const methodTypes = new Set((await tx.paymentMethod.findMany({ where: { orgId, isActive: true } })).map((m) => m.type));
+    let loyaltyRedeemAmount = 0;
+    let loyaltyRedeemPoints = 0;
+
+    let customer = input.customerId ? await tx.customer.findFirst({ where: { id: input.customerId, orgId }, include: { loyaltyAccount: true } }) : null;
+    if (input.customerId && !customer) throw new ApiError(400, 'CUSTOMER_INVALID', 'Customer not found.');
+
+    if (input.loyaltyRedeemPoints && input.loyaltyRedeemPoints > 0) {
+      if (!customer?.loyaltyAccount) throw new ApiError(400, 'NO_LOYALTY_ACCOUNT', 'This customer has no loyalty account.');
+      if (!loyalty.enabled) throw new ApiError(400, 'LOYALTY_DISABLED', 'Loyalty is not enabled.');
+      if (input.loyaltyRedeemPoints < (loyalty.minRedeemPoints ?? 100)) {
+        throw new ApiError(400, 'MIN_REDEEM', `Minimum redemption is ${loyalty.minRedeemPoints} points.`);
+      }
+      if (input.loyaltyRedeemPoints > customer.loyaltyAccount.pointsBalance) {
+        throw new ApiError(400, 'INSUFFICIENT_POINTS', 'Customer does not have enough loyalty points.');
+      }
+      loyaltyRedeemPoints = input.loyaltyRedeemPoints;
+      loyaltyRedeemAmount = loyaltyRedeemPoints * (loyalty.pointValueMinor ?? 5);
+      if (loyaltyRedeemAmount > total) {
+        throw new ApiError(400, 'REDEEM_EXCEEDS_TOTAL', 'Loyalty redemption exceeds the sale total.');
+      }
+    }
+
+    const paymentRows: { method: string; amount: number; tendered: number | null; reference: string | null; status: string }[] = [];
+    for (const pay of input.payments) {
+      if (pay.method !== 'LOYALTY' && !methodTypes.has(pay.method)) {
+        throw new ApiError(400, 'METHOD_INVALID', `Payment method ${pay.method} is not available.`);
+      }
+      const requiresRef = pay.method === 'CARD' || pay.method === 'MOMO' || pay.method === 'BANK';
+      if (requiresRef && !pay.reference) {
+        throw new ApiError(400, 'REFERENCE_REQUIRED', `A transaction reference is required for ${pay.method} payments.`);
+      }
+      paymentRows.push({
+        method: pay.method, amount: pay.amount, tendered: pay.tendered ?? null, reference: pay.reference ?? null,
+        status: requiresRef ? 'PENDING_VERIFICATION' : 'CONFIRMED', // verified at reconciliation, never auto-confirmed
+      });
+    }
+    if (loyaltyRedeemAmount > 0) {
+      paymentRows.push({ method: 'LOYALTY', amount: loyaltyRedeemAmount, tendered: null, reference: null, status: 'CONFIRMED' });
+    }
+
+    const paidTotal = paymentRows.reduce((s, p) => s + p.amount, 0);
+    const changeDue = Math.max(0, paymentRows.reduce((s, p) => s + (p.tendered ? p.tendered - p.amount : 0), 0));
+    if (paidTotal !== total) {
+      throw new ApiError(400, 'PAYMENT_MISMATCH', `Payments (${paidTotal}) must equal the sale total (${total}).`);
+    }
+    if (paymentRows.some((p) => p.method === 'CREDIT')) {
+      throw new ApiError(400, 'CREDIT_NOT_SUPPORTED', 'Store credit sales must go through the wholesale module with an approved credit account.');
+    }
+
+    // ---- Register session ----
+    let registerSessionId = input.registerSessionId ?? null;
+    if (registerSessionId) {
+      const sess = await tx.registerSession.findFirst({
+        where: { id: registerSessionId, status: 'OPEN', userId, register: { branchId } },
+      });
+      if (!sess) throw new ApiError(400, 'SESSION_INVALID', 'No open register session for this cashier at this branch.');
+    }
+
+    // ---- Create the sale ----
+    const code = await nextCode(tx, orgId, 'sale', 'RCP');
+    const sale = await tx.sale.create({
+      data: {
+        orgId, branchId, registerSessionId, userId, code,
+        customerId: customer?.id ?? null,
+        channel: 'RETAIL',
+        status: 'COMPLETED',
+        subtotal, discountTotal, taxTotal, total, paidTotal, changeDue, costTotal,
+        loyaltyPointsRedeemed: loyaltyRedeemPoints,
+        note: input.note ?? null,
+        clientRef: input.clientRef ?? null,
+        source: offline ? 'OFFLINE' : 'ONLINE',
+        lines: { create: lines.map((l) => ({
+          productId: l.productId, variantId: l.variantId, productName: l.productName, sku: l.sku,
+          qty: l.qty, unitPrice: l.unitPrice, discount: l.manualDiscount + l.promoDiscount,
+          lineTotal: l.lineTotal, costPrice: l.costPrice, taxAmount: l.taxAmount,
+        })) },
+        payments: { create: paymentRows.map((p) => ({ ...p, recordedBy: userId })) },
+      },
+      include: { lines: true, payments: true },
+    });
+
+    // ---- Stock movements (FEFO batches; multi-location deduction) ----
+    for (const line of lines) {
+      const p = productMap.get(line.productId)!;
+      if (!p.trackStock) continue;
+      let remaining = line.qty;
+      if (p.trackBatches) {
+        // FEFO across branch locations
+        for (const locId of locIds) {
+          if (remaining <= 0) break;
+          const allocs = await allocateBatchesFEFO(tx, line.productId, locId, remaining);
+          for (const a of allocs) {
+            if (remaining <= 0) break;
+            const take = Math.min(a.qty, remaining);
+            await applyStockMovement(tx, {
+              orgId, productId: line.productId, variantId: line.variantId, locationId: locId, batchId: a.batchId,
+              type: 'SALE', quantity: -take, refType: 'Sale', refId: sale.id, userId,
+            });
+            remaining -= take;
+          }
+        }
+      }
+      if (remaining > 0) {
+        // Non-batch (or remainder) from locations with stock
+        const bals = await tx.inventoryBalance.findMany({
+          where: { productId: line.productId, variantId: line.variantId, locationId: { in: locIds }, quantity: { gt: 0 } },
+          orderBy: { quantity: 'desc' },
+        });
+        for (const b of bals) {
+          if (remaining <= 0) break;
+          const take = Math.min(b.quantity, remaining);
+          await applyStockMovement(tx, {
+            orgId, productId: line.productId, variantId: line.variantId, locationId: b.locationId,
+            type: 'SALE', quantity: -take, refType: 'Sale', refId: sale.id, userId,
+            allowNegative: offline, // offline sales may oversell; conflicts surface at sync review
+          });
+          remaining -= take;
+        }
+        if (remaining > 0 && !offline) {
+          throw new ApiError(400, 'INSUFFICIENT_STOCK', `Insufficient stock for ${p.name}.`);
+        }
+      }
+    }
+
+    // ---- Offline oversell conflicts (recorded for manager review) ----
+    if (offline && shortages.length > 0) {
+      for (const s of shortages) {
+        await tx.syncConflict.create({
+          data: {
+            orgId, branchId, userId,
+            clientRef: input.clientRef ?? `${sale.id}:${s.productId}`,
+            payload: JSON.stringify({ saleCode: code, productId: s.productId, product: s.productName, requested: s.requested, availableAtSync: s.available }),
+            reason: 'OFFLINE_OVERSOLD',
+            status: 'PENDING',
+          },
+        });
+      }
+      await tx.notification.create({
+        data: {
+          orgId, title: 'Offline sale oversold stock',
+          body: `Offline sale ${code} exceeded available stock for ${shortages.length} item(s). Review in Offline & Sync.`,
+          type: 'SYNC',
+        },
+      });
+    }
+
+    // ---- Register session totals ----
+    if (registerSessionId) {
+      const cash = paymentRows.filter((p) => p.method === 'CASH').reduce((s, p) => s + p.amount, 0);
+      const card = paymentRows.filter((p) => p.method === 'CARD').reduce((s, p) => s + p.amount, 0);
+      const momo = paymentRows.filter((p) => p.method === 'MOMO').reduce((s, p) => s + p.amount, 0);
+      const bank = paymentRows.filter((p) => p.method === 'BANK').reduce((s, p) => s + p.amount, 0);
+      await tx.registerSession.update({
+        where: { id: registerSessionId },
+        data: {
+          cashTotal: { increment: cash - changeDue },
+          cardTotal: { increment: card },
+          momoTotal: { increment: momo },
+          bankTotal: { increment: bank },
+        },
+      });
+    }
+
+    // ---- Loyalty earn ----
+    let pointsEarned = 0;
+    if (loyalty.enabled && customer && total > 0) {
+      pointsEarned = Math.floor((total / 100) * (loyalty.earnPointsPerCedi ?? 1));
+      if (pointsEarned > 0) {
+        const account = customer.loyaltyAccount
+          ? await tx.loyaltyAccount.update({ where: { id: customer.loyaltyAccount.id }, data: { pointsBalance: { increment: pointsEarned } }, include: { transactions: true } })
+          : await tx.loyaltyAccount.create({ data: { customerId: customer.id, pointsBalance: pointsEarned } });
+        await tx.loyaltyTransaction.create({
+          data: { accountId: account.id, type: 'EARN', points: pointsEarned, saleId: sale.id, note: `Earned on ${code}`, createdBy: userId },
+        });
+        await postLoyaltyEarnJournal(tx, { orgId, saleId: sale.id, pointsValueMinor: pointsEarned * (loyalty.pointValueMinor ?? 5), userId });
+      }
+    }
+    if (loyaltyRedeemPoints > 0 && customer?.loyaltyAccount) {
+      await tx.loyaltyAccount.update({ where: { id: customer.loyaltyAccount.id }, data: { pointsBalance: { decrement: loyaltyRedeemPoints } } });
+      await tx.loyaltyTransaction.create({
+        data: { accountId: customer.loyaltyAccount.id, type: 'REDEEM', points: -loyaltyRedeemPoints, saleId: sale.id, note: `Redeemed on ${code}`, createdBy: userId },
+      });
+    }
+
+    // ---- Double-entry accounting ----
+    await postSaleJournal(tx, {
+      orgId, saleId: sale.id, saleCode: code, userId,
+      payments: paymentRows.map((p) => ({ method: p.method, amount: p.amount })),
+      total, taxTotal, costTotal,
+    });
+
+    const saved = await tx.sale.findUnique({
+      where: { id: sale.id },
+      include: { lines: true, payments: true, branch: true, customer: true, user: { select: { name: true } } },
+    });
+    return {
+      replayed: false,
+      sale: { ...saved, org: { name: org.name, receiptFooter: org.receiptFooter, currencySymbol: org.currencySymbol, taxInclusive: org.taxInclusive }, pointsEarned },
+    };
+  }, { timeout: 30000 });
+
+  await audit({
+    orgId, branchId, userId, action: 'sale.completed', entityType: 'Sale', entityId: result.sale.id,
+    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline },
+  });
+
+  return result;
+});

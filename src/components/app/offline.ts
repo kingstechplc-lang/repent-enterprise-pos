@@ -1,0 +1,176 @@
+'use client';
+// Repent Enterprise — offline engine: IndexedDB transaction queue, idempotent sync
+// with exponential backoff + jitter, connectivity tracking.
+// Developed and Powered by KINGSTECH PLC.
+//
+// OFFLINE POLICY (documented):
+// - Only cash sales may be created offline (card/momo/bank require online verification).
+// - Each offline sale gets a client-generated UUID (clientRef) — the server
+//   deduplicates on it, so retries never create duplicate sales.
+// - Local stock snapshots are NOT proof of global availability; oversold offline
+//   sales are recorded as SyncConflicts for manager review.
+// - Pending transactions survive reloads; nothing is silently discarded.
+
+const DB_NAME = 're-pos-offline';
+const DB_VERSION = 1;
+const QUEUE_STORE = 'queue';
+const META_STORE = 'meta';
+
+export type QueueState = 'LOCAL_DRAFT' | 'PENDING_SYNC' | 'SYNCING' | 'SYNCHRONIZED' | 'CONFLICT' | 'REJECTED';
+
+export interface QueuedSale {
+  id: string; // client UUID
+  createdAt: string;
+  state: QueueState;
+  attempts: number;
+  nextAttemptAt?: number;
+  lastError?: string;
+  payload: any; // checkout payload
+  serverResult?: any;
+}
+
+function openDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(QUEUE_STORE)) db.createObjectStore(QUEUE_STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await openDB();
+  return new Promise<T>((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    req.onsuccess = () => resolve(req.result as T);
+    req.onerror = () => reject(req.error);
+    t.oncomplete = () => db.close();
+  });
+}
+
+export function newClientRef(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+export async function enqueueSale(payload: any): Promise<QueuedSale> {
+  const item: QueuedSale = {
+    id: payload.clientRef ?? newClientRef(),
+    createdAt: new Date().toISOString(),
+    state: 'PENDING_SYNC',
+    attempts: 0,
+    payload,
+  };
+  await tx(QUEUE_STORE, 'readwrite', (s) => s.put(item));
+  window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
+  return item;
+}
+
+export async function getQueue(): Promise<QueuedSale[]> {
+  const items = await tx<QueuedSale[]>(QUEUE_STORE, 'readonly', (s) => s.getAll());
+  return (items ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function updateQueued(item: QueuedSale): Promise<void> {
+  await tx(QUEUE_STORE, 'readwrite', (s) => s.put(item));
+  window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
+}
+
+export async function removeQueued(id: string): Promise<void> {
+  await tx(QUEUE_STORE, 'readwrite', (s) => s.delete(id));
+  window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
+}
+
+export async function clearSyncedAndLocalData(): Promise<void> {
+  // Called on logout: removes user-specific offline data from this device.
+  const items = await getQueue();
+  for (const it of items) {
+    if (it.state === 'SYNCHRONIZED' || it.state === 'REJECTED') await removeQueued(it.id);
+  }
+  window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
+}
+
+function backoffMs(attempts: number): number {
+  const base = Math.min(60000, 2000 * Math.pow(2, attempts)); // 2s, 4s, 8s… cap 60s
+  return base + Math.random() * 1000; // jitter
+}
+
+let syncing = false;
+let listeners: Array<(queue: QueuedSale[]) => void> = [];
+
+export function onQueueChange(cb: (queue: QueuedSale[]) => void): () => void {
+  listeners.push(cb);
+  return () => { listeners = listeners.filter((l) => l !== cb); };
+}
+
+function notify() {
+  getQueue().then((q) => listeners.forEach((l) => l(q)));
+}
+
+export async function syncQueue(force = false): Promise<{ synced: number; conflicts: number; failed: number; remaining: number }> {
+  if (syncing && !force) return { synced: 0, conflicts: 0, failed: 0, remaining: 0 };
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return { synced: 0, conflicts: 0, failed: 0, remaining: 0 };
+  syncing = true;
+  let synced = 0, conflicts = 0, failed = 0;
+  try {
+    const queue = await getQueue();
+    const now = Date.now();
+    for (const item of queue) {
+      if (item.state !== 'PENDING_SYNC' && item.state !== 'CONFLICT') continue;
+      if (item.state === 'CONFLICT') continue; // conflicts need manual resolution
+      if (item.nextAttemptAt && item.nextAttemptAt > now) continue;
+      await updateQueued({ ...item, state: 'SYNCING' });
+      try {
+        const res = await fetch('/api/pos/checkout?offline=1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(item.payload),
+        });
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.ok) {
+          await updateQueued({ ...item, state: 'SYNCHRONIZED', serverResult: body.data?.sale ?? null, attempts: item.attempts + 1 });
+          synced++;
+        } else {
+          const code = body?.error?.code ?? 'NETWORK';
+          const msg = body?.error?.message ?? 'Sync failed';
+          // Hard rejections (validation, permissions, price mismatch) require correction
+          const hard = ['VALIDATION_ERROR', 'FORBIDDEN', 'UNAUTHENTICATED', 'METHOD_INVALID', 'PAYMENT_MISMATCH', 'PRODUCT_INVALID', 'BRANCH_FORBIDDEN', 'ACCOUNT_DISABLED'];
+          if (hard.includes(code)) {
+            await updateQueued({ ...item, state: 'REJECTED', lastError: msg, attempts: item.attempts + 1 });
+            failed++;
+          } else {
+            await updateQueued({ ...item, state: 'PENDING_SYNC', lastError: msg, attempts: item.attempts + 1, nextAttemptAt: Date.now() + backoffMs(item.attempts + 1) });
+            failed++;
+          }
+        }
+      } catch (err: any) {
+        await updateQueued({ ...item, state: 'PENDING_SYNC', lastError: err?.message ?? 'Network error', attempts: item.attempts + 1, nextAttemptAt: Date.now() + backoffMs(item.attempts + 1) });
+        failed++;
+      }
+    }
+  } finally {
+    syncing = false;
+    notify();
+  }
+  const remaining = (await getQueue()).filter((q) => q.state === 'PENDING_SYNC' || q.state === 'CONFLICT' || q.state === 'REJECTED').length;
+  return { synced, conflicts, failed, remaining };
+}
+
+/** Marks a rejected/conflicted item as resolved-after-review (keeps record locally until cleared). */
+export async function acknowledgeQueued(id: string): Promise<void> {
+  const queue = await getQueue();
+  const item = queue.find((q) => q.id === id);
+  if (item) await updateQueued({ ...item, state: 'SYNCHRONIZED', lastError: undefined });
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { syncQueue().catch(() => {}); });
+  window.addEventListener('re-offline-queue-changed', () => notify());
+  setInterval(() => { syncQueue().catch(() => {}); }, 30000); // periodic retry
+}

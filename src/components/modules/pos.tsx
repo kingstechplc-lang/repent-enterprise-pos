@@ -1,0 +1,923 @@
+'use client';
+// Repent Enterprise — POS terminal: fast checkout, split payments, receipts,
+// parked sales, register management, offline cash sales.
+// Developed and Powered by KINGSTECH PLC.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
+import { formatMoney, parseMoney } from '@/lib/money';
+import { useApp } from '../app/store';
+import { Money, MoneyInput, Loading, EmptyState, Badge2 } from '../app/shared';
+import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import {
+  Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
+  ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus,
+} from 'lucide-react';
+
+type Boot = {
+  org: { name: string; currencySymbol: string; taxInclusive: boolean; receiptFooter: string | null };
+  products: {
+    id: string; name: string; sku: string; barcode: string | null; brand: string | null; unit: string;
+    retailPrice: number; categoryId: string | null; categoryName: string | null; taxRateBp: number;
+    trackBatches: boolean; stock: number;
+    variants: { id: string; sku: string; attributes: any; priceOverride: number | null }[];
+  }[];
+  categories: { id: string; name: string; parentId: string | null }[];
+  paymentMethods: { id: string; name: string; type: string; requiresReference: boolean; allowOffline: boolean }[];
+  registers: { id: string; name: string }[];
+  activeRegisterSession: { id: string; registerId: string; registerName: string; openingFloat: number; openedAt: string } | null;
+  loyalty: { enabled: boolean; earnPointsPerCedi: number; pointValueMinor: number; minRedeemPoints: number };
+  promotions: { id: string; name: string; type: string; value: number; scope: string; categoryId: string | null; productId: string | null; minQty: number }[];
+};
+
+type CartLine = {
+  key: string; productId: string; variantId: string | null; name: string; sku: string;
+  unitPrice: number; qty: number; discount: number; taxRateBp: number; stock: number; trackStock: boolean;
+};
+
+type ReceiptData = {
+  id: string; code: string; createdAt: string; total: number; subtotal: number; discountTotal: number;
+  taxTotal: number; changeDue: number; paidTotal: number; note: string | null; pointsEarned: number;
+  lines: { id: string; productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
+  payments: { id: string; method: string; amount: number; reference: string | null; status: string }[];
+  branch: { name: string };
+  user: { name: string };
+  customer: { name: string } | null;
+  org: { name: string; receiptFooter: string | null; taxInclusive: boolean };
+};
+
+function promoDiscountFor(promos: Boot['promotions'], p: Boot['products'][0], qty: number, unitPrice: number) {
+  const applicable = promos.filter((pr) =>
+    (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId === p.categoryId) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
+  let best = 0;
+  for (const pr of applicable) {
+    if (qty < (pr.minQty ?? 1)) continue;
+    const d = pr.type === 'PERCENT' ? Math.round((unitPrice * qty * pr.value) / 10000) : pr.value * qty;
+    if (d > best) best = Math.min(d, unitPrice * qty);
+  }
+  return best;
+}
+
+function taxPortion(amount: number, rateBp: number) {
+  if (rateBp <= 0) return 0;
+  return Math.round(amount - (amount * 10000) / (10000 + rateBp));
+}
+
+export default function POSModule() {
+  const { user, activeBranchId, online, activeRegisterSession, setActiveRegisterSession, refreshSession } = useApp();
+  const { toast } = useToast();
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('ALL');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const [customer, setCustomer] = useState<{ id: string; name: string; phone: string | null; loyaltyPoints: number } | null>(null);
+  const [custQuery, setCustQuery] = useState('');
+  const [custResults, setCustResults] = useState<any[]>([]);
+  const [loyaltyRedeem, setLoyaltyRedeem] = useState(0);
+
+  const [payOpen, setPayOpen] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [parkOpen, setParkOpen] = useState(false);
+  const [parkedList, setParkedList] = useState<any[]>([]);
+  const [parkRef, setParkRef] = useState('');
+  const [regOpen, setRegOpen] = useState(false);
+  const [queueCount, setQueueCount] = useState(0);
+
+  const branchId = user?.branchId ?? activeBranchId;
+
+  const loadBoot = useCallback(async () => {
+    if (!branchId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiGet<Boot>(`/api/pos/bootstrap?branchId=${branchId}`);
+      setBoot(data);
+      setActiveRegisterSession(data.activeRegisterSession
+        ? { id: data.activeRegisterSession.id, registerId: data.activeRegisterSession.registerId, registerName: data.activeRegisterSession.registerName, branchId: branchId!, branchName: '', openingFloat: data.activeRegisterSession.openingFloat }
+        : null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [branchId]);
+
+  useEffect(() => { loadBoot(); }, [loadBoot]);
+  useEffect(() => onQueueChange((q) => setQueueCount(q.filter((x) => x.state === 'PENDING_SYNC' || x.state === 'CONFLICT' || x.state === 'REJECTED').length)), []);
+  useEffect(() => { getQueue().then((q) => setQueueCount(q.filter((x) => x.state !== 'SYNCHRONIZED').length)); }, []);
+
+  // ---- Customer search ----
+  useEffect(() => {
+    if (custQuery.trim().length < 2) { setCustResults([]); return; }
+    const t = setTimeout(async () => {
+      try {
+        const res = await apiGet<{ items: any[] }>(`/api/pos/customer-search?q=${encodeURIComponent(custQuery)}`);
+        setCustResults(res.items);
+      } catch { setCustResults([]); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [custQuery]);
+
+  // ---- Cart helpers ----
+  const addToCart = useCallback((product: Boot['products'][0], variantId?: string) => {
+    const variant = variantId ? product.variants.find((v) => v.id === variantId) : null;
+    const key = `${product.id}:${variantId ?? ''}`;
+    setCart((c) => {
+      const existing = c.find((l) => l.key === key);
+      if (existing) {
+        return c.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l));
+      }
+      return [...c, {
+        key, productId: product.id, variantId: variantId ?? null,
+        name: variant ? `${product.name} (${Object.values(variant.attributes || {}).join('/') || variant.sku})` : product.name,
+        sku: variant?.sku ?? product.sku,
+        unitPrice: variant?.priceOverride ?? product.retailPrice,
+        qty: 1, discount: 0, taxRateBp: product.taxRateBp, stock: product.stock, trackStock: true,
+      }];
+    });
+  }, []);
+
+  const setQty = (key: string, qty: number) =>
+    setCart((c) => (qty <= 0 ? c.filter((l) => l.key !== key) : c.map((l) => (l.key === key ? { ...l, qty } : l))));
+  const setDiscount = (key: string, discount: number) =>
+    setCart((c) => c.map((l) => (l.key === key ? { ...l, discount: Math.max(0, Math.min(discount, l.unitPrice * l.qty)) } : l)));
+
+  // ---- Search & filter ----
+  const filteredProducts = useMemo(() => {
+    if (!boot) return [];
+    const q = search.trim().toLowerCase();
+    return boot.products.filter((p) => {
+      if (activeCategory !== 'ALL' && p.categoryId !== activeCategory) return false;
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? '').includes(q) || (p.brand ?? '').toLowerCase().includes(q);
+    });
+  }, [boot, search, activeCategory]);
+
+  const onSearchEnter = () => {
+    if (!boot) return;
+    const q = search.trim().toLowerCase();
+    if (!q) return;
+    const exact = boot.products.find((p) => (p.barcode ?? '').toLowerCase() === q || p.sku.toLowerCase() === q);
+    if (exact) {
+      addToCart(exact);
+      setSearch('');
+    } else if (filteredProducts.length === 1) {
+      addToCart(filteredProducts[0]);
+      setSearch('');
+    }
+  };
+
+  // ---- Totals (display; server recomputes authoritative values) ----
+  const totals = useMemo(() => {
+    if (!boot) return { subtotal: 0, discount: 0, tax: 0, total: 0 };
+    let subtotal = 0, discount = 0, tax = 0;
+    for (const l of cart) {
+      const promo = boot ? promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice) : 0;
+      const gross = l.unitPrice * l.qty;
+      const net = gross - l.discount - promo;
+      subtotal += gross;
+      discount += l.discount + promo;
+      tax += boot?.org.taxInclusive ? taxPortion(net, l.taxRateBp) : Math.round((net * l.taxRateBp) / 10000);
+    }
+    const total = boot?.org.taxInclusive
+      ? cart.reduce((s, l) => {
+          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+          return s + (l.unitPrice * l.qty - l.discount - promo);
+        }, 0)
+      : cart.reduce((s, l) => {
+          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+          const net = l.unitPrice * l.qty - l.discount - promo;
+          return s + net + Math.round((net * l.taxRateBp) / 10000);
+        }, 0);
+    return { subtotal, discount, tax, total };
+  }, [cart, boot]);
+
+  const canDiscount = !!user && (user.isSuperAdmin || user.permissions.includes('sales.discount.apply'));
+
+  // ---- Checkout ----
+  async function submitSale(payments: { method: string; amount: number; tendered?: number; reference?: string | null }[]) {
+    if (!boot || !branchId) return;
+    setSubmitting(true);
+    const payload = {
+      branchId,
+      registerSessionId: boot.activeRegisterSession?.id ?? null,
+      clientRef: newClientRef(),
+      customerId: customer?.id ?? null,
+      lines: cart.map((l) => ({ productId: l.productId, variantId: l.variantId, qty: l.qty, discount: l.discount || null })),
+      orderDiscount: 0,
+      payments,
+      loyaltyRedeemPoints: loyaltyRedeem || null,
+    };
+    try {
+      if (online) {
+        const res = await apiPost<{ replayed: boolean; sale: any }>('/api/pos/checkout', payload);
+        setReceipt(res.sale);
+        // Optimistic local stock decrement
+        setBoot((b) => b ? { ...b, products: b.products.map((p) => {
+          const line = cart.find((l) => l.productId === p.id);
+          return line ? { ...p, stock: p.stock - line.qty } : p;
+        }) } : b);
+      } else {
+        await enqueueSale(payload);
+        toast({ title: 'Sale queued offline', description: 'It will sync automatically when connection returns.' });
+      }
+      setCart([]);
+      setCustomer(null);
+      setLoyaltyRedeem(0);
+      setPayOpen(false);
+      loadBoot();
+    } catch (err) {
+      toast({ title: 'Checkout failed', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ---- Parking ----
+  async function parkSale() {
+    if (!boot || !branchId || cart.length === 0) return;
+    try {
+      await apiPost('/api/pos/park', {
+        branchId, reference: parkRef || null, customerName: customer?.name ?? null,
+        cart: cart.map((l) => ({ productId: l.productId, variantId: l.variantId, name: l.name, qty: l.qty, discount: l.discount })),
+      });
+      setCart([]); setCustomer(null); setParkRef(''); setParkOpen(false);
+      toast({ title: 'Sale parked', description: 'Retrieve it any time from the parked sales list.' });
+    } catch (err) {
+      toast({ title: 'Could not park sale', description: errorMessage(err), variant: 'destructive' });
+    }
+  }
+
+  async function loadParked() {
+    try {
+      const res = await apiGet<{ items: any[] }>(`/api/pos/park?branchId=${branchId}`);
+      setParkedList(res.items);
+    } catch { /* ignore */ }
+  }
+
+  async function resumeParked(id: string) {
+    try {
+      const res = await apiPost<{ cart: any[] }>(`/api/pos/park/${id}/action`, { action: 'resume' });
+      const items = res.cart ?? [];
+      const lines: CartLine[] = [];
+      for (const item of items) {
+        const p = boot?.products.find((x) => x.id === item.productId);
+        if (!p) continue;
+        lines.push({
+          key: `${item.productId}:${item.variantId ?? ''}`, productId: item.productId, variantId: item.variantId ?? null,
+          name: item.name ?? p.name, sku: p.sku, unitPrice: p.retailPrice, qty: item.qty,
+          discount: item.discount ?? 0, taxRateBp: p.taxRateBp, stock: p.stock, trackStock: true,
+        });
+      }
+      setCart(lines);
+      setParkOpen(false);
+      searchRef.current?.focus();
+    } catch (err) {
+      toast({ title: 'Could not resume', description: errorMessage(err), variant: 'destructive' });
+    }
+  }
+
+  // ---- Render ----
+  if (loading) return <Loading rows={10} />;
+  if (error) return <EmptyState title="POS unavailable" description={error} action={<Button onClick={loadBoot}>Retry</Button>} />;
+  if (!boot) return null;
+
+  if (!activeRegisterSession) {
+    return <RegisterGate registers={boot.registers} onOpened={async () => { await refreshSession(); await loadBoot(); }} />;
+  }
+
+  return (
+    <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-11rem)]">
+      {/* Left: catalog */}
+      <div className="flex-1 min-w-0 flex flex-col gap-3">
+        <div className="flex gap-2 items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              ref={searchRef} autoFocus value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') onSearchEnter(); }}
+              placeholder="Scan barcode or search product / SKU…"
+              className="pl-8 h-10 bg-white"
+              aria-label="Product search"
+            />
+          </div>
+          <Button variant="outline" size="icon" className="h-10 w-10" title="Parked sales" onClick={() => { setParkOpen(true); loadParked(); }}>
+            <Pause className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
+          <button
+            onClick={() => setActiveCategory('ALL')}
+            className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === 'ALL' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white'}`}
+          >
+            All
+          </button>
+          {boot.categories.filter((c) => !c.parentId).map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setActiveCategory(cat.id)}
+              className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === cat.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white'}`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 pr-1 content-start" style={{ scrollbarWidth: 'thin' }}>
+          {filteredProducts.map((p) => {
+            const inCart = cart.filter((l) => l.productId === p.id).reduce((s, l) => s + l.qty, 0);
+            const low = p.stock - inCart <= 0;
+            return (
+              <button
+                key={p.id}
+                onClick={() => addToCart(p)}
+                disabled={p.stock - inCart <= 0}
+                className={`text-left p-3 rounded-lg border bg-white hover:border-emerald-400 hover:shadow-sm transition-all disabled:opacity-50 disabled:hover:border-default ${
+                  low ? 'border-amber-300' : ''
+                }`}
+              >
+                <p className="text-sm font-medium leading-tight line-clamp-2">{p.name}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{p.sku}</p>
+                <div className="flex items-center justify-between mt-1.5">
+                  <span className="text-sm font-semibold text-emerald-700">{formatMoney(p.retailPrice)}</span>
+                  <span className={`text-[11px] ${low ? 'text-amber-600 font-medium' : 'text-muted-foreground'}`}>{Math.max(0, p.stock - inCart)} left</span>
+                </div>
+              </button>
+            );
+          })}
+          {filteredProducts.length === 0 && (
+            <div className="col-span-full py-10 text-center text-sm text-muted-foreground">No products match your search.</div>
+          )}
+        </div>
+      </div>
+
+      {/* Right: cart */}
+      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-white lg:h-full">
+        <div className="p-3 border-b flex items-center justify-between">
+          <div>
+            <p className="font-semibold text-sm">{activeRegisterSession.registerName}</p>
+            <p className="text-xs text-muted-foreground">Cashier: {user?.name}</p>
+          </div>
+          {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1 inline" />Offline mode</Badge2>}
+          {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
+        </div>
+
+        {/* Customer */}
+        <div className="p-3 border-b">
+          {customer ? (
+            <div className="flex items-center justify-between text-sm">
+              <div>
+                <p className="font-medium">{customer.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {customer.phone ?? 'No phone'}
+                  {boot.loyalty.enabled && customer.loyaltyPoints > 0 && <> · {customer.loyaltyPoints} pts</>}
+                </p>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => { setCustomer(null); setLoyaltyRedeem(0); }} aria-label="Remove customer">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="relative">
+              <UserPlus className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-8" placeholder="Attach customer (name / phone)…" value={custQuery}
+                onChange={(e) => setCustQuery(e.target.value)} aria-label="Attach customer"
+              />
+              {custResults.length > 0 && (
+                <div className="absolute z-20 mt-1 w-full rounded-md border bg-white shadow-lg max-h-48 overflow-y-auto">
+                  {custResults.map((c) => (
+                    <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted"
+                      onClick={() => { setCustomer(c); setCustQuery(''); setCustResults([]); }}>
+                      <span className="font-medium">{c.name}</span>
+                      <span className="text-muted-foreground text-xs"> {c.phone ?? ''} {c.loyaltyPoints ? `· ${c.loyaltyPoints} pts` : ''}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Lines */}
+        <div className="flex-1 overflow-y-auto min-h-[120px] max-h-[40vh] lg:max-h-none" style={{ scrollbarWidth: 'thin' }}>
+          {cart.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-sm text-muted-foreground p-6 text-center">
+              Cart is empty. Scan a barcode or tap a product to begin.
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {cart.map((l) => {
+                const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+                const over = l.stock < l.qty;
+                return (
+                  <li key={l.key} className="p-2.5">
+                    <div className="flex justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{l.name}</p>
+                        <p className="text-xs text-muted-foreground">{formatMoney(l.unitPrice)} × {l.qty}
+                          {promo > 0 && <span className="text-emerald-700"> · promo −{formatMoney(promo)}</span>}
+                          {over && <span className="text-amber-600 font-medium"> · exceeds local stock ({l.stock})</span>}
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
+                        {formatMoney(l.unitPrice * l.qty - l.discount - promo)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-1.5">
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty - 1)} aria-label="Decrease quantity"><Minus className="h-3 w-3" /></Button>
+                      <Input
+                        className="h-7 w-14 text-center" value={l.qty}
+                        onChange={(e) => setQty(l.key, Math.max(0, parseInt(e.target.value || '0', 10)))}
+                        aria-label={`Quantity for ${l.name}`}
+                      />
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty + 1)} aria-label="Increase quantity"><Plus className="h-3 w-3" /></Button>
+                      <div className="flex-1" />
+                      {canDiscount && (
+                        <Input
+                          className="h-7 w-20 text-right text-xs" placeholder="Discount"
+                          value={l.discount ? (l.discount / 100).toString() : ''}
+                          onChange={(e) => setDiscount(l.key, parseMoney(e.target.value))}
+                          aria-label={`Discount for ${l.name}`}
+                        />
+                      )}
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-600" onClick={() => setQty(l.key, 0)} aria-label="Remove line"><Trash2 className="h-3.5 w-3.5" /></Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Totals + actions */}
+        <div className="border-t p-3 space-y-2">
+          <div className="text-sm space-y-1">
+            <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span><Money minor={totals.subtotal} /></span></div>
+            {totals.discount > 0 && <div className="flex justify-between text-emerald-700"><span>Discounts</span><span>−<Money minor={totals.discount} /></span></div>}
+            {totals.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{boot.org.taxInclusive ? 'Tax (included)' : 'Tax'}</span><span><Money minor={totals.tax} /></span></div>}
+            <div className="flex justify-between font-semibold text-base pt-1 border-t"><span>Total</span><span><Money minor={totals.total} /></span></div>
+          </div>
+          {boot.loyalty.enabled && customer && customer.loyaltyPoints >= boot.loyalty.minRedeemPoints && (
+            <div className="flex items-center gap-2 text-sm">
+              <Label className="text-xs whitespace-nowrap">Redeem pts</Label>
+              <Input
+                type="number" min={0} max={customer.loyaltyPoints} value={loyaltyRedeem || ''}
+                onChange={(e) => setLoyaltyRedeem(Math.min(customer.loyaltyPoints, Math.max(0, parseInt(e.target.value || '0', 10))))}
+                className="h-8" aria-label="Loyalty points to redeem"
+              />
+              <span className="text-xs text-muted-foreground whitespace-nowrap">= {formatMoney(loyaltyRedeem * boot.loyalty.pointValueMinor)}</span>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <Button variant="outline" onClick={() => { setParkOpen(true); loadParked(); }} disabled={cart.length === 0}>Park</Button>
+            <Button variant="outline" onClick={() => setCart([])} disabled={cart.length === 0}>Clear</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700"
+              disabled={cart.length === 0 || submitting}
+              onClick={() => setPayOpen(true)}
+            >
+              <CreditCard className="h-4 w-4 mr-1" /> Pay
+            </Button>
+          </div>
+          <Button
+            variant="ghost" size="sm" className="w-full text-muted-foreground"
+            onClick={() => setRegOpen(true)}
+          >
+            Register: cash movement / close
+          </Button>
+        </div>
+      </div>
+
+      {/* Payment dialog (remounts fresh each time it opens) */}
+      {payOpen && (
+        <PaymentDialog
+          open
+          onOpenChange={setPayOpen} total={totals.total}
+          methods={boot.paymentMethods} loyaltyRedeemAmount={loyaltyRedeem * boot.loyalty.pointValueMinor}
+          submitting={submitting} online={online}
+          onSubmit={submitSale}
+        />
+      )}
+
+      {/* Receipt dialog */}
+      {receipt && <ReceiptDialog sale={receipt} onClose={() => setReceipt(null)} />}
+
+      {/* Park dialog */}
+      <Dialog open={parkOpen} onOpenChange={setParkOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Parked sales</DialogTitle>
+            <DialogDescription>Park the current cart or resume a parked transaction.</DialogDescription>
+          </DialogHeader>
+          {cart.length > 0 && (
+            <div className="space-y-2 border-b pb-3 mb-3">
+              <Label htmlFor="park-ref">Reference (optional)</Label>
+              <Input id="park-ref" value={parkRef} onChange={(e) => setParkRef(e.target.value)} placeholder="e.g. customer name" />
+              <Button className="w-full" onClick={parkSale}><Pause className="h-4 w-4 mr-2" />Park current sale</Button>
+            </div>
+          )}
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {parkedList.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No parked sales.</p>
+            ) : parkedList.map((p) => (
+              <div key={p.id} className="flex items-center justify-between border rounded-lg p-2.5">
+                <div>
+                  <p className="text-sm font-medium">{p.reference || p.customerName || 'Parked sale'}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleString()} · {p.cart?.length ?? 0} items</p>
+                </div>
+                <Button size="sm" onClick={() => resumeParked(p.id)}><Play className="h-3.5 w-3.5 mr-1" />Resume</Button>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Register management dialog */}
+      <RegisterDialog
+        open={regOpen} onOpenChange={setRegOpen}
+        sessionId={activeRegisterSession.id}
+        onClosed={async () => { await refreshSession(); await loadBoot(); setRegOpen(false); }}
+      />
+    </div>
+  );
+}
+
+// ======================= Register gate =======================
+function RegisterGate({ registers, onOpened }: { registers: { id: string; name: string }[]; onOpened: () => Promise<void> }) {
+  const { toast } = useToast();
+  const [registerId, setRegisterId] = useState(registers[0]?.id ?? '');
+  const [float, setFloat] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  if (registers.length === 0) {
+    return <EmptyState title="No register configured" description="Ask an administrator to create a register for this branch before selling." />;
+  }
+
+  async function open() {
+    setBusy(true);
+    try {
+      await apiPost('/api/registers/open', { registerId, openingFloat: float });
+      await onOpened();
+      toast({ title: 'Register opened', description: `Opening float ${formatMoney(float)}.` });
+    } catch (err) {
+      toast({ title: 'Could not open register', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="max-w-md mx-auto mt-10">
+      <CardContent className="p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-emerald-600 flex items-center justify-center">
+            <LogIn className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <h2 className="font-semibold">Open your register</h2>
+            <p className="text-sm text-muted-foreground">Count your opening float and open the register to begin selling.</p>
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Register</Label>
+          <Select value={registerId} onValueChange={setRegisterId}>
+            <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {registers.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Opening float (cash in drawer)</Label>
+          <MoneyInput value={float} onChange={setFloat} />
+        </div>
+        <Button className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={busy || !registerId} onClick={open}>
+          {busy ? 'Opening…' : 'Open register'}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ======================= Payment dialog =======================
+function PaymentDialog({
+  open, onOpenChange, total, methods, loyaltyRedeemAmount, onSubmit, submitting, online,
+}: {
+  open: boolean; onOpenChange: (o: boolean) => void; total: number;
+  methods: Boot['paymentMethods']; loyaltyRedeemAmount: number;
+  onSubmit: (payments: any[]) => Promise<void>; submitting: boolean; online: boolean;
+}) {
+  const [rows, setRows] = useState<{ method: string; amount: number; tendered?: number; reference?: string }[]>(() => {
+    const remaining = Math.max(0, total - loyaltyRedeemAmount);
+    return remaining > 0 ? [{ method: 'CASH', amount: remaining }] : [];
+  });
+  const { toast } = useToast();
+
+  const paid = rows.reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
+  const remaining = total - paid;
+  const cashTendered = rows.filter((r) => r.method === 'CASH').reduce((s, r) => s + (r.tendered ?? r.amount), 0);
+  const nonCashPaid = rows.filter((r) => r.method !== 'CASH').reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
+  const changeDue = Math.max(0, cashTendered - (total - nonCashPaid));
+
+  const setRow = (i: number, patch: any) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+
+  function submit() {
+    if (paid !== total) {
+      toast({ title: 'Payment incomplete', description: `Allocated ${formatMoney(paid)} of ${formatMoney(total)}.`, variant: 'destructive' });
+      return;
+    }
+    const needsRef = rows.some((r) => (r.method === 'CARD' || r.method === 'MOMO' || r.method === 'BANK') && !r.reference);
+    if (needsRef) {
+      toast({ title: 'Reference required', description: 'Card, mobile money and bank payments need a transaction reference.', variant: 'destructive' });
+      return;
+    }
+    if (!online && rows.some((r) => r.method !== 'CASH')) {
+      toast({ title: 'Offline restriction', description: 'Only cash payments are allowed while offline. Card/mobile money require online verification.', variant: 'destructive' });
+      return;
+    }
+    onSubmit(rows.map((r) => ({ method: r.method, amount: r.amount, tendered: r.tendered ?? null, reference: r.reference ?? null })));
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Wallet className="h-5 w-5 text-emerald-600" /> Take payment</DialogTitle>
+          <DialogDescription>
+            Total <span className="font-semibold text-foreground">{formatMoney(total)}</span>
+            {loyaltyRedeemAmount > 0 && <> · loyalty covers {formatMoney(loyaltyRedeemAmount)}</>}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          {rows.map((row, i) => {
+            const method = methods.find((m) => m.type === row.method);
+            return (
+              <div key={i} className="rounded-lg border p-3 space-y-2 bg-muted/30">
+                <div className="flex gap-2">
+                  <Select value={row.method} onValueChange={(v) => setRow(i, { method: v, reference: undefined })}>
+                    <SelectTrigger className="bg-white flex-1" aria-label="Payment method"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {methods.filter((m) => online || m.allowOffline).map((m) => (
+                        <SelectItem key={m.id} value={m.type}>{m.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {rows.length > 1 && (
+                    <Button variant="ghost" size="icon" onClick={() => setRows((rs) => rs.filter((_, idx) => idx !== i))} aria-label="Remove payment">
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-xs">Amount</Label>
+                    <MoneyInput value={row.amount} onChange={(v) => setRow(i, { amount: v })} />
+                  </div>
+                  {row.method === 'CASH' && (
+                    <div>
+                      <Label className="text-xs">Cash received</Label>
+                      <MoneyInput
+                        value={row.tendered ?? row.amount}
+                        onChange={(v) => {
+                          const othersPaid = rows.filter((_, idx) => idx !== i).reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
+                          setRow(i, { tendered: v, amount: Math.max(0, Math.min(v, total - othersPaid)) });
+                        }}
+                      />
+                    </div>
+                  )}
+                  {(row.method === 'CARD' || row.method === 'MOMO' || row.method === 'BANK') && (
+                    <div>
+                      <Label className="text-xs">Reference / approval code</Label>
+                      <Input value={row.reference ?? ''} onChange={(e) => setRow(i, { reference: e.target.value })} placeholder="e.g. MP-240817.1432.A1B2" />
+                    </div>
+                  )}
+                </div>
+                {method?.requiresReference === true && (
+                  <p className="text-[11px] text-muted-foreground">Recorded as pending verification — reconciled against the provider statement.</p>
+                )}
+              </div>
+            );
+          })}
+          {remaining > 0 && (
+            <Button variant="outline" className="w-full" onClick={() => setRows((rs) => [...rs, { method: 'MOMO', amount: remaining }])}>
+              <ArrowRightLeft className="h-4 w-4 mr-2" />Split payment — add {formatMoney(remaining)}
+            </Button>
+          )}
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Allocated</span>
+            <span className={`font-semibold ${paid === total ? 'text-emerald-700' : 'text-amber-600'}`}>{formatMoney(paid)} / {formatMoney(total)}</span>
+          </div>
+          {changeDue > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Change due</span>
+              <span className="font-semibold">{formatMoney(changeDue)}</span>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+          <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={submit} disabled={submitting || paid !== total}>
+            {submitting ? 'Processing…' : <><CheckCircle2 className="h-4 w-4 mr-1.5" />Complete sale</>}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ======================= Receipt dialog =======================
+function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Receipt className="h-5 w-5 text-emerald-600" />Sale complete</DialogTitle>
+          <DialogDescription>
+            {sale.org.name} · {sale.branch.name} · Receipt <span className="font-semibold text-foreground">{sale.code}</span>
+          </DialogDescription>
+        </DialogHeader>
+
+        <div id="receipt-print" className="receipt-print text-xs font-mono bg-white border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
+          <div className="text-center">
+            <p className="font-bold text-sm">{sale.org.name}</p>
+            <p>{sale.branch.name}</p>
+            <p>Receipt: {sale.code}</p>
+            <p>{new Date(sale.createdAt).toLocaleString('en-GB')}</p>
+            <p>Cashier: {sale.user.name}</p>
+            {sale.customer && <p>Customer: {sale.customer.name}</p>}
+          </div>
+          <div className="border-t border-dashed my-2" />
+          <table className="w-full">
+            <tbody>
+              {sale.lines.map((l) => (
+                <tr key={l.id}>
+                  <td className="py-0.5">{l.productName}<br />
+                    <span className="text-[10px] text-slate-500">{l.qty} × {formatMoney(l.unitPrice)}{l.discount > 0 ? ` − ${formatMoney(l.discount)}` : ''}</span>
+                  </td>
+                  <td className="py-0.5 text-right align-top whitespace-nowrap">{formatMoney(l.lineTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="border-t border-dashed my-2" />
+          <div className="space-y-0.5">
+            <div className="flex justify-between"><span>Subtotal</span><span>{formatMoney(sale.subtotal)}</span></div>
+            {sale.discountTotal > 0 && <div className="flex justify-between"><span>Discounts</span><span>−{formatMoney(sale.discountTotal)}</span></div>}
+            {sale.taxTotal > 0 && <div className="flex justify-between"><span>{sale.org.taxInclusive ? 'Tax (incl.)' : 'Tax'}</span><span>{formatMoney(sale.taxTotal)}</span></div>}
+            <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatMoney(sale.total)}</span></div>
+            {sale.payments.map((p) => (
+              <div key={p.id} className="flex justify-between">
+                <span>{p.method === 'MOMO' ? 'Mobile Money' : p.method}{p.reference ? ` (${p.reference})` : ''}</span>
+                <span>{formatMoney(p.amount)}</span>
+              </div>
+            ))}
+            {sale.changeDue > 0 && <div className="flex justify-between"><span>Change</span><span>{formatMoney(sale.changeDue)}</span></div>}
+            {sale.pointsEarned > 0 && <div className="flex justify-between"><span>Loyalty earned</span><span>{sale.pointsEarned} pts</span></div>}
+          </div>
+          <div className="border-t border-dashed my-2" />
+          {sale.org.receiptFooter && <div className="text-center whitespace-pre-line text-[10px]">{sale.org.receiptFooter}</div>}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print receipt</Button>
+          <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ======================= Register dialog (cash movement / close) =======================
+function RegisterDialog({ open, onOpenChange, sessionId, onClosed }: {
+  open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; onClosed: () => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [mode, setMode] = useState<'menu' | 'payout' | 'payin' | 'close'>('menu');
+  const [amount, setAmount] = useState(0);
+  const [reason, setReason] = useState('');
+  const [counted, setCounted] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [sessionInfo, setSessionInfo] = useState<any>(null);
+
+  useEffect(() => {
+    if (open && mode === 'close') {
+      apiGet<{ items: any[] }>('/api/registers/sessions?status=OPEN').then((res) => {
+        setSessionInfo(res.items.find((s: any) => s.id === sessionId) ?? null);
+      }).catch(() => setSessionInfo(null));
+    }
+  }, [open, mode, sessionId]);
+
+  async function cashMovement(type: 'PAYIN' | 'PAYOUT') {
+    setBusy(true);
+    try {
+      await apiPost('/api/registers/cash-movement', { sessionId, type, amount, reason });
+      toast({ title: type === 'PAYOUT' ? 'Cash paid out' : 'Cash added', description: `${formatMoney(amount)} recorded.` });
+      setMode('menu'); setAmount(0); setReason('');
+    } catch (err) {
+      toast({ title: 'Failed', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeRegister() {
+    setBusy(true);
+    try {
+      const res = await apiPost<any>('/api/registers/close', { sessionId, countedCash: counted });
+      toast({
+        title: 'Register closed',
+        description: `Expected ${formatMoney(res.expectedCash)}, counted ${formatMoney(res.countedCash)}, variance ${formatMoney(res.variance)}.`,
+      });
+      await onClosed();
+    } catch (err) {
+      toast({ title: 'Could not close register', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setMode('menu'); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Register management</DialogTitle>
+          <DialogDescription>Cash movements and end-of-day cash-up.</DialogDescription>
+        </DialogHeader>
+
+        {mode === 'menu' && (
+          <div className="grid grid-cols-3 gap-2">
+            <Button variant="outline" className="h-20 flex-col gap-1" onClick={() => setMode('payout')}><LogOut className="h-5 w-5" />Pay out</Button>
+            <Button variant="outline" className="h-20 flex-col gap-1" onClick={() => setMode('payin')}><LogIn className="h-5 w-5" />Add cash</Button>
+            <Button variant="outline" className="h-20 flex-col gap-1 border-rose-300 text-rose-700 hover:bg-rose-50" onClick={() => setMode('close')}><Receipt className="h-5 w-5" />Close (cash-up)</Button>
+          </div>
+        )}
+
+        {(mode === 'payout' || mode === 'payin') && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Amount</Label>
+              <MoneyInput value={amount} onChange={setAmount} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Reason</Label>
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={mode === 'payout' ? 'e.g. transport payment, purchase of supplies' : 'e.g. additional change'} />
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setMode('menu')}>Back</Button>
+              <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700" disabled={busy || amount <= 0 || !reason.trim()} onClick={() => cashMovement(mode === 'payout' ? 'PAYOUT' : 'PAYIN')}>
+                {busy ? 'Recording…' : 'Record'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'close' && (
+          <div className="space-y-3">
+            {!sessionInfo ? <p className="text-sm text-muted-foreground">Loading session totals…</p> : (
+              <div className="text-sm space-y-1 rounded-lg border p-3 bg-muted/30">
+                <div className="flex justify-between"><span>Opening float</span><span><Money minor={sessionInfo.openingFloat} /></span></div>
+                <div className="flex justify-between"><span>Cash sales</span><span><Money minor={sessionInfo.cashSales} /></span></div>
+                <div className="flex justify-between"><span>Pay-ins</span><span><Money minor={sessionInfo.payins} /></span></div>
+                <div className="flex justify-between"><span>Pay-outs</span><span>−<Money minor={sessionInfo.payouts} /></span></div>
+                <div className="flex justify-between font-semibold pt-1 border-t"><span>Expected cash</span><span><Money minor={sessionInfo.expectedCash} /></span></div>
+                <div className="flex justify-between text-muted-foreground text-xs pt-1"><span>Card / MoMo / Bank (not cash)</span><span>{formatMoney(sessionInfo.cardTotal + sessionInfo.momoTotal + sessionInfo.bankTotal)}</span></div>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Counted cash in drawer</Label>
+              <MoneyInput value={counted} onChange={setCounted} />
+              {sessionInfo && counted > 0 && (
+                <p className={`text-xs ${counted - sessionInfo.expectedCash === 0 ? 'text-emerald-700' : 'text-amber-600'}`}>
+                  Variance: {formatMoney(counted - sessionInfo.expectedCash)}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setMode('menu')}>Back</Button>
+              <Button className="flex-1 bg-rose-600 hover:bg-rose-700 text-white" disabled={busy || counted <= 0} onClick={closeRegister}>
+                {busy ? 'Closing…' : 'Close register'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

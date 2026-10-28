@@ -1,0 +1,140 @@
+'use client';
+// Repent Enterprise — login screen + first-run setup wizard.
+// Developed and Powered by KINGSTECH PLC.
+import React, { useState } from 'react';
+import { apiPost, errorMessage } from '@/lib/api-client';
+import { useApp } from './store';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Store, ShieldCheck, Loader2 } from 'lucide-react';
+
+export function LoginScreen() {
+  const { needsSetup, refreshSession } = useApp();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await apiPost('/api/auth/login', { email, password });
+      await refreshSession();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-emerald-50 to-white p-4">
+      <div className="w-full max-w-sm">
+        <div className="flex flex-col items-center mb-6">
+          <div className="h-14 w-14 rounded-xl bg-emerald-600 flex items-center justify-center mb-3 shadow-sm">
+            <Store className="h-7 w-7 text-white" aria-hidden />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Repent Enterprise</h1>
+          <p className="text-sm text-muted-foreground">POS &amp; Retail Management System</p>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{needsSetup ? 'First-run Setup' : 'Sign in'}</CardTitle>
+            <CardDescription>
+              {needsSetup ? 'Create the administrator account to begin.' : 'Enter your staff credentials to continue.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {needsSetup ? <SetupWizard /> : (
+              <form onSubmit={submit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email</Label>
+                  <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@repententerprise.com" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="password">Password</Label>
+                  <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+                </div>
+                {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}
+                <Button type="submit" className="w-full" disabled={busy}>
+                  {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Sign in
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+        <p className="text-center text-xs text-muted-foreground mt-6">
+          Developed and Powered by <span className="font-medium">KINGSTECH PLC</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SetupWizard() {
+  const { refreshSession } = useApp();
+  const [form, setForm] = useState({
+    orgName: 'Repent Enterprise', adminName: '', adminEmail: '', adminPassword: '',
+    branchName: 'Main Branch', currency: 'GHS', taxInclusive: true,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await apiPost('/api/setup/wizard', form);
+      await refreshSession();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3.5">
+      <div className="space-y-1.5">
+        <Label htmlFor="su-org">Business name</Label>
+        <Input id="su-org" required value={form.orgName} onChange={(e) => set('orgName', e.target.value)} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="su-branch">First branch</Label>
+          <Input id="su-branch" required value={form.branchName} onChange={(e) => set('branchName', e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="su-cur">Currency</Label>
+          <Input id="su-cur" required value={form.currency} onChange={(e) => set('currency', e.target.value)} />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="su-name">Administrator name</Label>
+        <Input id="su-name" required value={form.adminName} onChange={(e) => set('adminName', e.target.value)} />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="su-email">Administrator email</Label>
+        <Input id="su-email" type="email" required value={form.adminEmail} onChange={(e) => set('adminEmail', e.target.value)} />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="su-pw">Password (min 8 characters)</Label>
+        <Input id="su-pw" type="password" required minLength={8} value={form.adminPassword} onChange={(e) => set('adminPassword', e.target.value)} />
+      </div>
+      {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}
+      <Button type="submit" className="w-full" disabled={busy}>
+        {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+        Complete setup
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        Setup is locked after completion — only the administrator can add staff accounts.
+      </p>
+    </form>
+  );
+}

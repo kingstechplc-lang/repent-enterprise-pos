@@ -1,0 +1,122 @@
+// Repent Enterprise — staff account updates: profile, role, branch, status and
+// password resets. You cannot deactivate yourself; org-wide accounts and the
+// SUPER_ADMIN role remain super-admin-only. Passwords are scrypt-hashed and
+// never logged.
+// Developed and Powered by KINGSTECH PLC.
+import { z } from 'zod';
+import { route, validate, ApiError, audit } from '@/lib/api';
+import { hashPassword } from '@/lib/auth';
+import { db } from '@/lib/db';
+
+const optStr = (max: number) =>
+  z.preprocess((v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v), z.string().max(max, `Must be at most ${max} characters.`).nullish());
+
+const patchSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120).optional(),
+  phone: optStr(40).optional(),
+  roleId: z.string().optional(),
+  branchId: z.string().nullish(),
+  isActive: z.boolean().optional(),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(128).optional(),
+});
+
+export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
+  const orgId = ctx.user.orgId!;
+  const id = ctx.params.id;
+  const target = await db.user.findUnique({ where: { id }, include: { role: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } } } });
+  if (!target || target.orgId !== orgId) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
+
+  const data = validate(patchSchema, ctx.body);
+
+  // Self-protection: you cannot deactivate yourself.
+  if (data.isActive === false && id === ctx.user.id) {
+    throw new ApiError(400, 'SELF_LOCKOUT', 'You cannot deactivate your own account.');
+  }
+  // Non-superadmins may not edit org-wide accounts.
+  if (!ctx.user.isSuperAdmin && target.branchId === null) {
+    throw new ApiError(403, 'FORBIDDEN', 'Only a super administrator can edit org-wide accounts.');
+  }
+
+  let roleId = target.roleId;
+  let newRoleName = target.role?.name ?? null;
+  if (data.roleId && data.roleId !== target.roleId) {
+    const role = await db.role.findUnique({ where: { id: data.roleId } });
+    if (!role) throw new ApiError(400, 'ROLE_INVALID', 'The selected role does not exist.');
+    if (role.name === 'SUPER_ADMIN' && !ctx.user.isSuperAdmin) {
+      throw new ApiError(403, 'FORBIDDEN', 'Only a super administrator can assign the SUPER_ADMIN role.');
+    }
+    roleId = role.id;
+    newRoleName = role.name;
+  }
+
+  let branchId = target.branchId;
+  if (data.branchId !== undefined) {
+    if (data.branchId === null || data.branchId === '') {
+      if (!ctx.user.isSuperAdmin) {
+        throw new ApiError(403, 'FORBIDDEN', 'Only a super administrator can make an account org-wide. Select a branch instead.');
+      }
+      branchId = null;
+    } else {
+      const branch = await db.branch.findUnique({ where: { id: data.branchId } });
+      if (!branch || branch.orgId !== orgId) throw new ApiError(400, 'BRANCH_INVALID', 'The selected branch does not exist.');
+      branchId = branch.id;
+    }
+  }
+
+  const changed: string[] = [];
+  if (data.name !== undefined && data.name !== target.name) changed.push('name');
+  if (data.phone !== undefined && (data.phone ?? null) !== target.phone) changed.push('phone');
+  if (roleId !== target.roleId) changed.push('role');
+  if (branchId !== target.branchId) changed.push('branch');
+  if (data.isActive !== undefined && data.isActive !== target.isActive) changed.push('isActive');
+  const passwordReset = !!data.newPassword;
+
+  await db.user.update({
+    where: { id },
+    data: {
+      ...(data.name !== undefined ? { name: data.name } : {}),
+      ...(data.phone !== undefined ? { phone: data.phone ?? null } : {}),
+      ...(roleId !== target.roleId ? { roleId } : {}),
+      ...(branchId !== target.branchId ? { branchId } : {}),
+      ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+      ...(data.newPassword ? { passwordHash: hashPassword(data.newPassword) } : {}),
+    },
+  });
+
+  // Revoke the target's sessions on password reset or deactivation so the
+  // change takes effect immediately on every device.
+  if (passwordReset || data.isActive === false) {
+    await db.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
+
+  await audit({
+    orgId,
+    branchId,
+    userId: ctx.user.id,
+    action: 'user.updated',
+    entityType: 'User',
+    entityId: id,
+    meta: {
+      name: data.name ?? target.name,
+      email: target.email,
+      changed,
+      ...(changed.includes('role') ? { role: { from: target.role?.name ?? null, to: newRoleName } } : {}),
+      ...(changed.includes('branch') ? { branchFrom: target.branch?.name ?? 'Org-wide', branchTo: branchId ? (await db.branch.findUnique({ where: { id: branchId }, select: { name: true } }))?.name ?? branchId : 'Org-wide' } : {}),
+      ...(changed.includes('isActive') ? { isActive: { from: target.isActive, to: data.isActive } } : {}),
+    },
+  });
+
+  if (passwordReset) {
+    await audit({
+      orgId,
+      branchId,
+      userId: ctx.user.id,
+      action: 'user.password_reset',
+      entityType: 'User',
+      entityId: id,
+      meta: { email: target.email, by: ctx.user.email },
+    });
+  }
+
+  return { id, changed, passwordReset };
+});
