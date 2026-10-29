@@ -70,7 +70,7 @@ function ReturnDetailDialog({ row, open, onOpenChange }: { row: ReturnRow | null
       onOpenChange={onOpenChange}
       title={`Return ${row.code}`}
       description={`Refund against receipt ${row.saleCode} · ${formatDate(row.createdAt)}`}
-      size="full"
+      size="receipt"
       icon={<Undo2 className="h-5 w-5" />}
       footer={
         <>

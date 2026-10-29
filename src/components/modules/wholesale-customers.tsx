@@ -362,7 +362,7 @@ export default function WholesaleCustomersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        size="full"
+        size="xl"
         icon={<Building2 className="h-5 w-5" />}
         title={detail ? detail.businessName || detail.name : 'Loading…'}
         description={detail ? `${detail.code} · ${detail.priceListName ?? 'Default pricing'} · sales rep ${detail.salesRepName ?? 'unassigned'}` : undefined}
@@ -420,7 +420,7 @@ export default function WholesaleCustomersModule() {
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-56">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Number</th>
                         <th className="text-left font-medium px-3 py-2">Order</th>
@@ -454,7 +454,7 @@ export default function WholesaleCustomersModule() {
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-56">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Date</th>
                         <th className="text-left font-medium px-3 py-2">Method</th>

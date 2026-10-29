@@ -66,7 +66,7 @@ export default function DashboardModule() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Today's Sales" value={<Money minor={data.today.salesTotal} />} sub={`${data.today.count} transaction${data.today.count === 1 ? '' : 's'}`} icon={<ShoppingCart className="h-5 w-5" />} tone="navy" />
         <StatCard title="Avg. Transaction" value={<Money minor={data.today.avgBasket} />} sub="today" icon={<Receipt className="h-5 w-5" />} tone="gold" />
         <StatCard title="Gross Profit (today)" value={<Money minor={data.today.grossProfit} />} sub="sales value − cost of goods" icon={<Wallet className="h-5 w-5" />} tone="green" />
@@ -193,7 +193,7 @@ export default function DashboardModule() {
           ) : (
             <div className="border rounded-lg overflow-auto max-h-72">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 sticky top-0">
+                <thead className="thead-brand sticky top-0">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Receipt</th>
                     <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Branch</th>

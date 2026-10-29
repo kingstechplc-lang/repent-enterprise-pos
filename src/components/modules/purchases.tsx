@@ -297,7 +297,7 @@ function CreatePODialog({ open, onOpenChange, onCreated }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      size="2xl"
+      size="xl"
       title="New purchase order"
       description="Draft an order to a supplier. It starts as DRAFT and needs approval before receiving."
       footer={
@@ -480,7 +480,7 @@ function PODetailDialog({ poId, onClose, onChanged }: {
       <FormDialog
         open={!!poId}
         onOpenChange={(o) => { if (!o && !busyAction) onClose(); }}
-        size="full"
+        size="xl"
         icon={<Truck className="h-5 w-5" />}
         title={detail ? `Purchase order ${detail.code}` : 'Loading…'}
         description={detail ? `${detail.supplier.name} · raised by ${detail.createdByName ?? '—'}${detail.approvedByName ? ` · approved by ${detail.approvedByName}` : ''}` : undefined}
@@ -542,7 +542,7 @@ function PODetailDialog({ poId, onClose, onChanged }: {
               <h4 className="text-sm font-semibold mb-2">Order lines</h4>
               <div className="border rounded-lg overflow-auto max-h-72">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted/60 sticky top-0">
+                  <thead className="thead-brand sticky top-0">
                     <tr>
                       <th className="text-left font-medium px-3 py-2">Product</th>
                       <th className="text-right font-medium px-3 py-2">Ordered</th>
@@ -576,7 +576,7 @@ function PODetailDialog({ poId, onClose, onChanged }: {
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-52">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">GR #</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Into</th>
@@ -756,7 +756,7 @@ function ReceiveDialog({ open, onOpenChange, detail, onDone }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      size="2xl"
+      size="xl"
       title="Receive goods"
       description={detail ? `Record delivery against ${detail.code} from ${detail.supplier.name}.` : undefined}
       footer={
@@ -875,7 +875,7 @@ function GoodsReceiptsTab() {
       <FormDialog
         open={!!selected}
         onOpenChange={(o) => { if (!o) setSelected(null); }}
-        size="full"
+        size="xl"
         icon={<PackageCheck className="h-5 w-5" />}
         title={selected ? `Goods receipt ${selected.code}` : ''}
         description={selected ? `${selected.supplierName} → ${selected.locationName}${selected.purchaseOrderCode ? ` · PO ${selected.purchaseOrderCode}` : ''}` : undefined}
@@ -903,7 +903,7 @@ function GoodsReceiptsTab() {
             {selected.notes && <p className="text-sm text-muted-foreground border-l-2 pl-3">{selected.notes}</p>}
             <div className="border rounded-lg overflow-auto max-h-72">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 sticky top-0">
+                <thead className="thead-brand sticky top-0">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Product</th>
                     <th className="text-right font-medium px-3 py-2">Received</th>

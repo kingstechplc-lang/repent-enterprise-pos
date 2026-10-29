@@ -362,7 +362,7 @@ export default function JourneysModule() {
       {/* Report cards */}
       {report && (
         <div className="space-y-3 mb-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard title="Enrolled" value={report.enrolled} sub="customers in the journey" icon={<Baby className="h-5 w-5" />} tone="navy" />
             <StatCard title="Active (90 days)" value={report.activeLast90Days} sub="purchased in the last 90 days" icon={<Activity className="h-5 w-5" />} tone="green" />
             <StatCard title="Opted out" value={report.optedOut} sub="consent revoked" icon={<UserMinus className="h-5 w-5" />} tone={report.optedOut > 0 ? 'gold' : 'slate'} />
@@ -415,7 +415,7 @@ export default function JourneysModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        size="2xl"
+        size="xl"
         icon={<Baby className="h-5 w-5" />}
         title={detail ? `${detail.customer.name} — Journey` : 'Loading journey…'}
         description={detail?.journey ? `Enrolled ${formatDate(detail.journey.enrolledAt, false)} · ${detail.customer.code}` : undefined}

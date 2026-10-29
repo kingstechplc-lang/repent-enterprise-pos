@@ -476,7 +476,7 @@ export default function CustomersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) { setDetail(null); setRevokeType(null); } }}
-        size="2xl"
+        size="xl"
         icon={<Users className="h-5 w-5" />}
         title={c ? `${c.name}` : 'Loading customer…'}
         description={c ? `${c.code} · ${c.type.toLowerCase()} customer · joined ${formatDate(c.createdAt, false)}` : undefined}
@@ -564,7 +564,7 @@ export default function CustomersModule() {
               <TabsContent value="purchases" className="mt-3">
                 <div className="border rounded-lg overflow-auto max-h-80">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Receipt</th>
                         <th className="text-left font-medium px-3 py-2">Date</th>
@@ -609,7 +609,7 @@ export default function CustomersModule() {
                     </div>
                     <div className="border rounded-lg overflow-auto max-h-72">
                       <table className="w-full text-sm">
-                        <thead className="bg-muted/60 sticky top-0">
+                        <thead className="thead-brand sticky top-0">
                           <tr>
                             <th className="text-left font-medium px-3 py-2">Type</th>
                             <th className="text-right font-medium px-3 py-2">Points</th>

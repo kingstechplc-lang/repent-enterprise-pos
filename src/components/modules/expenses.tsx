@@ -195,7 +195,7 @@ export default function ExpensesModule() {
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <StatCard title="Submitted (month)" value={<Money minor={st.SUBMITTED ?? 0} />} sub={`${summary?.counts.SUBMITTED ?? 0} awaiting approval`} icon={<ReceiptText className="h-5 w-5" />} tone="gold" />
         <StatCard title="Approved (month)" value={<Money minor={st.APPROVED ?? 0} />} sub={`${summary?.counts.APPROVED ?? 0} ready to pay`} icon={<Check className="h-5 w-5" />} tone="sky" />
         <StatCard title="Paid (month)" value={<Money minor={st.PAID ?? 0} />} sub={`${summary?.counts.PAID ?? 0} payments posted`} icon={<Wallet className="h-5 w-5" />} tone="green" />

@@ -266,7 +266,7 @@ export default function BatchesModule() {
       />
 
       {/* Summary cards — click to switch filter tab */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         {summaryCards.map((c) => (
           <button key={c.key} className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-xl" onClick={() => { setTab(c.key); setPage(1); }} aria-label={`Show ${c.title.toLowerCase()}`}>
             <StatCard title={c.title} value={formatQty(c.value)} icon={c.icon} tone={c.tone} />

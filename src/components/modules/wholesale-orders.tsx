@@ -290,7 +290,7 @@ export default function WholesaleOrdersModule() {
       <FormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        size="2xl"
+        size="xl"
         title="New wholesale order or quotation"
         description="Prices are resolved by the server from the customer's price list when you save — the estimate below is indicative only."
         footer={
@@ -410,7 +410,7 @@ export default function WholesaleOrdersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        size="full"
+        size="xl"
         icon={<ClipboardList className="h-5 w-5" />}
         title={detail ? `${detail.code} — ${detail.customer.businessName || detail.customer.name}` : 'Loading…'}
         description={detail ? `${detail.type === 'QUOTE' ? 'Quotation' : 'Order'} · created ${formatDate(detail.createdAt)}${detail.createdByName ? ` by ${detail.createdByName}` : ''}` : undefined}
@@ -535,7 +535,7 @@ export default function WholesaleOrdersModule() {
               <h3 className="text-sm font-semibold mb-2">Lines</h3>
               <div className="border rounded-lg overflow-auto max-h-60">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted/60 sticky top-0">
+                  <thead className="thead-brand sticky top-0">
                     <tr>
                       <th className="text-left font-medium px-3 py-2">Product</th>
                       <th className="text-right font-medium px-3 py-2">Qty</th>
@@ -573,7 +573,7 @@ export default function WholesaleOrdersModule() {
                   <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5"><FileText className="h-4 w-4" /> Invoices</h3>
                   <div className="border rounded-lg overflow-auto max-h-48">
                     <table className="w-full text-sm">
-                      <thead className="bg-muted/60 sticky top-0">
+                      <thead className="thead-brand sticky top-0">
                         <tr>
                           <th className="text-left font-medium px-3 py-2">Number</th>
                           <th className="text-left font-medium px-3 py-2">Status</th>
@@ -600,7 +600,7 @@ export default function WholesaleOrdersModule() {
                   <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5"><HandCoins className="h-4 w-4" /> Payments applied</h3>
                   <div className="border rounded-lg overflow-auto max-h-48">
                     <table className="w-full text-sm">
-                      <thead className="bg-muted/60 sticky top-0">
+                      <thead className="thead-brand sticky top-0">
                         <tr>
                           <th className="text-left font-medium px-3 py-2">Date</th>
                           <th className="text-left font-medium px-3 py-2">Method</th>

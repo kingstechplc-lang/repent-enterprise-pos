@@ -135,7 +135,7 @@ function WarehousesTab() {
       ) : (
         <div className="border rounded-lg overflow-auto max-h-[70vh]" style={{ scrollbarWidth: 'thin' }}>
           <table className="w-full text-sm">
-            <thead className="bg-muted/60 sticky top-0 z-10">
+            <thead className="thead-brand sticky top-0 z-10">
               <tr>
                 <th className="w-10" aria-label="Expand" />
                 {['Code', 'Warehouse', 'Type', 'Branch', 'Locations', 'Status', ''].map((h, i) => (

@@ -303,7 +303,7 @@ export default function SuppliersModule() {
       <FormDialog
         open={!!detail || detailLoading}
         onOpenChange={(o) => { if (!o) setDetail(null); }}
-        size="full"
+        size="xl"
         icon={<Store className="h-5 w-5" />}
         title={detail?.name ?? 'Loading…'}
         description="Purchase history, payments and outstanding balance."
@@ -366,7 +366,7 @@ export default function SuppliersModule() {
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-60">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Code</th>
                         <th className="text-left font-medium px-3 py-2">Status</th>
@@ -398,7 +398,7 @@ export default function SuppliersModule() {
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-60">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Date</th>
                         <th className="text-left font-medium px-3 py-2">Method</th>

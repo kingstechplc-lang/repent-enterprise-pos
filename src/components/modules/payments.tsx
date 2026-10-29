@@ -190,7 +190,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
     <FormDialog
       open={!!sessionId}
       onOpenChange={(o) => !o && onClose()}
-      size="full"
+      size="xl"
       icon={<Wallet className="h-5 w-5" />}
       title="Register Session"
       description={detail ? `${detail.register} · ${detail.branch}` : undefined}
@@ -260,7 +260,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
             ) : (
               <div className="border rounded-lg overflow-auto max-h-56">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted/60 sticky top-0">
+                  <thead className="thead-brand sticky top-0">
                     <tr>
                       <th className="text-left font-medium px-3 py-2">Time</th>
                       <th className="text-left font-medium px-3 py-2">Type</th>

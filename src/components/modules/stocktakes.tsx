@@ -427,7 +427,7 @@ function StocktakeDetailDialog({ stocktakeId, onClose, onChanged }: {
       <FormDialog
         open={!!stocktakeId}
         onOpenChange={(o) => { if (!o && !busyAction && !dirty) onClose(); }}
-        size="full"
+        size="xl"
         icon={<ClipboardList className="h-5 w-5" />}
         title={detail ? `Stocktake ${detail.code}` : 'Loading…'}
         description={detail
@@ -480,7 +480,7 @@ function StocktakeDetailDialog({ stocktakeId, onClose, onChanged }: {
 
             <div className="border rounded-lg overflow-auto max-h-[55vh]" style={{ scrollbarWidth: 'thin' }}>
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 sticky top-0 z-10">
+                <thead className="thead-brand sticky top-0 z-10">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Product</th>
                     <th className="text-right font-medium px-2 py-2">{detail.hideExpected ? 'Expected (hidden)' : 'Expected'}</th>

@@ -439,7 +439,7 @@ function JournalDetailDialog({ entryId, onClose, onReversed }: { entryId: string
       <FormDialog
         open={!!entryId}
         onOpenChange={(o) => !o && onClose()}
-        size="full"
+        size="xl"
         icon={<ArrowLeftRight className="h-5 w-5" />}
         title="Journal Entry"
         description={entry ? `${formatDate(entry.entryDate, false)} · ${entry.refType ?? 'Manual'} · ${entry.source.toLowerCase()}` : undefined}
@@ -476,7 +476,7 @@ function JournalDetailDialog({ entryId, onClose, onReversed }: { entryId: string
             )}
             <div className="border rounded-lg overflow-auto max-h-[50vh]">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 sticky top-0">
+                <thead className="thead-brand sticky top-0">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Account</th>
                     <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Line memo</th>
@@ -602,7 +602,7 @@ function ManualEntryDialog({
     <FormDialog
       open={open}
       onOpenChange={(o) => { if (!busy) onOpenChange(o); }}
-      size="2xl"
+      size="xl"
       title="New Journal Entry"
       description="Manual double-entry posting. Debits must equal credits before the entry can be saved."
       footer={
@@ -748,7 +748,7 @@ function TrialBalanceReport() {
       </div>
       <div className="border rounded-lg overflow-auto max-h-[65vh]">
         <table className="w-full text-sm">
-          <thead className="bg-muted/60 sticky top-0 z-10">
+          <thead className="thead-brand sticky top-0 z-10">
             <tr>
               <th className="text-left font-medium px-3 py-2.5">Code</th>
               <th className="text-left font-medium px-3 py-2.5">Account</th>
@@ -929,7 +929,7 @@ function GeneralLedgerReport({ accounts }: { accounts: AccountRow[] }) {
           </div>
           <div className="border rounded-lg overflow-auto max-h-[60vh]">
             <table className="w-full text-sm">
-              <thead className="bg-muted/60 sticky top-0 z-10">
+              <thead className="thead-brand sticky top-0 z-10">
                 <tr>
                   <th className="text-left font-medium px-3 py-2.5">Date</th>
                   <th className="text-left font-medium px-3 py-2.5">Memo</th>

@@ -503,7 +503,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      size="2xl"
+      size="xl"
       title={editId ? 'Edit Product' : 'Add Product'}
       description={editId ? 'Update catalog details. Changes are audited.' : 'Add a new product to the organization catalog.'}
       footer={
@@ -878,7 +878,7 @@ function ProductDetailDialog({ productId, onClose, onEdit, onAddVariant, onChang
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-64">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">Location</th>
                         <th className="text-left font-medium px-3 py-2 hidden sm:table-cell">Site</th>
@@ -912,7 +912,7 @@ function ProductDetailDialog({ productId, onClose, onEdit, onAddVariant, onChang
               ) : (
                 <div className="border rounded-lg overflow-auto max-h-72">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 sticky top-0">
+                    <thead className="thead-brand sticky top-0">
                       <tr>
                         <th className="text-left font-medium px-3 py-2">When</th>
                         <th className="text-left font-medium px-3 py-2">Type</th>

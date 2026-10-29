@@ -135,7 +135,7 @@ export default function SyncModule() {
       </Card>
 
       {/* Device queue summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <StatCard title="Pending sync" value={summary.pending} icon={<RefreshCw className="h-5 w-5" />} tone={summary.pending > 0 ? 'gold' : 'green'} />
         <StatCard title="Synced (this device)" value={summary.synced} icon={<CheckCheck className="h-5 w-5" />} tone="green" />
         <StatCard title="Rejected" value={summary.rejected} icon={<AlertTriangle className="h-5 w-5" />} tone={summary.rejected > 0 ? 'rose' : 'slate'} />
@@ -149,7 +149,7 @@ export default function SyncModule() {
       ) : (
         <div className="border rounded-lg overflow-auto mb-6 max-h-96" style={{ scrollbarWidth: 'thin' }}>
           <table className="w-full text-sm">
-            <thead className="bg-muted/60 sticky top-0">
+            <thead className="thead-brand sticky top-0">
               <tr>
                 <th className="text-left font-medium px-3 py-2.5">Sale ref</th>
                 <th className="text-left font-medium px-3 py-2.5">Created</th>

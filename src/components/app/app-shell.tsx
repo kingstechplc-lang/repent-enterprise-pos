@@ -70,13 +70,13 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                   <button
                     onClick={() => { setView(item.key); onNavigate?.(); }}
                     aria-current={active ? 'page' : undefined}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md text-left transition-colors ${
+                    className={`group w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md text-left transition-all duration-200 ${
                       active
                         ? 'bg-gold-500 text-navy-950 font-semibold shadow-sm'
-                        : 'text-navy-100/85 hover:bg-white/10 hover:text-white'
+                        : 'text-navy-100/85 hover:bg-white/10 hover:text-white hover:translate-x-0.5'
                     }`}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-navy-950' : 'text-gold-300/70'}`} aria-hidden />
+                    <Icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${active ? 'text-navy-950' : 'text-gold-300/70 group-hover:scale-110'}`} aria-hidden />
                     <span className="truncate">{item.label}</span>
                   </button>
                 </li>
@@ -240,7 +240,10 @@ export function AppShell() {
         {/* Main content — the only scrolling area on desktop */}
         <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-6" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
-            <ActiveModule />
+            {/* Keyed wrapper — replays a soft entrance animation on every view switch */}
+            <div key={view} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <ActiveModule />
+            </div>
           </Suspense>
         </main>
       </div>

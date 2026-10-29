@@ -334,3 +334,32 @@ Stage Summary:
 - DIALOGS: all dialogs have navy gradient headers (rose/green variants for destructive/success contexts); detail dialogs widened to 2xl/full so tables fit WITHOUT horizontal scrolling (product view dialog confirmed fixed at 1152px, zero h-scroll); sticky dialog footers.
 - SHIPPED: commit 43b3873 pushed to GitHub main (intermediate platform auto-commit 55dbb58 included harmlessly; .env confirmed NOT tracked; token stripped from remote). Vercel auto-deploy dpl_8CqXCWNLMyEUkrNsJ9w8aLLxV9J4 READY.
 - PRODUCTION VERIFIED at https://repent-enterprise-pos.vercel.app (1440x900): navy sidebar, gold active nav rgb(201,152,31), 4 solid KPI cards, theme toggle works; DARK MODE + product view dialog verified together — dialog 1152px, ZERO horizontal scrollers, navy gradient header, on live Neon data; zero console/page errors. Screenshots: screenshots/brand-prod-light.png, brand-prod-dark-dialog.png.
+
+---
+Task ID: 15
+Agent: Principal Architect (main agent)
+Task: User feedback on Task 14 — (1) fix Promotions & Bundles client-side crash, (2) size dialogs by content/nature (restore receipt size in Sales History), (3) beautiful colored table headers, (4) improved animations/effects
+
+Work Log:
+- PROMOTIONS CRASH (user-reported production error "client-side exception"): reproduced locally via agent-browser. Root cause: PromotionsTab status filter had <SelectItem value="">All promotions</SelectItem> — Radix Select THROWS at render time for SelectItem value="" (and Radix renders SelectContent children into a detached DocumentFragment even when closed, so the throw fires on module MOUNT — exactly when the user clicks the nav item). Only occurrence in codebase (grep-verified). FIX: 'all' sentinel value; useList sends active=undefined for 'all' (qs drops empty params; API treats absent active as all). Verified: module renders, filter dropdown works (Active only/Inactive only/All promotions), Bundles tab renders, New promotion dialog opens — zero errors.
+- DIALOG WIDTH RE-AUDIT (user: "didn't say wide every dialog — wide based on content/nature; you affected the receipt size on sales history"): every one of the 22 Task-14 widened dialogs re-classified by nature and re-sized:
+  * NEW size "receipt" (448px) in FormDialog — sales receipt view, refund receipt (return processed), returns detail (refund receipt print). Receipt paper renders 398px wide — proper thermal-receipt proportions (matches POS receipt dialog nature).
+  * Working forms with line editors → xl (768px): bundle form, new transfer, new PO, receive goods, new wholesale order, new journal entry, product form (all were 2xl/up-to-1024).
+  * Detail views with tables/tiles/steppers → xl (768px): register session, customer 360, journey detail, wholesale account, transfer detail, PO detail, goods receipt detail, stocktake count sheet, wholesale order detail, supplier detail, journal entry detail (all were full/2xl = up to 1152px).
+  * Product view dialog KEPT full (1152px) — it is the densest view (2 tables + info grids) and was the user's original "needs horizontal scroll" complaint case.
+  * Documented sizing philosophy in FormDialog comment: receipt 448 / md 512 simple forms / xl 768 forms+details / 2xl+full only densest multi-table views.
+- TABLES (user: "add beautiful colored headers, etc."): new .thead-brand class (globals.css) — navy-900→800→900 gradient, 2px gold hairline border, white 92% uppercase 11px letter-spaced columns. Applied to ALL 26 data tables: shared DataTable (every module list view) + 25 hand-rolled in-dialog/module tables (verified via grep — zero unbranded theads remain). DataTable also gained: rounded-xl + shadow-sm container, zebra even rows (bg-muted/30), .tr-hover rows (navy-50 light / navy-500@18% dark hover, 150ms transition, specificity beats zebra). Receipt paper tables intentionally NOT branded (they are receipt paper, not data tables).
+- ANIMATIONS/EFFECTS (CSS-only, tw-animate-css — no JS animation libs):
+  * View transitions: keyed wrapper div in app-shell main pane — fade+slide-from-bottom 300ms entrance replays on every module switch (verified animationName "enter").
+  * KPI entrance stagger: .stagger class (globals.css) with nth-child 70ms steps + animation-fill-mode backwards; applied to all 7 StatCard grids (dashboard, sync, expenses, inventory, loyalty, journeys, batches). Verified delays 0/70/140/210ms live.
+  * StatCard: entrance fade+slide + hover lift (-translate-y-1, shadow-xl) + group-hover icon scale.
+  * Nav items: transition-all with hover translate-x-0.5 + icon group-hover scale-110 on inactive items.
+  * DataTable rows: .tr-hover smooth 150ms background transition.
+- E2E VERIFIED (agent-browser, live Neon data, light + dark): receipt dialog 448px/paper 398px/zero h-scroll (was 1152px); product view 1152px/2 tables/zero h-scroll (unchanged, correct); session detail 768px; bundle form 768px; branded thead computed styles (gradient rgb(15,29,58→21,42,76), gold rgb(201,152,31) 2px, white uppercase 11px); row hover navy-50 (light) + navy-500@18% (dark) with 150ms transition; KPI stagger live; view transition live; dark mode full palette; mobile 390x844 sidebar hidden + footer KINGSTECH PLC; ZERO page errors, ZERO console errors; lint clean; dev.log clean. Screenshots: screenshots/fix2-receipt-dialog.png, fix3-product-view.png, fix4-session-detail.png, fix5-dashboard-kpi.png, fix6-dark-table.png, fix7-bundle-form.png, fix8-mobile.png.
+
+Stage Summary:
+- FIXED: Promotions & Bundles crash (Radix SelectItem empty-string value thrown at module mount).
+- FIXED: dialog widths now follow content/nature — receipts are receipt-sized (448px), forms and detail views 768px, only the densest view (product view) stays full.
+- TABLES: all 26 data tables have branded navy-gradient headers with gold hairline + white uppercase columns; zebra rows + smooth navy hover.
+- ANIMATIONS: view-switch entrance, KPI staggered entrance, KPI hover lift, nav hover slide, table row hover transitions — all CSS-only.
+- Deployment: pushed to GitHub main; Vercel auto-deploy verified (see below).

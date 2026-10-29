@@ -277,7 +277,7 @@ function PriceListEditor({ listId, onChanged }: { listId: string; onChanged: () 
       {/* ---- rules table ---- */}
       <div className="border rounded-lg overflow-auto max-h-[46vh]">
         <table className="w-full text-sm">
-          <thead className="bg-muted/60 sticky top-0">
+          <thead className="thead-brand sticky top-0">
             <tr>
               <th className="text-left font-medium px-3 py-2.5">Product</th>
               <th className="text-right font-medium px-3 py-2.5">Min qty</th>

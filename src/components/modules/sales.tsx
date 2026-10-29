@@ -201,7 +201,7 @@ export function SaleDetailDialog({
         onOpenChange={onOpenChange}
         title={`Receipt ${sale?.code ?? ''}`}
         description={sale ? `${formatDate(sale.createdAt)} · ${sale.branch.name}` : undefined}
-        size="full"
+        size="receipt"
         icon={<Receipt className="h-5 w-5" />}
         footer={
           sale ? (
@@ -460,7 +460,7 @@ export function ReturnFormDialog({
         onOpenChange={(o) => { if (!o) { setResult(null); onOpenChange(false); } }}
         title={`Refund receipt ${result.code}`}
         description="The return has been processed and posted."
-        size="full"
+        size="receipt"
         icon={<Undo2 className="h-5 w-5" />}
         footer={
           <>

@@ -364,7 +364,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
 
       {/* Valuation summary (grouped view) */}
       {grouped && data.valuation && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <div className="stagger grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
           <StatCard title="Products in view" value={formatQty(data.valuation.productCount)} icon={<Boxes className="h-5 w-5" />} tone="navy" />
           <StatCard title="Units on hand" value={formatQty(data.valuation.totalOnHand)} sub="within the current filters" tone="teal" />
           <StatCard title="Stock value at cost" value={<Money minor={data.valuation.totalValue} />} sub="total on hand × product cost" tone="gold" />

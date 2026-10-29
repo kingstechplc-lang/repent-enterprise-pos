@@ -304,8 +304,11 @@ function PromotionsTab() {
   const { user } = useApp();
   const { toast } = useToast();
   const canManage = can(user, 'promotions.manage');
-  const [activeFilter, setActiveFilter] = useState('true');
-  const list = useList<Promotion>('/api/promotions', { active: activeFilter }, [activeFilter]);
+  // 'true' | 'false' | 'all' — sent as the `active` query param; 'all' omits the filter.
+  // NOTE: SelectItem values must never be empty strings (Radix Select throws on
+  // SelectItem value="" at render time — crashed this module on load).
+  const [activeFilter, setActiveFilter] = useState<'true' | 'false' | 'all'>('true');
+  const list = useList<Promotion>('/api/promotions', { active: activeFilter === 'all' ? undefined : activeFilter }, [activeFilter]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Promotion | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<Promotion | null>(null);
@@ -375,7 +378,7 @@ function PromotionsTab() {
           <SelectContent>
             <SelectItem value="true">Active only</SelectItem>
             <SelectItem value="false">Inactive only</SelectItem>
-            <SelectItem value="">All promotions</SelectItem>
+            <SelectItem value="all">All promotions</SelectItem>
           </SelectContent>
         </Select>
         {canManage && (
@@ -468,7 +471,7 @@ function BundleFormDialog({ open, onOpenChange, onSaved }: {
 
   return (
     <FormDialog
-      open={open} onOpenChange={onOpenChange} size="2xl"
+      open={open} onOpenChange={onOpenChange} size="xl"
       title="New bundle"
       description="Bundle stock is not tracked separately — selling one bundle depletes each component's stock at sale time."
       footer={

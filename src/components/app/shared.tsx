@@ -85,12 +85,12 @@ export function DataTable<T extends { id: string }>({
   if (loading) return <Loading />;
   if (rows.length === 0) return <>{empty ?? <EmptyState title="No records yet" description="Records will appear here once created." />}</>;
   return (
-    <div className={`border rounded-lg overflow-auto ${maxHeight ?? 'max-h-[70vh]'}`} style={{ scrollbarWidth: 'thin' }}>
+    <div className={`border rounded-xl overflow-auto shadow-sm ${maxHeight ?? 'max-h-[70vh]'}`} style={{ scrollbarWidth: 'thin' }}>
       <table className="w-full text-sm">
-        <thead className="bg-muted/60 sticky top-0 z-10">
+        <thead className="thead-brand sticky top-0 z-10">
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={`text-left font-medium px-3 py-2.5 whitespace-nowrap ${c.className ?? ''}`}>{c.header}</th>
+              <th key={c.key} className={`text-left font-semibold px-3 py-2.5 whitespace-nowrap ${c.className ?? ''}`}>{c.header}</th>
             ))}
           </tr>
         </thead>
@@ -98,7 +98,7 @@ export function DataTable<T extends { id: string }>({
           {rows.map((row) => (
             <tr
               key={row.id}
-              className={`border-t hover:bg-muted/40 ${onRowClick ? 'cursor-pointer' : ''}`}
+              className={`tr-hover border-t border-border/60 even:bg-muted/30 ${onRowClick ? 'cursor-pointer' : ''}`}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
             >
               {columns.map((c) => (
@@ -200,9 +200,14 @@ export function GradientHeader({ title, description, icon, tone = 'navy' }: {
 export function FormDialog({ open, onOpenChange, title, description, children, footer, wide, size, icon, tone }: {
   open: boolean; onOpenChange: (o: boolean) => void; title: React.ReactNode; description?: React.ReactNode;
   children: React.ReactNode; footer?: React.ReactNode; wide?: boolean;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'; icon?: React.ReactNode; tone?: 'navy' | 'rose' | 'green' | 'gold';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full' | 'receipt'; icon?: React.ReactNode; tone?: 'navy' | 'rose' | 'green' | 'gold';
 }) {
-  // wide=true (legacy) maps to xl. Detail views should use size="2xl"/"full" so tables fit without horizontal scrolling.
+  // Dialogs are sized by CONTENT/NATURE, not blanket-wide:
+  //   receipt (448px) — printable receipt paper (sales/refund receipts)
+  //   md (512px)      — simple forms
+  //   xl (768px)      — working forms with line editors + detail views with tables
+  //   2xl/full        — only the densest multi-table views (e.g. product view)
+  // wide=true (legacy) maps to xl.
   const s = size ?? (wide ? 'xl' : 'md');
   const sizeCls: Record<string, string> = {
     sm: 'sm:max-w-md',
@@ -211,6 +216,7 @@ export function FormDialog({ open, onOpenChange, title, description, children, f
     xl: 'sm:max-w-3xl',
     '2xl': 'sm:max-w-3xl md:max-w-4xl lg:max-w-5xl',
     full: 'sm:max-w-4xl md:max-w-5xl lg:max-w-6xl',
+    receipt: 'sm:max-w-md',
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -256,7 +262,7 @@ export function StatCard({ title, value, sub, icon, tone }: {
   };
   if (key && key !== 'default' && solid[key]) {
     return (
-      <div className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${solid[key]} p-4 text-white shadow-md`}>
+      <div className={`group relative overflow-hidden rounded-xl bg-gradient-to-br ${solid[key]} p-4 text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl animate-in fade-in slide-in-from-bottom-3 duration-500`}>
         <div className="pointer-events-none absolute -right-5 -top-5 h-20 w-20 rounded-full bg-white/10" aria-hidden />
         <div className="pointer-events-none absolute -right-10 top-8 h-14 w-14 rounded-full bg-white/10" aria-hidden />
         <div className="relative flex items-start justify-between gap-2">
@@ -265,13 +271,13 @@ export function StatCard({ title, value, sub, icon, tone }: {
             <p className="text-xl font-semibold mt-1 text-white">{value}</p>
             {sub && <p className="text-xs text-white/70 mt-1">{sub}</p>}
           </div>
-          {icon && <div className="shrink-0 rounded-lg bg-white/20 p-2 text-white">{icon}</div>}
+          {icon && <div className="shrink-0 rounded-lg bg-white/20 p-2 text-white transition-transform duration-300 group-hover:scale-110">{icon}</div>}
         </div>
       </div>
     );
   }
   return (
-    <Card>
+    <Card className="transition-all duration-300 hover:shadow-lg animate-in fade-in slide-in-from-bottom-3 duration-500">
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">

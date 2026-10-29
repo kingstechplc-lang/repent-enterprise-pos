@@ -170,7 +170,7 @@ export default function LoyaltyModule() {
           {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 rounded-xl bg-muted/40 animate-pulse" />)}
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           <StatCard title="Members" value={totals?.accounts ?? 0} sub="enrolled loyalty accounts" icon={<Users className="h-5 w-5" />} tone="navy" />
           <StatCard title="Points outstanding" value={(totals?.pointsOutstanding ?? 0).toLocaleString('en-GH')} sub="unredeemed points" icon={<Coins className="h-5 w-5" />} tone="gold" />
           <StatCard title="Liability value" value={<Money minor={totals?.liabilityValueMinor ?? 0} />} sub="points × point value" icon={<Scale className="h-5 w-5" />} tone="rose" />

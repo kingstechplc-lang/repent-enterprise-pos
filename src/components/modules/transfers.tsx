@@ -296,7 +296,7 @@ function CreateTransferDialog({ open, onOpenChange, onCreated }: {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      size="2xl"
+      size="xl"
       title="New stock transfer"
       description="Move stock from one location to another. The source must hold the stock; it will be re-checked at dispatch."
       footer={
@@ -582,7 +582,7 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
       <FormDialog
         open={!!transferId}
         onOpenChange={(o) => { if (!o && !busyAction) onClose(); }}
-        size="full"
+        size="xl"
         icon={<Truck className="h-5 w-5" />}
         title={detail ? `Transfer ${detail.code}` : 'Loading…'}
         description={detail ? `${locationLabel(detail.fromLocation)} → ${locationLabel(detail.toLocation)}` : undefined}
@@ -666,7 +666,7 @@ function TransferDetailDialog({ transferId, onClose, onChanged }: {
             {/* lines */}
             <div className="border rounded-lg overflow-auto" style={{ scrollbarWidth: 'thin' }}>
               <table className="w-full text-sm">
-                <thead className="bg-muted/60">
+                <thead className="thead-brand">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Product</th>
                     <th className="text-right font-medium px-2 py-2">Requested</th>

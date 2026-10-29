@@ -164,6 +164,40 @@
   scrollbar-width: thin;
 }
 
+/* ============================================================
+   BRANDED TABLES — navy gradient headers with gold hairline,
+   white uppercase columns (applies to every data table).
+   ============================================================ */
+.thead-brand {
+  background-image: linear-gradient(to right, var(--color-navy-900), var(--color-navy-800) 55%, var(--color-navy-900));
+  border-bottom: 2px solid var(--color-gold-500);
+}
+.thead-brand th {
+  color: rgb(255 255 255 / 0.92);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Table row hover — brand navy tint, smooth transition.
+   Specificity (class + pseudo-class) deliberately beats zebra utilities. */
+.tr-hover { transition: background-color 150ms ease; }
+.tr-hover:hover { background-color: var(--color-navy-50); }
+.dark .tr-hover:hover { background-color: color-mix(in srgb, var(--color-navy-500) 18%, transparent); }
+
+/* KPI card entrance stagger — children of .stagger fade/slide in one after
+   another. Pair with animate-in utilities on the children themselves. */
+.stagger > * { animation-fill-mode: backwards; }
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 70ms; }
+.stagger > *:nth-child(3) { animation-delay: 140ms; }
+.stagger > *:nth-child(4) { animation-delay: 210ms; }
+.stagger > *:nth-child(5) { animation-delay: 280ms; }
+.stagger > *:nth-child(6) { animation-delay: 350ms; }
+.stagger > *:nth-child(7) { animation-delay: 420ms; }
+.stagger > *:nth-child(8) { animation-delay: 490ms; }
+
 /* Thermal receipt printing (58–80mm) — prints only the receipt area */
 @media print {
   body * { visibility: hidden !important; }
