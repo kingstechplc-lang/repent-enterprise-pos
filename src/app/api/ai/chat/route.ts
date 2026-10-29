@@ -4,11 +4,10 @@
 // z-ai-web-dev-sdk runs SERVER-SIDE only.
 // Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
-import ZAI from 'z-ai-web-dev-sdk';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { buildBusinessContext, toSdkMessages, AI_SYSTEM_PROMPT_INTRO } from '@/lib/ai-context';
-import { ensureZaiConfig } from '@/lib/zai';
+import { aiChatComplete, aiProviderConfigured } from '@/lib/zai';
 
 const bodySchema = z.object({
   conversationId: z.string().min(1).max(64).nullish(),
@@ -63,20 +62,18 @@ RULES:
 
   const messages = toSdkMessages(systemPrompt, history);
 
+  if (!aiProviderConfigured()) {
+    throw new ApiError(503, 'AI_NOT_CONFIGURED', 'No AI provider is configured. Set OPENAI_API_KEY (any OpenAI-compatible provider) to enable the assistant on this host.');
+  }
+
   let reply: string | undefined;
   for (let attempt = 1; attempt <= 2 && !reply; attempt++) {
     try {
-      ensureZaiConfig();
-      const zai = await ZAI.create();
-      const completion = await withTimeout(zai.chat.completions.create({
-        messages,
-        thinking: { type: 'disabled' },
-      }), 90_000);
-      reply = completion.choices[0]?.message?.content?.trim() || undefined;
+      reply = await withTimeout(aiChatComplete(messages), 90_000);
     } catch (err) {
       console.error(`[ai/chat] attempt ${attempt} failed:`, (err as Error)?.message ?? err);
       if (attempt >= 2) {
-        throw new ApiError(502, 'AI_UNAVAILABLE', 'The AI service is not responding right now. Your message was saved — please try again.', { reason: ((err as Error)?.message ?? String(err)).slice(0, 300) });
+        throw new ApiError(502, 'AI_UNAVAILABLE', 'The AI service is not responding right now. Your message was saved — please try again.');
       }
       await new Promise((r) => setTimeout(r, 800));
     }

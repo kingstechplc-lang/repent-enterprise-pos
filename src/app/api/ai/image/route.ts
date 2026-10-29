@@ -3,10 +3,9 @@
 // listing; the binary is served by /api/ai/image/[id]).
 // Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
-import ZAI from 'z-ai-web-dev-sdk';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
-import { ensureZaiConfig } from '@/lib/zai';
+import { aiGenerateImage, aiProviderConfigured } from '@/lib/zai';
 
 // Sizes the generation API accepts: 512–2880px, multiples of 32 (the 720px
 // sizes from the SDK docs fail with 400 — 720 is not a multiple of 32).
@@ -34,12 +33,13 @@ export const POST = route({ permission: 'ai.use' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const userId = ctx.user.id;
 
+  if (!aiProviderConfigured()) {
+    throw new ApiError(503, 'AI_NOT_CONFIGURED', 'No AI provider is configured. Set OPENAI_API_KEY (any OpenAI-compatible provider) to enable image generation on this host.');
+  }
+
   let base64: string | undefined;
   try {
-    ensureZaiConfig();
-    const zai = await ZAI.create();
-    const response = await zai.images.generations.create({ prompt, size });
-    base64 = response.data?.[0]?.base64;
+    base64 = await aiGenerateImage(prompt, size);
   } catch (err) {
     console.error('[ai/image] generation failed:', (err as Error)?.message ?? err);
     throw new ApiError(502, 'AI_UNAVAILABLE', 'Image generation is not responding right now. Please try again.');
