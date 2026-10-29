@@ -76,7 +76,7 @@ RULES:
     } catch (err) {
       console.error(`[ai/chat] attempt ${attempt} failed:`, (err as Error)?.message ?? err);
       if (attempt >= 2) {
-        throw new ApiError(502, 'AI_UNAVAILABLE', 'The AI service is not responding right now. Your message was saved — please try again.');
+        throw new ApiError(502, 'AI_UNAVAILABLE', 'The AI service is not responding right now. Your message was saved — please try again.', { reason: ((err as Error)?.message ?? String(err)).slice(0, 300) });
       }
       await new Promise((r) => setTimeout(r, 800));
     }
