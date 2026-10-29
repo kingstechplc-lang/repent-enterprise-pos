@@ -476,3 +476,22 @@ Stage Summary:
 Stage Summary (final):
 - 18-a MULTI-STOREFRONT: shipped end-to-end — schema, resolver, APIs, UI, real Tepa data, isolation + stocking + merge proven live locally AND on production.
 - The client can now add a shop (auto-provisioned floor + till), assign cashiers to it, stock it via transfers/goods receipts, monitor it (or all shops) from the dashboard, merge shops as the business evolves — with cashiers locked to their own shop at every layer.
+
+===
+Task ID: 19
+Agent: Principal Architect (main agent)
+Task: "How do I close open registers?" — the client could not find any way/action buttons to close open register sessions. Root cause: the Registers & Cash-up module (the natural management surface) was VIEW-ONLY; the only close action lived inside the POS terminal (Register management → Close cash-up), which cashiers use for their own till but managers never find when reconciling from the back office.
+
+Work Log:
+- API: /api/registers/sessions + /api/registers/session-details now return cashierId (sessions route also fixed its user select to include id — the field was silently dropped before). This lets the UI mirror the server's close-authorisation rule exactly: the session's own cashier, super admins, or holders of registers.reconcile (branch managers, accountants).
+- REGISTERS & CASH-UP (payments.tsx): new Action column — every OPEN session the viewer is authorised to close gets a "Cash-up" button (stopPropagation so the row-detail click doesn't fire). New CloseSessionDialog (md, rose tone): expected-cash breakdown (float + cash sales + pay-ins − pay-outs, plus Card/MoMo/Bank shown as not-drawer-cash), counted-cash MoneyInput with live variance preview (balances / over / short), optional 500-char note, closing warning (stops selling; variance > GH₵ 50.00 flagged for manager review); posts /api/registers/close, toasts expected/counted/variance, refreshes the list.
+- SESSION DETAIL DIALOG: footer now offers "Cash-up & close register" (same eligibility rule) which hands the session to the close dialog — review the full shift first, then close without going back to the table.
+- Register column now shows the shop badge (branch · shop) when the till belongs to a shop.
+- DASHBOARD: the Open Registers card gains a "Cash-up / close →" shortcut (shown only when open registers exist) that jumps straight to the Registers & Cash-up module — closing an open till is now discoverable from the place managers see them listed.
+- Header copy updated to teach the action ("Open shifts can be closed right here — use the Cash-up action").
+- E2E LOCAL (agent-browser 1440×900): all three close paths proven against the live Neon data — (1) row Cash-up button closed the leftover "Kasoa Test Shop A — Till 1" session (float GH₵ 248.00, counted 248.00, variance 0, note recorded — verified via API); (2) dashboard "Cash-up / close →" navigates to the module; (3) row click → session detail → footer "Cash-up & close register" closed a temp session opened on Main Register 1 (expected/counted 50.00, variance 0). Zero open sessions left after cleanup. Mobile 390px zero horizontal overflow; zero page errors; zero console errors; lint clean; dev.log clean.
+- SHIPPED: commit a2a062b pushed to GitHub main (PAT inline for the single push only, stripped from the remote after). Vercel auto-deploy dpl_CXdtzwai7nd1kpNjNW3mLBzdnmqk READY.
+- PRODUCTION VERIFIED (agent-browser + curl, live Neon data): sessions API returns cashierId; the one genuinely open session (Kasoa Register 1 · Kasoa Branch · Administrator, float 0.00, no sales) renders with its Cash-up action; the close dialog shows the full expected-cash breakdown; dashboard shows the "Cash-up / close →" shortcut; mobile 390px zero overflow; zero page/console errors. The open session was intentionally LEFT OPEN so the client can perform their first cash-up with the new button.
+
+Stage Summary:
+- Close-register is now a first-class back-office action: three discoverable entry points (module row action, session-detail footer, dashboard shortcut), one consistent cash-up flow with expected-vs-counted reconciliation, variance preview and audit trail — and the same permission rules as the server on every path.
