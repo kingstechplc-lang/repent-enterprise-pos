@@ -16,6 +16,9 @@ const patchSchema = z.object({
   phone: optStr(40).optional(),
   roleId: z.string().optional(),
   branchId: z.string().nullish(),
+  // Shop (storefront) assignment: null/'' clears it (branch-wide); a shop id
+  // locks this user's POS/dashboard/sales to that one shop.
+  storefrontId: z.string().nullish(),
   isActive: z.boolean().optional(),
   newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(128).optional(),
   // POS terminal category access: [] = all categories (clears restrictions).
@@ -25,7 +28,7 @@ const patchSchema = z.object({
 export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const id = ctx.params.id;
-  const target = await db.user.findUnique({ where: { id }, include: { role: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } }, posCategories: { select: { id: true, name: true } } } });
+  const target = await db.user.findUnique({ where: { id }, include: { role: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } }, storefront: { select: { id: true, name: true, branchId: true } }, posCategories: { select: { id: true, name: true } } } });
   if (!target || target.orgId !== orgId) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
 
   const data = validate(patchSchema, ctx.body);
@@ -65,6 +68,34 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
     }
   }
 
+  // Shop (storefront) assignment: null/'' clears; an id must exist, be active and
+  // be consistent with the user's branch (a shop cashier's branch always follows
+  // their shop so branch-level security stays coherent).
+  let storefrontId: string | null = target.storefrontId;
+  let storefrontChanged = false;
+  if (data.storefrontId !== undefined) {
+    const raw = data.storefrontId?.trim() || null;
+    if (raw === null) {
+      storefrontId = null;
+    } else {
+      const sf = await db.storefront.findUnique({ where: { id: raw }, include: { branch: { select: { id: true, name: true } } } });
+      if (!sf || sf.orgId !== orgId) throw new ApiError(400, 'STOREFRONT_INVALID', 'The selected shop does not exist.');
+      if (!sf.isActive) throw new ApiError(400, 'STOREFRONT_INACTIVE', 'That shop is deactivated.');
+      if (ctx.user.branchId && sf.branchId !== ctx.user.branchId) {
+        throw new ApiError(403, 'BRANCH_FORBIDDEN', 'You can only assign staff to shops within your own branch.');
+      }
+      storefrontId = sf.id;
+      // The shop's branch wins: keeps branch + shop scopes consistent.
+      if (branchId !== sf.branchId) {
+        if (!ctx.user.isSuperAdmin && branchId !== null && branchId !== sf.branchId) {
+          throw new ApiError(400, 'BRANCH_MISMATCH', `This staff member's branch must match the shop's branch (${sf.branch.name}).`);
+        }
+        branchId = sf.branchId;
+      }
+    }
+    storefrontChanged = storefrontId !== target.storefrontId;
+  }
+
   // POS category access: validate + compute the new set (empty = all categories).
   let posCategoryIds: string[] | null = null;
   if (data.posCategoryIds !== undefined) {
@@ -84,6 +115,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
   if (data.phone !== undefined && (data.phone ?? null) !== target.phone) changed.push('phone');
   if (roleId !== target.roleId) changed.push('role');
   if (branchId !== target.branchId) changed.push('branch');
+  if (storefrontChanged) changed.push('storefront');
   if (data.isActive !== undefined && data.isActive !== target.isActive) changed.push('isActive');
   const posAccessChanged = posCategoryIds !== null && (
     posCategoryIds.length !== target.posCategories.length
@@ -99,6 +131,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
       ...(data.phone !== undefined ? { phone: data.phone ?? null } : {}),
       ...(roleId !== target.roleId ? { roleId } : {}),
       ...(branchId !== target.branchId ? { branchId } : {}),
+      ...(data.storefrontId !== undefined ? { storefrontId } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
       ...(data.newPassword ? { passwordHash: hashPassword(data.newPassword) } : {}),
       ...(posCategoryIds !== null ? { posCategories: { set: posCategoryIds.map((id) => ({ id })) } } : {}),
@@ -124,6 +157,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
       changed,
       ...(changed.includes('role') ? { role: { from: target.role?.name ?? null, to: newRoleName } } : {}),
       ...(changed.includes('branch') ? { branchFrom: target.branch?.name ?? 'Org-wide', branchTo: branchId ? (await db.branch.findUnique({ where: { id: branchId }, select: { name: true } }))?.name ?? branchId : 'Org-wide' } : {}),
+      ...(changed.includes('storefront') ? { storefront: { from: target.storefront?.name ?? 'Branch-wide', to: storefrontId ? (await db.storefront.findUnique({ where: { id: storefrontId }, select: { name: true } }))?.name ?? storefrontId : 'Branch-wide' } } : {}),
       ...(changed.includes('isActive') ? { isActive: { from: target.isActive, to: data.isActive } } : {}),
       ...(changed.includes('posCategories') ? { posCategoryAccess: { from: target.posCategories.map((c) => c.name), to: posCategoryIds?.length ? (await db.category.findMany({ where: { id: { in: posCategoryIds } }, select: { name: true }, orderBy: { name: 'asc' } })).map((c) => c.name) : 'ALL' } } : {}),
     },

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
-import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2 } from 'lucide-react';
+import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag } from 'lucide-react';
 import { ThemeToggle } from './theme-toggle';
 
 // Module registry — each module is a self-contained view.
@@ -43,6 +43,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   reports: React.lazy(() => import('@/components/modules/reports')),
   ai: React.lazy(() => import('@/components/modules/ai')),
   branches: React.lazy(() => import('@/components/modules/branches')),
+  storefronts: React.lazy(() => import('@/components/modules/storefronts')),
   staff: React.lazy(() => import('@/components/modules/staff')),
   notifications: React.lazy(() => import('@/components/modules/notifications')),
   sync: React.lazy(() => import('@/components/modules/sync')),
@@ -91,7 +92,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function AppShell() {
-  const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, view, setView, online, logout } = useApp();
+  const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, storefronts, activeStorefrontId, setActiveStorefront, view, setView, online, logout } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -188,6 +189,35 @@ export function AppShell() {
                 </SelectTrigger>
                 <SelectContent>
                   {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {user?.storefrontId ? (
+            // Shop-bound staff: a pinned badge — their shop is their whole world.
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-full border border-gold-300 bg-gold-50 text-gold-800 font-medium"
+              title={`You are assigned to ${user.storefrontName}. Ask a manager to change your shop.`}
+            >
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden />
+              <span className="max-w-[180px] truncate">{user.storefrontName ?? 'My shop'}</span>
+            </span>
+          ) : storefronts.length > 0 && (
+            // Multi-shop viewers (managers / super admins) narrow the context here.
+            <div className="hidden md:flex items-center gap-1.5 text-sm text-muted-foreground mr-1">
+              <ShoppingBag className="h-4 w-4" aria-hidden />
+              <Select value={activeStorefrontId || 'all'} onValueChange={(v) => setActiveStorefront(v === 'all' ? '' : v)}>
+                <SelectTrigger className="h-9 w-[190px] bg-background" aria-label="Shop filter">
+                  <SelectValue placeholder="All shops" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All shops</SelectItem>
+                  {storefronts
+                    .filter((s) => !activeBranchId || s.branchId === activeBranchId)
+                    .map((s) => (
+                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>

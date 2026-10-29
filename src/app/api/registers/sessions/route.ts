@@ -16,7 +16,7 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
     db.registerSession.findMany({
       where, orderBy: { openedAt: 'desc' }, take, skip,
       include: {
-        register: { include: { branch: { select: { name: true } } } },
+        register: { include: { branch: { select: { name: true } }, storefront: { select: { name: true } } } },
         user: { select: { name: true } },
         cashMovements: true,
       },
@@ -29,6 +29,7 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
     const payouts = s.cashMovements.filter((m) => m.type === 'PAYOUT').reduce((x, m) => x + m.amount, 0);
     return {
       id: s.id, status: s.status, register: s.register.name, branch: s.register.branch.name,
+      shop: s.register.storefront?.name ?? null,
       cashier: s.user.name, openedAt: s.openedAt, closedAt: s.closedAt,
       openingFloat: s.openingFloat, cashSales: s.cashTotal, cardTotal: s.cardTotal,
       momoTotal: s.momoTotal, bankTotal: s.bankTotal, payins, payouts,

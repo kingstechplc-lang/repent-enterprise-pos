@@ -1,21 +1,39 @@
 // Repent Enterprise — POS bootstrap: catalog snapshot, payment methods, registers,
-// promotions and loyalty config for the active branch. Cost prices are NOT exposed.
-// Developed and Powered by KINGSTECH PLC.
+// promotions and loyalty config for the active branch AND shop (storefront).
+// Cost prices are NOT exposed. Shop-bound cashiers (or managers viewing a shop)
+// get: the shop's category catalog, stock from the shop's locations + the
+// branch-shared floor, and the shop's tills only.
+// Developed and Powered by KINGTECH PLC.
 import { route, resolveBranchScope, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
+import { resolveStorefront } from '@/lib/storefront';
 
 export const GET = route({ permission: 'pos.access' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const branchId = resolveBranchScope(ctx.user, ctx.searchParams.get('branchId'));
   if (!branchId) throw new ApiError(400, 'BRANCH_REQUIRED', 'Select a branch to load the POS.');
 
-  // POS category access: super admins and users with NO restrictions see the
-  // full catalog; restricted users only see their entitled categories.
-  const me = await db.user.findUnique({ where: { id: ctx.user.id }, include: { posCategories: { select: { id: true, name: true } } } });
-  const allowedCategories = (!ctx.user.isSuperAdmin && me && me.posCategories.length > 0) ? me.posCategories : null;
+  // Shop (storefront) scope: forced for shop-bound cashiers, optional for managers.
+  const sf = await resolveStorefront(ctx.user, branchId, ctx.searchParams.get('storefrontId'));
+
+  // Category access = storefront categories ∩ user POS category entitlement.
+  // Empty storefront category list = the shop sells EVERYTHING (default).
+  const [me, sfCategories] = await Promise.all([
+    db.user.findUnique({ where: { id: ctx.user.id }, include: { posCategories: { select: { id: true, name: true } } } }),
+    sf ? db.storefront.findUnique({ where: { id: sf.id }, include: { categories: { select: { id: true, name: true } } } }) : Promise.resolve(null),
+  ]);
+  const userCats = (!ctx.user.isSuperAdmin && me && me.posCategories.length > 0) ? me.posCategories : null;
+  const shopCats = sfCategories && sfCategories.categories.length > 0 ? sfCategories.categories : null;
+  let allowedCategories: { id: string; name: string }[] | null = null;
+  if (userCats && shopCats) {
+    const shopIds = new Set(shopCats.map((c) => c.id));
+    allowedCategories = userCats.filter((c) => shopIds.has(c.id));
+  } else {
+    allowedCategories = userCats ?? shopCats;
+  }
   const allowedIds = new Set(allowedCategories?.map((c) => c.id) ?? []);
 
-  const [products, org, categories, paymentMethods, registers, openSession, loyaltySetting, promos] = await Promise.all([
+  const [products, org, categories, paymentMethods, registersAll, openSession, loyaltySetting, promos] = await Promise.all([
     db.product.findMany({
       where: { orgId, isActive: true, ...(allowedCategories ? { categoryId: { in: [...allowedIds] } } : {}) },
       include: { category: true, taxCategory: true, variants: { where: { isActive: true } } },
@@ -24,18 +42,42 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
     db.organization.findUnique({ where: { id: orgId } }),
     db.category.findMany({ where: { orgId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     db.paymentMethod.findMany({ where: { orgId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
-    db.register.findMany({ where: { orgId, branchId, isActive: true } }),
+    // Shop context: the shop's own tills; fall back to the branch's shared tills
+    // when the shop has none configured yet.
+    sf
+      ? db.register.findMany({ where: { orgId, branchId, isActive: true, storefrontId: sf.id } })
+      : null,
     db.registerSession.findFirst({
-      where: { userId: ctx.user.id, status: 'OPEN', register: { branchId } },
+      where: {
+        userId: ctx.user.id, status: 'OPEN', register: {
+          branchId,
+          ...(sf ? { OR: [{ storefrontId: sf.id }, { storefrontId: null }] } : {}),
+        },
+      },
       include: { register: true },
     }),
     db.setting.findUnique({ where: { orgId_key: { orgId, key: 'loyalty' } } }),
     db.promotion.findMany({ where: { orgId, isActive: true, OR: [{ branchId: null }, { branchId }] } }),
   ]);
 
-  // Branch-wide stock per product (sales-floor locations of this branch)
+  let registers = registersAll ?? [];
+  if (sf && registers.length === 0) {
+    registers = await db.register.findMany({ where: { orgId, branchId, isActive: true, storefrontId: null } });
+  }
+  if (!sf) {
+    registers = await db.register.findMany({ where: { orgId, branchId, isActive: true } });
+  }
+
+  // Stock per product. Shop context = the shop's locations PLUS the branch's
+  // shared floor (storefrontId null) — day-one stock stays sellable while stock
+  // is progressively moved into the individual shops. Other shops' locations are
+  // NEVER included.
   const balances = await db.inventoryBalance.findMany({
-    where: { location: { branchId } },
+    where: {
+      location: sf
+        ? { branchId, isActive: true, OR: [{ storefrontId: sf.id }, { storefrontId: null }] }
+        : { branchId, isActive: true },
+    },
     select: { productId: true, quantity: true },
   });
   const stockMap = new Map<string, number>();
@@ -43,8 +85,8 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
 
   const now = new Date();
   const activePromos = promos.filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt >= now));
-  // Promotions outside the cashier's category access can never match a visible
-  // product — drop them so the POS badge/promo math stays honest.
+  // Promotions outside the visible catalog can never match a visible product —
+  // drop them so the POS badge/promo math stays honest.
   const visiblePromos = allowedCategories
     ? activePromos.filter((p) => p.scope === 'ALL'
       || (p.scope === 'CATEGORY' && p.categoryId && allowedIds.has(p.categoryId))
@@ -61,6 +103,8 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
       taxInclusive: org?.taxInclusive ?? true,
       receiptFooter: org?.receiptFooter ?? null,
     },
+    // The shop this POS session is operating (null = whole-branch POS).
+    storefront: sf ? { id: sf.id, name: sf.name, code: sf.code } : null,
     products: products.map((p) => ({
       id: p.id,
       name: p.name,

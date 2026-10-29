@@ -29,11 +29,13 @@ type StaffRow = {
   isActive: boolean; isSuperAdmin: boolean;
   roleId: string | null; roleName: string | null;
   branchId: string | null; branchName: string | null;
+  storefrontId: string | null; storefrontName: string | null;
   posCategoryIds: string[]; posCategoryNames: string[];
   lastLoginAt: string | null; createdAt: string;
 };
 
 type CategoryOpt = { id: string; name: string; productCount: number };
+type ShopOpt = { id: string; name: string; code: string; branchId: string; branchName?: string };
 
 type RoleRow = {
   id: string; name: string; description: string | null; isSystem: boolean;
@@ -68,6 +70,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
   const roles = useOptions<RoleRow>('/api/roles');
   const branches = useOptions<BranchOpt>('/api/branches');
   const categories = useOptions<CategoryOpt>('/api/users/categories');
+  const shops = useOptions<ShopOpt>('/api/storefronts');
   const isSuper = !!user?.isSuperAdmin;
 
   const [name, setName] = useState('');
@@ -76,6 +79,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
   const [branchId, setBranchId] = useState('');
+  const [shopId, setShopId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [posAll, setPosAll] = useState(true);
   const [posCats, setPosCats] = useState<Set<string>>(new Set());
@@ -86,15 +90,25 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
     if (editing) {
       setName(editing.name); setEmail(editing.email); setPhone(editing.phone ?? '');
       setPassword(''); setRoleId(editing.roleId ?? ''); setBranchId(editing.branchId ?? 'orgwide');
+      setShopId(editing.storefrontId ?? '');
       setIsActive(editing.isActive);
       setPosAll(editing.isSuperAdmin || editing.posCategoryIds.length === 0);
       setPosCats(new Set(editing.posCategoryIds));
     } else {
-      setName(''); setEmail(''); setPhone(''); setPassword(''); setRoleId(''); setBranchId(''); setIsActive(true);
+      setName(''); setEmail(''); setPhone(''); setPassword(''); setRoleId(''); setBranchId(''); setShopId(''); setIsActive(true);
       setPosAll(true); setPosCats(new Set());
     }
      
   }, [open, editing]);
+
+  // Shops selectable for the currently chosen branch (org-wide viewers see every shop).
+  const branchShops = branchId === 'orgwide' || !branchId
+    ? shops
+    : shops.filter((s) => s.branchId === branchId);
+  // Switching branch clears a shop selection that no longer fits.
+  useEffect(() => {
+    if (shopId && branchShops.length > 0 && !branchShops.some((s) => s.id === shopId)) setShopId('');
+  }, [branchId, branchShops.length, shopId]);
 
   const togglePosCat = (id: string) => {
     setPosCats((prev) => {
@@ -111,11 +125,18 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
       // POS access is only sent when the category list loaded — a failed load
       // must never silently clear or widen someone's entitlement.
       const posAccess = categories.length > 0 ? { posCategoryIds: posAll ? [] : [...posCats] } : {};
+      // Shop assignment is only sent when the shop list loaded — a failed load
+      // must never silently unassign (or assign) a shop.
+      const shopAccess = shops.length > 0 || !!editing?.storefrontId ? { storefrontId: shopId || null } : {};
+      const chosenShop = shops.find((s) => s.id === shopId);
+      // A shop assignment forces the branch to the shop's branch (server enforces too).
+      const effectiveBranch = shopId && chosenShop ? chosenShop.branchId : (branchId === 'orgwide' ? null : branchId);
       if (editing) {
         await apiPatch(`/api/users/${editing.id}`, {
           name, phone: phone || null,
           ...(roleId ? { roleId } : {}),
-          branchId: branchId === 'orgwide' ? null : branchId,
+          branchId: effectiveBranch,
+          ...shopAccess,
           isActive,
           ...posAccess,
         });
@@ -123,7 +144,8 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
       } else {
         await apiPost('/api/users', {
           name, email, phone: phone || null, password, roleId,
-          branchId: branchId === 'orgwide' ? null : branchId,
+          branchId: effectiveBranch,
+          ...shopAccess,
           isActive,
           ...posAccess,
         });
@@ -192,6 +214,23 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
             </Select>
           </Field>
         </div>
+        {/* Shop (storefront) assignment — locks this member's POS, dashboard and
+            sales history to ONE shop. Leave branch-wide for multi-shop staff. */}
+        <Field label="Shop (storefront)" hint={shopId
+          ? 'This member is locked to this shop: its catalog, its stock, its till — nothing else.'
+          : 'Branch-wide members work across every shop. Assign a shop to isolate a cashier — e.g. the Provisions Shop cashier cannot see the Books shop.'}>
+          <Select value={shopId || 'branchwide'} onValueChange={setShopId}>
+            <SelectTrigger className="bg-background"><SelectValue placeholder="Shop assignment" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="branchwide">Branch-wide — all shops</SelectItem>
+              {branchShops.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}{(!branchId || branchId === 'orgwide') && s.branchName ? ` · ${s.branchName}` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <div className="flex items-center justify-between rounded-lg border p-3">
           <div>
             <Label htmlFor="staff-active">Account active</Label>
@@ -321,6 +360,11 @@ function StaffTab() {
       </div>
     ) },
     { key: 'branch', header: 'Branch', className: 'hidden md:table-cell', render: (s) => s.branchName ?? <Badge2 tone="sky">org-wide</Badge2> },
+    { key: 'shop', header: 'Shop', className: 'hidden lg:table-cell', render: (s) =>
+      s.storefrontName
+        ? <span className="inline-flex items-center gap-1" title={`Locked to ${s.storefrontName}`}><Badge2 tone="navy">{s.storefrontName}</Badge2></span>
+        : <span className="text-xs text-muted-foreground">All shops</span>
+    },
     { key: 'posAccess', header: 'POS access', className: 'hidden xl:table-cell', render: (s) =>
       s.isSuperAdmin ? <span className="text-xs text-muted-foreground">all categories</span>
       : s.posCategoryIds.length === 0 ? <span className="text-xs text-muted-foreground">All categories</span>

@@ -6,6 +6,8 @@ export const PERMISSIONS: Record<string, string> = {
   'dashboard.view': 'View dashboard',
   'branches.view': 'View branches',
   'branches.manage': 'Create and edit branches',
+  'storefronts.view': 'View shops (storefronts) and their performance',
+  'storefronts.manage': 'Create, edit, merge and deactivate shops (storefronts)',
   'users.view': 'View staff',
   'users.manage': 'Create and edit staff accounts',
   'roles.manage': 'Manage roles and permissions',
@@ -89,7 +91,7 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
   BRANCH_MANAGER: {
     description: 'Manage branch operations, staff oversight, reconciliation and approvals',
     permissions: [
-      'dashboard.view', 'branches.view', 'users.view', 'pos.access', 'sales.create', 'sales.view',
+      'dashboard.view', 'branches.view', 'storefronts.view', 'storefronts.manage', 'users.view', 'pos.access', 'sales.create', 'sales.view',
       'sales.refund', 'sales.refund.approve', 'sales.discount.apply', 'sales.discount.approve', 'sales.void',
       'registers.manage', 'registers.reconcile',
       'products.view', 'products.create', 'products.update', 'categories.manage',

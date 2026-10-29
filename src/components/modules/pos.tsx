@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
-  ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck,
+  ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
 } from 'lucide-react';
 
 type Boot = {
@@ -35,6 +35,8 @@ type Boot = {
   loyalty: { enabled: boolean; earnPointsPerCedi: number; pointValueMinor: number; minRedeemPoints: number };
   promotions: { id: string; name: string; type: string; value: number; scope: string; categoryId: string | null; productId: string | null; minQty: number }[];
   categoryScope: string[] | null;
+  // The shop this POS session operates (null = whole-branch POS).
+  storefront: { id: string; name: string; code: string } | null;
 };
 
 type CartLine = {
@@ -48,6 +50,7 @@ type ReceiptData = {
   lines: { id: string; productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
   payments: { id: string; method: string; amount: number; reference: string | null; status: string }[];
   branch: { name: string };
+  storefront: { name: string; code: string } | null;
   user: { name: string };
   customer: { name: string } | null;
   org: { name: string; receiptFooter: string | null; taxInclusive: boolean };
@@ -71,7 +74,7 @@ function taxPortion(amount: number, rateBp: number) {
 }
 
 export default function POSModule() {
-  const { user, activeBranchId, online, activeRegisterSession, setActiveRegisterSession, refreshSession } = useApp();
+  const { user, activeBranchId, activeStorefrontId, online, activeRegisterSession, setActiveRegisterSession, refreshSession } = useApp();
   const { toast } = useToast();
   const [boot, setBoot] = useState<Boot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,7 +108,10 @@ export default function POSModule() {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGet<Boot>(`/api/pos/bootstrap?branchId=${branchId}`);
+      // Shop context: shop-bound cashiers are forced server-side; multi-shop
+      // viewers (managers/super admins) send the shop selected in the header.
+      const sfParam = activeStorefrontId ? `&storefrontId=${activeStorefrontId}` : '';
+      const data = await apiGet<Boot>(`/api/pos/bootstrap?branchId=${branchId}${sfParam}`);
       setBoot(data);
       setActiveRegisterSession(data.activeRegisterSession
         ? { id: data.activeRegisterSession.id, registerId: data.activeRegisterSession.registerId, registerName: data.activeRegisterSession.registerName, branchId: branchId!, branchName: '', openingFloat: data.activeRegisterSession.openingFloat }
@@ -115,7 +121,7 @@ export default function POSModule() {
     } finally {
       setLoading(false);
     }
-  }, [branchId]);
+  }, [branchId, activeStorefrontId]);
 
   useEffect(() => { loadBoot(); }, [loadBoot]);
   useEffect(() => onQueueChange((q) => setQueueCount(q.filter((x) => x.state === 'PENDING_SYNC' || x.state === 'CONFLICT' || x.state === 'REJECTED').length)), []);
@@ -215,6 +221,7 @@ export default function POSModule() {
     setSubmitting(true);
     const payload = {
       branchId,
+      storefrontId: boot.storefront?.id ?? null,
       registerSessionId: boot.activeRegisterSession?.id ?? null,
       clientRef: newClientRef(),
       customerId: customer?.id ?? null,
@@ -305,7 +312,7 @@ export default function POSModule() {
   if (!boot) return null;
 
   if (!activeRegisterSession) {
-    return <RegisterGate registers={boot.registers} onOpened={async () => { await refreshSession(); await loadBoot(); }} />;
+    return <RegisterGate registers={boot.registers} shopName={boot.storefront?.name ?? null} onOpened={async () => { await refreshSession(); await loadBoot(); }} />;
   }
 
   return (
@@ -379,7 +386,14 @@ export default function POSModule() {
       <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-card lg:h-full lg:min-h-0">
         <div className="p-3 border-b flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="font-semibold text-sm truncate">{activeRegisterSession.registerName}</p>
+            <p className="font-semibold text-sm truncate flex items-center gap-1.5">
+              {activeRegisterSession.registerName}
+              {boot.storefront && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-navy-100 dark:bg-navy-500/30 text-navy-800 dark:text-navy-100 px-2 py-0.5 text-[10px] font-semibold" title={`Selling for ${boot.storefront.name}`}>
+                  <Store className="h-3 w-3" aria-hidden />{boot.storefront.name}
+                </span>
+              )}
+            </p>
             <p className="text-xs text-muted-foreground truncate">Cashier: {user?.name}</p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -599,14 +613,14 @@ export default function POSModule() {
 }
 
 // ======================= Register gate =======================
-function RegisterGate({ registers, onOpened }: { registers: { id: string; name: string }[]; onOpened: () => Promise<void> }) {
+function RegisterGate({ registers, shopName, onOpened }: { registers: { id: string; name: string }[]; shopName: string | null; onOpened: () => Promise<void> }) {
   const { toast } = useToast();
   const [registerId, setRegisterId] = useState(registers[0]?.id ?? '');
   const [float, setFloat] = useState(0);
   const [busy, setBusy] = useState(false);
 
   if (registers.length === 0) {
-    return <EmptyState title="No register configured" description="Ask an administrator to create a register for this branch before selling." />;
+    return <EmptyState title={`No register for ${shopName ?? 'this branch'}`} description={`A manager first needs to add a till (register) for ${shopName ?? 'this branch'} in Storefronts & Shops before selling can begin.`} />;
   }
 
   async function open() {
@@ -793,14 +807,14 @@ function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => vo
           title="Sale complete"
           icon={<Receipt className="h-5 w-5" />}
           tone="green"
-          description={<>{sale.org.name} · {sale.branch.name} · Receipt <span className="font-semibold text-white">{sale.code}</span></>}
+          description={<>{sale.org.name} · {sale.storefront?.name ?? sale.branch.name} · Receipt <span className="font-semibold text-white">{sale.code}</span></>}
         />
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
         <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
           <div className="text-center">
             <p className="font-bold text-sm">{sale.org.name}</p>
-            <p>{sale.branch.name}</p>
+            <p>{sale.storefront ? `${sale.storefront.name} — ` : ''}{sale.branch.name}</p>
             <p>Receipt: {sale.code}</p>
             <p>{new Date(sale.createdAt).toLocaleString('en-GB')}</p>
             <p>Cashier: {sale.user.name}</p>

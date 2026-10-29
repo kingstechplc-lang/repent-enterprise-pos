@@ -10,6 +10,11 @@ export const POST = route({ permission: 'registers.manage' }, async (ctx) => {
   if (ctx.user.branchId && register.branchId !== ctx.user.branchId) {
     throw new ApiError(403, 'BRANCH_FORBIDDEN', 'This register belongs to another branch.');
   }
+  // Shop-bound staff may only open their OWN shop's tills (or a branch-shared
+  // till when their shop has none configured) — never another shop's till.
+  if (ctx.user.storefrontId && register.storefrontId && register.storefrontId !== ctx.user.storefrontId) {
+    throw new ApiError(403, 'STOREFRONT_FORBIDDEN', 'This till belongs to another shop.');
+  }
   const existing = await db.registerSession.findFirst({ where: { userId: ctx.user.id, status: 'OPEN' } });
   if (existing) throw new ApiError(400, 'SESSION_EXISTS', 'You already have an open register session. Close it first.');
   const session = await db.registerSession.create({

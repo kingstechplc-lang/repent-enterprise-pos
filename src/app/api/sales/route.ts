@@ -1,7 +1,9 @@
-// Repent Enterprise — sales history: paginated list with filters, branch scoping.
+// Repent Enterprise — sales history: paginated list with filters, branch + shop
+// (storefront) scoping. Shop-bound staff only ever see their own shop's sales.
 // Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
+import { resolveStorefront } from '@/lib/storefront';
 import { SALE_STATUS } from '@/lib/types';
 import { Prisma } from '@prisma/client';
 
@@ -24,10 +26,13 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
   const from = parseDate(sp.get('dateFrom'));
   const to = parseDate(sp.get('dateTo'), true);
   const branchScope = resolveBranchScope(ctx.user, sp.get('branchId')?.trim() || null);
+  // Shop scope: forced for shop-bound staff; optional ?storefrontId= for managers.
+  const sf = await resolveStorefront(ctx.user, branchScope, sp.get('storefrontId')?.trim() || null);
 
   const where: Prisma.SaleWhereInput = {
     orgId,
     ...(branchScope ? { branchId: branchScope } : {}),
+    ...(sf ? { storefrontId: sf.id } : {}),
     ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { customer: { name: { contains: q, mode: 'insensitive' } } }] } : {}),
     ...(status && SALE_STATUS.includes(status as (typeof SALE_STATUS)[number]) ? { status } : {}),
     ...(channel === 'RETAIL' || channel === 'WHOLESALE' ? { channel } : {}),
@@ -45,6 +50,7 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
       select: {
         id: true, code: true, createdAt: true, channel: true, status: true, total: true,
         branch: { select: { id: true, name: true } },
+        storefront: { select: { id: true, name: true } },
         user: { select: { id: true, name: true } },
         customer: { select: { id: true, name: true } },
         payments: { select: { method: true, amount: true } },
@@ -60,6 +66,8 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
     createdAt: s.createdAt,
     branchId: s.branch.id,
     branchName: s.branch.name,
+    storefrontId: s.storefront?.id ?? null,
+    storefrontName: s.storefront?.name ?? null,
     cashierId: s.user.id,
     cashierName: s.user.name,
     customerId: s.customer?.id ?? null,

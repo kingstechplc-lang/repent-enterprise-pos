@@ -56,6 +56,7 @@ export type SessionUser = {
   isActive: boolean;
   isSuperAdmin: boolean;
   branchId: string | null;
+  storefrontId: string | null;
   roleId: string | null;
   roleName: string | null;
   permissions: string[];
@@ -86,6 +87,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     isActive: u.isActive,
     isSuperAdmin: u.isSuperAdmin,
     branchId: u.branchId,
+    storefrontId: u.storefrontId,
     roleId: u.roleId,
     roleName: u.role?.name ?? null,
     permissions: u.role?.permissions.map((p) => p.permission) ?? [],

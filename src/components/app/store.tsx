@@ -11,9 +11,13 @@ export type AppUser = {
   role: string | null;
   permissions: string[];
   branchId: string | null;
+  storefrontId: string | null;
+  storefrontName: string | null;
 };
 
 export type AppBranch = { id: string; code: string; name: string };
+
+export type AppStorefront = { id: string; name: string; code: string; branchId: string; branchName?: string };
 
 export type AppOrg = {
   id: string;
@@ -40,6 +44,9 @@ type AppState = {
   org: AppOrg | null;
   branches: AppBranch[];
   activeBranchId: string | null;
+  storefronts: AppStorefront[];
+  /** '' = all shops; an id narrows POS/dashboard/sales to that shop (shop-bound users are always forced to their own shop server-side). */
+  activeStorefrontId: string;
   activeRegisterSession: ActiveRegisterSession;
   online: boolean;
   view: string;
@@ -51,6 +58,7 @@ type AppState = {
   boot: () => Promise<void>;
   refreshSession: () => Promise<void>;
   setActiveBranch: (branchId: string) => void;
+  setActiveStorefront: (storefrontId: string) => void;
   setActiveRegisterSession: (s: ActiveRegisterSession) => void;
   logout: () => Promise<void>;
 };
@@ -68,6 +76,8 @@ export const useApp = create<AppState>((set, get) => ({
   org: null,
   branches: [],
   activeBranchId: null,
+  storefronts: [],
+  activeStorefrontId: '',
   activeRegisterSession: null,
   online: true,
   view: 'dashboard',
@@ -79,7 +89,13 @@ export const useApp = create<AppState>((set, get) => ({
   },
   setOnline: (v) => set({ online: v }),
   setNeedsSetup: (v) => set({ needsSetup: v }),
-  setActiveBranch: (branchId) => set({ activeBranchId: branchId }),
+  setActiveBranch: (branchId) => {
+    // Switching branch invalidates a shop selection from the previous branch.
+    const { storefronts, activeStorefrontId } = get();
+    const stillValid = branchId === '' || storefronts.some((s) => s.id === activeStorefrontId && s.branchId === branchId);
+    set({ activeBranchId: branchId, ...(stillValid ? {} : { activeStorefrontId: '' }) });
+  },
+  setActiveStorefront: (storefrontId) => set({ activeStorefrontId: storefrontId }),
   setActiveRegisterSession: (s) => set({ activeRegisterSession: s }),
   boot: async () => {
     set({ view: currentView() });
@@ -96,11 +112,15 @@ export const useApp = create<AppState>((set, get) => ({
   refreshSession: async () => {
     try {
       const data = await apiGet<any>('/api/auth/me');
+      const storefronts: AppStorefront[] = data.storefronts ?? [];
       set({
         user: data.user,
         org: data.org,
         branches: data.branches ?? [],
         activeBranchId: data.user?.branchId ?? data.branches?.[0]?.id ?? null,
+        storefronts,
+        // Shop-bound users are pinned to their shop; others start at "all shops".
+        activeStorefrontId: data.user?.storefrontId ?? '',
         activeRegisterSession: data.activeRegisterSession ?? null,
         loadingSession: false,
         needsSetup: false,

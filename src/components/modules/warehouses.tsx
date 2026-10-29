@@ -31,9 +31,11 @@ type LocationRow = {
   id: string; code: string; name: string; type: string; isActive: boolean;
   branchId: string | null; branchName: string | null;
   warehouseId: string | null; warehouseName: string | null;
+  storefrontId: string | null; storefrontName: string | null;
 };
 
 type BranchOpt = { id: string; code: string; name: string };
+type ShopOpt = { id: string; name: string; code: string; branchId: string };
 
 const LOCATION_TYPE_LABELS: Record<string, string> = {
   SALES_FLOOR: 'Sales floor',
@@ -289,7 +291,10 @@ function LocationsTab() {
       render: (r) => r.warehouseName ? (
         <span className="flex items-center gap-1.5 text-muted-foreground"><Warehouse className="h-3.5 w-3.5" />{r.warehouseName}</span>
       ) : r.branchName ? (
-        <span className="flex items-center gap-1.5 text-muted-foreground"><Building2 className="h-3.5 w-3.5" />{r.branchName}</span>
+        <span className="flex items-center gap-1.5 text-muted-foreground flex-wrap">
+          <Building2 className="h-3.5 w-3.5" />{r.branchName}
+          {r.storefrontName && <Badge2 tone="navy">{r.storefrontName}</Badge2>}
+        </span>
       ) : '—',
     },
     { key: 'status', header: 'Status', render: (r) => <Badge2 tone={r.isActive ? 'green' : 'slate'}>{r.isActive ? 'Active' : 'Inactive'}</Badge2> },
@@ -499,10 +504,12 @@ function LocationDialog({ dialog, onClose, onSaved }: {
 
   const [branches, setBranches] = useState<BranchOpt[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([]);
+  const [shops, setShops] = useState<ShopOpt[]>([]);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<string>('STORAGE');
   const [owner, setOwner] = useState<string>(''); // 'w:<id>' | 'b:<id>'
+  const [shopOwner, setShopOwner] = useState<string>(''); // '' = branch-shared
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -512,6 +519,7 @@ function LocationDialog({ dialog, onClose, onSaved }: {
     setName(editing?.name ?? '');
     setType(editing?.type ?? 'STORAGE');
     setIsActive(editing?.isActive ?? true);
+    setShopOwner(editing?.storefrontId ?? '');
     if (editing) {
       setOwner(editing.warehouseId ? `w:${editing.warehouseId}` : editing.branchId ? `b:${editing.branchId}` : '');
     } else if (dialog?.mode === 'create' && dialog.warehouseId) {
@@ -522,11 +530,21 @@ function LocationDialog({ dialog, onClose, onSaved }: {
     Promise.all([
       apiGet<{ items: BranchOpt[] }>('/api/branches').catch(() => ({ items: [] as BranchOpt[] })),
       apiGet<{ items: WarehouseRow[] }>('/api/warehouses').catch(() => ({ items: [] as WarehouseRow[] })),
-    ]).then(([b, w]) => {
+      apiGet<{ items: ShopOpt[] }>('/api/storefronts').catch(() => ({ items: [] as ShopOpt[] })),
+    ]).then(([b, w, s]) => {
       setBranches(b.items ?? []);
       setWarehouses((w.items ?? []).filter((x) => x.isActive));
+      setShops((s.items ?? []).filter((x) => x.isActive));
     });
   }, [open, editing, dialog]);
+
+  // Shop options follow the chosen branch; warehouses own no shops.
+  const ownerKind = owner.split(':')[0];
+  const ownerBranchId = ownerKind === 'b' ? owner.split(':')[1] : '';
+  const branchShops = shops.filter((s) => s.branchId === ownerBranchId);
+  useEffect(() => {
+    if (ownerKind !== 'b' || (shopOwner && !branchShops.some((s) => s.id === shopOwner))) setShopOwner('');
+  }, [owner, branchShops.length]);
 
   const submit = async () => {
     if (!editing && !code.trim()) {
@@ -558,8 +576,16 @@ function LocationDialog({ dialog, onClose, onSaved }: {
           type,
           branchId: kind === 'b' ? id : null,
           warehouseId: kind === 'w' ? id : null,
+          // Shop ownership — this is how a shop gets its own floor/stock room so
+          // goods can be stocked INTO the shop (transfers & goods receipts).
+          storefrontId: kind === 'b' && shopOwner ? shopOwner : null,
         });
-        toast({ title: `Location ${code.trim()} created`, description: 'It is ready to hold stock.' });
+        toast({
+          title: `Location ${code.trim()} created`,
+          description: shopOwner && kind === 'b'
+            ? `It belongs to ${shops.find((s) => s.id === shopOwner)?.name ?? 'the shop'} — stock it via transfers or goods receipts.`
+            : 'It is ready to hold stock.',
+        });
       }
       onClose();
       onSaved();
@@ -625,6 +651,19 @@ function LocationDialog({ dialog, onClose, onSaved }: {
             </Select>
           </Field>
         </div>
+        {!editing && ownerKind === 'b' && (
+          <Field label="Shop (optional)" hint={branchShops.length === 0
+            ? 'This branch has no shops yet — the location will be branch-shared (all shops can sell from it).'
+            : 'Assign this location to one shop to stock goods INTO that shop — its cashiers sell from it first. Leave branch-shared for general floor stock.'}>
+            <Select value={shopOwner || 'shared'} onValueChange={(v) => setShopOwner(v === 'shared' ? '' : v)}>
+              <SelectTrigger className="bg-background"><SelectValue placeholder="Shop ownership" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="shared">Branch-shared — every shop can sell from it</SelectItem>
+                {branchShops.map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({s.code})</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         {editing && (
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>

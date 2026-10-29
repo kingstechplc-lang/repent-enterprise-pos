@@ -28,6 +28,7 @@ type SaleRow = {
   code: string;
   createdAt: string;
   branchName: string;
+  storefrontName: string | null;
   cashierName: string;
   customerName: string | null;
   channel: string;
@@ -638,7 +639,7 @@ export function ReturnFormDialog({
 // ============================== Sales history module ========================
 
 export default function SalesModule() {
-  const { user, branches } = useApp();
+  const { user, branches, storefronts, activeStorefrontId } = useApp();
   const multiBranch = !user?.branchId && branches.length > 1;
   const [search, setSearch] = useState('');
   const [branchId, setBranchId] = useState('');
@@ -647,9 +648,13 @@ export default function SalesModule() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Shop context from the header selector (shop-bound users are forced server-side).
+  const shopFilter = !user?.storefrontId && activeStorefrontId ? activeStorefrontId : undefined;
+  const activeShop = storefronts.find((s) => s.id === ((user?.storefrontId ?? activeStorefrontId) || ''));
 
   const list = useList<SaleRow>('/api/sales', {
     branchId: branchId || undefined,
+    storefrontId: shopFilter,
     channel: channel === 'ALL' ? undefined : channel,
     status: status === 'ALL' ? undefined : status,
     dateFrom: dateFrom || undefined,
@@ -676,6 +681,9 @@ export default function SalesModule() {
     },
     { key: 'createdAt', header: 'Date', render: (r) => <span className="text-sm whitespace-nowrap">{formatDate(r.createdAt)}</span> },
     { key: 'branch', header: 'Branch', className: 'hidden md:table-cell', render: (r) => <span className="text-sm">{r.branchName}</span> },
+    { key: 'shop', header: 'Shop', className: 'hidden xl:table-cell', render: (r) =>
+      r.storefrontName ? <Badge2 tone="navy">{r.storefrontName}</Badge2> : <span className="text-xs text-muted-foreground">—</span>
+    },
     { key: 'cashier', header: 'Cashier', className: 'hidden lg:table-cell', render: (r) => <span className="text-sm">{r.cashierName}</span> },
     { key: 'items', header: 'Items', className: 'text-center', render: (r) => <span className="tabular-nums text-sm">{formatQty(r.itemCount)}</span> },
     { key: 'paymentSummary', header: 'Paid via', className: 'hidden sm:table-cell', render: (r) => <Badge2 tone="sky">{r.paymentSummary}</Badge2> },
@@ -687,7 +695,9 @@ export default function SalesModule() {
     <div>
       <PageHeader
         title="Sales History"
-        description="Every receipt across your branches, with returns and refunds."
+        description={activeShop
+          ? `Every receipt from ${activeShop.name} — other shops' sales stay private to their own cashiers.`
+          : 'Every receipt across your branches, with returns and refunds.'}
         actions={<Badge2 tone="slate"><Receipt className="h-3.5 w-3.5 mr-1" />{list.total} receipt{list.total === 1 ? '' : 's'}</Badge2>}
       />
 

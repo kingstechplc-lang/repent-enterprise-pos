@@ -17,6 +17,7 @@ export const GET = route({ permission: 'warehouses.view' }, async (ctx) => {
   const type = sp.get('type')?.trim() ?? '';
   const branchId = sp.get('branchId')?.trim() ?? '';
   const warehouseId = sp.get('warehouseId')?.trim() ?? '';
+  const storefrontId = sp.get('storefrontId')?.trim() ?? '';
   const includeInactive = sp.get('includeInactive') === 'true';
 
   const locations = await db.stockLocation.findMany({
@@ -26,11 +27,13 @@ export const GET = route({ permission: 'warehouses.view' }, async (ctx) => {
       ...(type && (STOCK_LOCATION_TYPES as readonly string[]).includes(type) ? { type } : {}),
       ...(branchId ? { branchId } : {}),
       ...(warehouseId ? { warehouseId } : {}),
+      ...(storefrontId ? { storefrontId } : {}),
     },
     orderBy: { code: 'asc' },
     include: {
       branch: { select: { id: true, name: true } },
       warehouse: { select: { id: true, name: true } },
+      storefront: { select: { id: true, name: true } },
     },
   });
 
@@ -45,6 +48,8 @@ export const GET = route({ permission: 'warehouses.view' }, async (ctx) => {
       branchName: l.branch?.name ?? null,
       warehouseId: l.warehouse?.id ?? null,
       warehouseName: l.warehouse?.name ?? null,
+      storefrontId: l.storefront?.id ?? null,
+      storefrontName: l.storefront?.name ?? null,
     })),
     total: locations.length,
   };
@@ -56,6 +61,9 @@ const createSchema = z.object({
   type: z.enum(STOCK_LOCATION_TYPES),
   branchId: z.string().min(1).nullish(),
   warehouseId: z.string().min(1).nullish(),
+  // Optional owning SHOP (storefront) — branch locations only. This is how a
+  // shop gets its own stock room / floor so goods can be stocked INTO the shop.
+  storefrontId: z.string().min(1).nullish(),
 });
 
 export const POST = route({ permission: 'warehouses.manage' }, async (ctx) => {
@@ -82,6 +90,17 @@ export const POST = route({ permission: 'warehouses.manage' }, async (ctx) => {
       warehouseId = warehouse.id;
     }
 
+    // Shop ownership: only branch locations may belong to a shop, and the shop
+    // must sit on the SAME branch so stock never leaks across branches.
+    let storefrontId: string | null = null;
+    if (input.storefrontId) {
+      if (!branchId) throw new ApiError(400, 'OWNER_REQUIRED', 'Only branch locations can belong to a shop.');
+      const sf = await tx.storefront.findFirst({ where: { id: input.storefrontId, orgId } });
+      if (!sf) throw new ApiError(400, 'STOREFRONT_INVALID', 'Owning shop not found.');
+      if (sf.branchId !== branchId) throw new ApiError(400, 'STOREFRONT_BRANCH_MISMATCH', 'The shop must belong to the same branch as the location.');
+      storefrontId = sf.id;
+    }
+
     try {
       return await tx.stockLocation.create({
         data: {
@@ -91,11 +110,13 @@ export const POST = route({ permission: 'warehouses.manage' }, async (ctx) => {
           type: input.type,
           branchId,
           warehouseId,
+          storefrontId,
           isActive: true,
         },
         include: {
           branch: { select: { id: true, name: true } },
           warehouse: { select: { id: true, name: true } },
+          storefront: { select: { id: true, name: true } },
         },
       });
     } catch (err) {
@@ -111,7 +132,7 @@ export const POST = route({ permission: 'warehouses.manage' }, async (ctx) => {
     action: 'location.created', entityType: 'StockLocation', entityId: location.id,
     meta: {
       code: location.code, name: location.name, type: location.type,
-      branch: location.branch?.name ?? null, warehouse: location.warehouse?.name ?? null,
+      branch: location.branch?.name ?? null, warehouse: location.warehouse?.name ?? null, shop: location.storefront?.name ?? null,
     },
   });
 
@@ -125,5 +146,7 @@ export const POST = route({ permission: 'warehouses.manage' }, async (ctx) => {
     branchName: location.branch?.name ?? null,
     warehouseId: location.warehouse?.id ?? null,
     warehouseName: location.warehouse?.name ?? null,
+    storefrontId: location.storefront?.id ?? null,
+    storefrontName: location.storefront?.name ?? null,
   };
 });

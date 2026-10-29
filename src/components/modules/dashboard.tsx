@@ -11,33 +11,36 @@ import { AlertTriangle, CalendarClock, ShoppingCart, Receipt, Wallet, Boxes, Cli
 
 type Dash = {
   date: string;
+  storefront: { id: string; name: string; code: string } | null;
   today: { salesTotal: number; count: number; avgBasket: number; grossProfit: number };
   byMethod: { method: string; amount: number }[];
-  recentSales: { id: string; code: string; total: number; createdAt: string; branch: string; cashier: string; channel: string; status: string }[];
+  recentSales: { id: string; code: string; total: number; createdAt: string; branch: string; shop: string | null; cashier: string; channel: string; status: string }[];
   lowStock: { id: string; name: string; sku: string; onHand: number; reorderLevel: number }[];
   expiringBatches: { id: string; batchNumber: string; expiryDate: string; qtyRemaining: number; product: string }[];
-  openRegisters: { id: string; register: string; branch: string; cashier: string; openedAt: string; openingFloat: number }[];
+  openRegisters: { id: string; register: string; branch: string; shop: string | null; cashier: string; openedAt: string; openingFloat: number }[];
   supplierOutstanding: number;
   pendingSyncConflicts: number;
   pendingWholesaleOrders: number;
   branchComparison: { branch: string; total: number }[];
+  shopComparison: { name: string; total: number }[];
 };
 
 export default function DashboardModule() {
-  const { user, branches, activeBranchId, setActiveBranch, setView } = useApp();
+  const { user, branches, storefronts, activeBranchId, setActiveBranch, activeStorefrontId, setView } = useApp();
   const [data, setData] = useState<Dash | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const multiBranch = !user?.branchId && branches.length > 1;
-  const scopeKey = `${user?.branchId ?? activeBranchId ?? 'all'}`;
+  const activeShop = storefronts.find((s) => s.id === ((user?.storefrontId ?? activeStorefrontId) || ''));
+  const scopeKey = `${user?.branchId ?? activeBranchId ?? 'all'}:${user?.storefrontId ?? activeStorefrontId ?? ''}`;
   const loading = loadedFor !== scopeKey;
 
   useEffect(() => {
     let cancel = false;
-    apiGet<Dash>(`/api/dashboard${qs({ branchId: user?.branchId ? undefined : activeBranchId })}`)
+    apiGet<Dash>(`/api/dashboard${qs({ branchId: user?.branchId ? undefined : activeBranchId, storefrontId: user?.storefrontId ? undefined : (activeStorefrontId || undefined) })}`)
       .then((d) => { if (!cancel) { setData(d); setLoadedFor(scopeKey); } })
       .catch(() => { if (!cancel) { setData(null); setLoadedFor(scopeKey); } });
     return () => { cancel = true; };
-  }, [scopeKey, activeBranchId, user?.branchId]);
+  }, [scopeKey, activeBranchId, activeStorefrontId, user?.branchId, user?.storefrontId]);
 
   if (loading) return <Loading rows={8} />;
   if (!data) return <EmptyState title="Dashboard unavailable" description="Could not load dashboard data. Please refresh." />;
@@ -47,8 +50,8 @@ export default function DashboardModule() {
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        description={`Today's overview${multiBranch && activeBranchId ? ` — ${branches.find((b) => b.id === activeBranchId)?.name}` : ''}`}
+        title={activeShop ? `${activeShop.name} — Dashboard` : 'Dashboard'}
+        description={`Today's overview${activeShop ? ` for ${activeShop.name}` : multiBranch && activeBranchId ? ` — ${branches.find((b) => b.id === activeBranchId)?.name}` : ''}`}
         actions={multiBranch ? (
           <Select value={activeBranchId ?? 'all'} onValueChange={(v) => setActiveBranch(v === 'all' ? '' : v)}>
             <SelectTrigger className="w-[200px] bg-background" aria-label="Branch filter"><SelectValue /></SelectTrigger>
@@ -110,7 +113,7 @@ export default function DashboardModule() {
                 {data.openRegisters.map((r) => (
                   <li key={r.id} className="py-2 flex justify-between items-center">
                     <div>
-                      <p className="font-medium">{r.register} <span className="text-muted-foreground">· {r.branch}</span></p>
+                      <p className="font-medium">{r.register} <span className="text-muted-foreground">· {r.shop ?? r.branch}</span></p>
                       <p className="text-xs text-muted-foreground">{r.cashier} · opened {formatDate(r.openedAt)}</p>
                     </div>
                     <Badge2 tone="sky">Float <Money minor={r.openingFloat} /></Badge2>
@@ -166,6 +169,20 @@ export default function DashboardModule() {
         </Card>
       </div>
 
+      {data.shopComparison.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Today&rsquo;s Sales by Shop</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {data.shopComparison.map((s) => (
+              <div key={s.name} className="rounded-lg border bg-muted/30 p-3">
+                <p className="text-xs text-muted-foreground truncate">{s.name}</p>
+                <p className="font-semibold mt-1"><Money minor={s.total} /></p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {data.branchComparison.length > 0 && (
         <Card className="mt-4">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Today's Sales by Branch</CardTitle></CardHeader>
@@ -207,7 +224,7 @@ export default function DashboardModule() {
                   {data.recentSales.map((s) => (
                     <tr key={s.id} className="border-t">
                       <td className="px-3 py-2 font-medium">{s.code}{s.channel === 'WHOLESALE' && <Badge2 tone="sky">wholesale</Badge2>}</td>
-                      <td className="px-3 py-2 hidden sm:table-cell">{s.branch}</td>
+                      <td className="px-3 py-2 hidden sm:table-cell">{s.branch}{s.shop ? <span className="text-muted-foreground"> · {s.shop}</span> : null}</td>
                       <td className="px-3 py-2 hidden md:table-cell">{s.cashier}</td>
                       <td className="px-3 py-2 text-muted-foreground">{formatDate(s.createdAt)}</td>
                       <td className="px-3 py-2"><StatusBadge status={s.status} /></td>

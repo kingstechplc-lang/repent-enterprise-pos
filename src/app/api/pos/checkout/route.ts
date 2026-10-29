@@ -9,10 +9,12 @@ import { nextCode } from '@/lib/numbering';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
 import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
+import { resolveStorefront } from '@/lib/storefront';
 import { Prisma } from '@prisma/client';
 
 const schema = z.object({
   branchId: z.string().min(1),
+  storefrontId: z.string().nullish(), // shop context (ignored for shop-bound cashiers — their own shop always wins)
   registerSessionId: z.string().nullish(),
   clientRef: z.string().max(80).nullish(),
   customerId: z.string().nullish(),
@@ -42,6 +44,13 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
   const userId = ctx.user.id;
   const canDiscount = ctx.user.isSuperAdmin || ctx.user.permissions.includes('sales.discount.apply');
   const canDiscountDeep = ctx.user.isSuperAdmin || ctx.user.permissions.includes('sales.discount.approve');
+
+  // Shop (storefront) context: shop-bound cashiers are ALWAYS their own shop;
+  // managers may pass the shop they are currently operating.
+  const sf = await resolveStorefront(ctx.user, branchId, input.storefrontId ?? null);
+  const sfCategories = sf
+    ? (await db.storefront.findUnique({ where: { id: sf.id }, select: { categories: { select: { id: true, name: true } } } }))?.categories ?? []
+    : null;
 
   // ---- Idempotency: replay-safe offline sync ----
   if (input.clientRef) {
@@ -83,14 +92,22 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     // ---- POS category access (defense in depth) ----
     // The bootstrap catalog is already filtered per cashier; this re-check makes
     // the restriction UNBYPASSABLE for crafted requests (and offline sync).
+    // It enforces BOTH the user's POS entitlement AND the shop's catalog.
     if (!ctx.user.isSuperAdmin) {
       const me = await tx.user.findUnique({ where: { id: userId }, include: { posCategories: { select: { id: true } } } });
-      if (me && me.posCategories.length > 0) {
-        const allowed = new Set(me.posCategories.map((c) => c.id));
+      const userAllowed = me && me.posCategories.length > 0 ? new Set(me.posCategories.map((c) => c.id)) : null;
+      const shopAllowed = sfCategories && sfCategories.length > 0 ? new Set(sfCategories.map((c) => c.id)) : null;
+      if (userAllowed || shopAllowed) {
         for (const l of input.lines) {
           const p = productMap.get(l.productId)!;
-          if (!p.categoryId || !allowed.has(p.categoryId)) {
+          if (p.categoryId && userAllowed && !userAllowed.has(p.categoryId)) {
             throw new ApiError(403, 'CATEGORY_FORBIDDEN', `${p.name} is outside your POS category access. Ask a manager to widen your entitlement.`);
+          }
+          if (p.categoryId && shopAllowed && !shopAllowed.has(p.categoryId)) {
+            throw new ApiError(403, 'STOREFRONT_FORBIDDEN', `${p.name} is not sold at ${sf!.name}. It belongs to another shop.`);
+          }
+          if (!p.categoryId && (userAllowed || shopAllowed)) {
+            throw new ApiError(403, 'CATEGORY_FORBIDDEN', `${p.name} has no category and cannot be sold under restricted access.`);
           }
         }
       }
@@ -166,9 +183,21 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     const total = lines.reduce((s, l) => s + l.lineTotal, 0) - input.orderDiscount;
     if (total < 0) throw new ApiError(400, 'INVALID_TOTAL', 'Total cannot be negative.');
 
-    // ---- Stock validation & deduction (branch sales-floor locations) ----
+    // ---- Stock validation & deduction ----
+    // Shop context: sell from the SHOP's locations first, then the branch's
+    // shared floor (storefrontId null) — never from OTHER shops' locations.
+    // No shop context: all branch locations (unchanged behaviour).
     const branchLocations = await tx.stockLocation.findMany({ where: { branchId, isActive: true } });
-    const locIds = branchLocations.map((l) => l.id);
+    let locIds: string[];
+    let shopLocIds: Set<string> | null = null;
+    if (sf) {
+      const shopLocs = branchLocations.filter((l) => l.storefrontId === sf.id);
+      const sharedLocs = branchLocations.filter((l) => l.storefrontId === null);
+      shopLocIds = new Set(shopLocs.map((l) => l.id));
+      locIds = [...shopLocs.map((l) => l.id), ...sharedLocs.map((l) => l.id)];
+    } else {
+      locIds = branchLocations.map((l) => l.id);
+    }
     if (locIds.length === 0) throw new ApiError(400, 'NO_STOCK_LOCATION', 'This branch has no stock locations configured.');
 
     const shortages: { productId: string; productName: string; requested: number; available: number }[] = [];
@@ -245,16 +274,21 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     let registerSessionId = input.registerSessionId ?? null;
     if (registerSessionId) {
       const sess = await tx.registerSession.findFirst({
-        where: { id: registerSessionId, status: 'OPEN', userId, register: { branchId } },
+        where: {
+          id: registerSessionId, status: 'OPEN', userId,
+          register: { branchId, ...(sf ? { OR: [{ storefrontId: sf.id }, { storefrontId: null }] } : {}) },
+        },
       });
-      if (!sess) throw new ApiError(400, 'SESSION_INVALID', 'No open register session for this cashier at this branch.');
+      if (!sess) throw new ApiError(400, 'SESSION_INVALID', sf
+        ? `No open register session for this cashier on ${sf.name}'s tills. Open one from the POS.`
+        : 'No open register session for this cashier at this branch.');
     }
 
     // ---- Create the sale ----
     const code = await nextCode(tx, orgId, 'sale', 'RCP');
     const sale = await tx.sale.create({
       data: {
-        orgId, branchId, registerSessionId, userId, code,
+        orgId, branchId, storefrontId: sf?.id ?? null, registerSessionId, userId, code,
         customerId: customer?.id ?? null,
         channel: 'RETAIL',
         status: 'COMPLETED',
@@ -295,11 +329,13 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
         }
       }
       if (remaining > 0) {
-        // Non-batch (or remainder) from locations with stock
+        // Non-batch (or remainder) from locations with stock — shop locations
+        // take priority over the branch-shared floor when selling in shop context.
         const bals = await tx.inventoryBalance.findMany({
           where: { productId: line.productId, variantId: line.variantId, locationId: { in: locIds }, quantity: { gt: 0 } },
           orderBy: { quantity: 'desc' },
         });
+        if (shopLocIds) bals.sort((a, b) => (shopLocIds.has(b.locationId) ? 1 : 0) - (shopLocIds.has(a.locationId) ? 1 : 0));
         for (const b of bals) {
           if (remaining <= 0) break;
           const take = Math.min(b.quantity, remaining);
@@ -385,7 +421,7 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
     const saved = await tx.sale.findUnique({
       where: { id: sale.id },
-      include: { lines: true, payments: true, branch: true, customer: true, user: { select: { name: true } } },
+      include: { lines: true, payments: true, branch: true, storefront: { select: { name: true, code: true } }, customer: true, user: { select: { name: true } } },
     });
     return {
       replayed: false,
@@ -395,7 +431,7 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
   await audit({
     orgId, branchId, userId, action: 'sale.completed', entityType: 'Sale', entityId: result.sale.id,
-    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline },
+    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null },
   });
 
   return result;

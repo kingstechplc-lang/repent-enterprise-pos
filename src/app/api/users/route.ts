@@ -18,6 +18,9 @@ export const userCreateSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters.').max(128, 'Password must be at most 128 characters.'),
   roleId: z.string().min(1, 'A role is required.'),
   branchId: z.string().nullish(),
+  // Shop (storefront) assignment: omitted/null = branch-wide; a shop id locks
+  // this user's POS/dashboard/sales to that one shop.
+  storefrontId: z.string().nullish(),
   isActive: z.boolean().default(true),
   // POS terminal category access: [] or omitted = all categories (default).
   posCategoryIds: z.array(z.string()).max(200).optional(),
@@ -46,6 +49,7 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
         lastLoginAt: true, createdAt: true,
         role: { select: { id: true, name: true } },
         branch: { select: { id: true, name: true } },
+        storefront: { select: { id: true, name: true } },
         posCategories: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
       },
     }),
@@ -64,6 +68,8 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
       roleName: u.role?.name ?? null,
       branchId: u.branch?.id ?? null,
       branchName: u.branch?.name ?? null,
+      storefrontId: u.storefront?.id ?? null,
+      storefrontName: u.storefront?.name ?? null,
       posCategoryIds: u.posCategories.map((c) => c.id),
       posCategoryNames: u.posCategories.map((c) => c.name),
       lastLoginAt: u.lastLoginAt,
@@ -107,6 +113,21 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
     posCategoryIds = cats.map((c) => c.id);
   }
 
+  // Shop (storefront) assignment: the shop must exist, be active and belong to
+  // this org; the user's branch follows the shop's branch automatically.
+  let storefrontId: string | null = null;
+  if (data.storefrontId && data.storefrontId.trim() !== '') {
+    const sf = await db.storefront.findUnique({ where: { id: data.storefrontId }, include: { branch: true } });
+    if (!sf || sf.orgId !== orgId) throw new ApiError(400, 'STOREFRONT_INVALID', 'The selected shop does not exist.');
+    if (!sf.isActive) throw new ApiError(400, 'STOREFRONT_INACTIVE', 'That shop is deactivated.');
+    if (ctx.user.branchId && sf.branchId !== ctx.user.branchId) {
+      throw new ApiError(403, 'BRANCH_FORBIDDEN', 'You can only assign staff to shops within your own branch.');
+    }
+    storefrontId = sf.id;
+    // The shop's branch wins — a shop cashier is always branch-scoped to the shop.
+    branchId = sf.branchId;
+  }
+
   const user = await db.user.create({
     data: {
       orgId,
@@ -116,6 +137,7 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
       passwordHash: hashPassword(data.password),
       roleId: role.id,
       branchId,
+      storefrontId,
       isActive: data.isActive,
       ...(posCategoryIds.length > 0 ? { posCategories: { connect: posCategoryIds.map((id) => ({ id })) } } : {}),
     },
@@ -129,7 +151,7 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
     action: 'user.created',
     entityType: 'User',
     entityId: user.id,
-    meta: { name: user.name, email: user.email, role: role.name, branchId, isActive: data.isActive, posCategoryIds },
+    meta: { name: user.name, email: user.email, role: role.name, branchId, storefrontId, isActive: data.isActive, posCategoryIds },
   });
 
   return { id: user.id, name: user.name, email: user.email, role: role.name };
