@@ -8,6 +8,7 @@ import ZAI from 'z-ai-web-dev-sdk';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { buildBusinessContext, toSdkMessages, AI_SYSTEM_PROMPT_INTRO } from '@/lib/ai-context';
+import { ensureZaiConfig } from '@/lib/zai';
 
 const bodySchema = z.object({
   conversationId: z.string().min(1).max(64).nullish(),
@@ -65,6 +66,7 @@ RULES:
   let reply: string | undefined;
   for (let attempt = 1; attempt <= 2 && !reply; attempt++) {
     try {
+      ensureZaiConfig();
       const zai = await ZAI.create();
       const completion = await withTimeout(zai.chat.completions.create({
         messages,
