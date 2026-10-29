@@ -56,9 +56,11 @@ type ReceiptData = {
   org: { name: string; receiptFooter: string | null; taxInclusive: boolean };
 };
 
-function promoDiscountFor(promos: Boot['promotions'], p: Boot['products'][0], qty: number, unitPrice: number) {
+function promoDiscountFor(promos: Boot['promotions'], p: Boot['products'][0], qty: number, unitPrice: number, subtreeMap?: Map<string, Set<string>>) {
+  // CATEGORY promos match the category's whole SUBTREE (the set includes the
+  // promo category itself, so exact matches pass too).
   const applicable = promos.filter((pr) =>
-    (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId === p.categoryId) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
+    (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId && !!subtreeMap?.get(pr.categoryId)?.has(p.categoryId ?? '')) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
   let best = 0;
   for (const pr of applicable) {
     if (qty < (pr.minQty ?? 1)) continue;
@@ -164,15 +166,63 @@ export default function POSModule() {
     setCart((c) => c.map((l) => (l.key === key ? { ...l, discount: Math.max(0, Math.min(discount, l.unitPrice * l.qty)) } : l)));
 
   // ---- Search & filter ----
+  // Category id -> its subtree (itself + all descendants). Chips match the
+  // whole tree because products are filed under LEAF categories — strict id
+  // equality would leave every department chip empty.
+  const subtreeMap = useMemo(() => {
+    const kids = new Map<string, string[]>();
+    for (const c of boot?.categories ?? []) {
+      if (!c.parentId) continue;
+      const arr = kids.get(c.parentId) ?? [];
+      arr.push(c.id);
+      kids.set(c.parentId, arr);
+    }
+    const memo = new Map<string, Set<string>>();
+    const build = (id: string): Set<string> => {
+      const cached = memo.get(id);
+      if (cached) return cached;
+      const set = new Set<string>([id]);
+      memo.set(id, set);
+      for (const k of kids.get(id) ?? []) for (const x of build(k)) set.add(x);
+      return set;
+    };
+    for (const c of boot?.categories ?? []) build(c.id);
+    return memo;
+  }, [boot]);
+
   const filteredProducts = useMemo(() => {
     if (!boot) return [];
     const q = search.trim().toLowerCase();
+    const activeSubtree = activeCategory !== 'ALL' ? subtreeMap.get(activeCategory) : null;
     return boot.products.filter((p) => {
-      if (activeCategory !== 'ALL' && p.categoryId !== activeCategory) return false;
+      if (activeSubtree && !activeSubtree.has(p.categoryId ?? '')) return false;
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? '').includes(q) || (p.brand ?? '').toLowerCase().includes(q);
     });
-  }, [boot, search, activeCategory]);
+  }, [boot, search, activeCategory, subtreeMap]);
+
+  // Drill-down rows below the root chips: for the active category, every level
+  // of the tree from the selected root down — each row lists that level's
+  // categories with the active branch highlighted, so cashiers can narrow a
+  // department (e.g. Mother & Babycare -> Diapers) and jump across at any level.
+  const drilldownRows = useMemo(() => {
+    if (!boot || activeCategory === 'ALL') return [];
+    const byId = new Map(boot.categories.map((c) => [c.id, c]));
+    const path: string[] = [];
+    let cur = byId.get(activeCategory);
+    while (cur) {
+      path.unshift(cur.id);
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+    const rows: { id: string; name: string; active: boolean }[][] = [];
+    for (let i = 0; i < path.length; i++) {
+      const kids = boot.categories.filter((c) => c.parentId === path[i]);
+      if (kids.length === 0) continue;
+      const onPath = path[i + 1];
+      rows.push(kids.map((k) => ({ id: k.id, name: k.name, active: k.id === onPath })));
+    }
+    return rows;
+  }, [boot, activeCategory]);
 
   const onSearchEnter = () => {
     if (!boot) return;
@@ -193,7 +243,7 @@ export default function POSModule() {
     if (!boot) return { subtotal: 0, discount: 0, tax: 0, total: 0 };
     let subtotal = 0, discount = 0, tax = 0;
     for (const l of cart) {
-      const promo = boot ? promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice) : 0;
+      const promo = boot ? promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap) : 0;
       const gross = l.unitPrice * l.qty;
       const net = gross - l.discount - promo;
       subtotal += gross;
@@ -202,11 +252,11 @@ export default function POSModule() {
     }
     const total = boot?.org.taxInclusive
       ? cart.reduce((s, l) => {
-          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap);
           return s + (l.unitPrice * l.qty - l.discount - promo);
         }, 0)
       : cart.reduce((s, l) => {
-          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+          const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap);
           const net = l.unitPrice * l.qty - l.discount - promo;
           return s + net + Math.round((net * l.taxRateBp) / 10000);
         }, 0);
@@ -343,16 +393,43 @@ export default function POSModule() {
           >
             All
           </button>
-          {boot.categories.filter((c) => !c.parentId).map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap ${activeCategory === cat.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-card'}`}
-            >
-              {cat.name}
-            </button>
-          ))}
+          {boot.categories.filter((c) => !c.parentId).map((cat) => {
+            const isActive = activeCategory === cat.id;
+            const isAncestor = !isActive && activeCategory !== 'ALL' && (subtreeMap.get(cat.id)?.has(activeCategory) ?? false);
+            return (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`px-3 py-1.5 text-xs rounded-full border whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isAncestor
+                      ? 'border-emerald-400 text-emerald-700 bg-emerald-50 dark:border-emerald-600 dark:text-emerald-300 dark:bg-emerald-950/40'
+                      : 'bg-card'
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
         </div>
+        {drilldownRows.map((row, ri) => (
+          <div key={ri} className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
+            {row.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`px-2.5 py-1 text-[11px] rounded-full border whitespace-nowrap transition-colors ${
+                  cat.active
+                    ? 'bg-navy-800 text-white border-navy-800'
+                    : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+        ))}
 
         <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 pr-1 content-start" style={{ scrollbarWidth: 'thin' }}>
           {filteredProducts.map((p) => {
@@ -456,7 +533,7 @@ export default function POSModule() {
           ) : (
             <ul className="divide-y">
               {cart.map((l) => {
-                const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice);
+                const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap);
                 const over = l.stock < l.qty;
                 return (
                   <li key={l.key} className="p-2.5">

@@ -7,6 +7,7 @@
 import { route, resolveBranchScope, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { resolveStorefront } from '@/lib/storefront';
+import { categoryClosure } from '@/lib/categories';
 
 export const GET = route({ permission: 'pos.access' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -24,23 +25,30 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
   ]);
   const userCats = (!ctx.user.isSuperAdmin && me && me.posCategories.length > 0) ? me.posCategories : null;
   const shopCats = sfCategories && sfCategories.categories.length > 0 ? sfCategories.categories : null;
-  let allowedCategories: { id: string; name: string }[] | null = null;
-  if (userCats && shopCats) {
-    const shopIds = new Set(shopCats.map((c) => c.id));
-    allowedCategories = userCats.filter((c) => shopIds.has(c.id));
-  } else {
-    allowedCategories = userCats ?? shopCats;
-  }
-  const allowedIds = new Set(allowedCategories?.map((c) => c.id) ?? []);
+  const shopIds = new Set(shopCats?.map((c) => c.id) ?? []);
+  const allowedCategories: { id: string; name: string }[] | null = (userCats && shopCats)
+    ? userCats.filter((c) => shopIds.has(c.id))
+    : userCats ?? shopCats;
 
-  const [products, org, categories, paymentMethods, registersAll, openSession, loyaltySetting, promos] = await Promise.all([
+  // Category grants are SUBTREE grants: a shop/user entitled to "Provisions"
+  // sells every product filed under Provisions' children too. Products are
+  // usually filed under leaf categories, so the closure is essential — without
+  // it the catalog (and every chip/entitlement check built on it) comes back empty.
+  const categories = await db.category.findMany({
+    where: { orgId, isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    select: { id: true, name: true, parentId: true },
+  });
+  const grantedIds = allowedCategories ? [...new Set(allowedCategories.map((c) => c.id))] : null;
+  const allowedIds = grantedIds ? categoryClosure(categories, grantedIds) : null;
+
+  const [products, org, paymentMethods, registersAll, openSession, loyaltySetting, promos] = await Promise.all([
     db.product.findMany({
-      where: { orgId, isActive: true, ...(allowedCategories ? { categoryId: { in: [...allowedIds] } } : {}) },
+      where: { orgId, isActive: true, ...(allowedIds ? { categoryId: { in: [...allowedIds] } } : {}) },
       include: { category: true, taxCategory: true, variants: { where: { isActive: true } } },
       orderBy: { name: 'asc' },
     }),
     db.organization.findUnique({ where: { id: orgId } }),
-    db.category.findMany({ where: { orgId, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     db.paymentMethod.findMany({ where: { orgId, isActive: true }, orderBy: { sortOrder: 'asc' } }),
     // Shop context: the shop's own tills; fall back to the branch's shared tills
     // when the shop has none configured yet.
@@ -86,13 +94,14 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
   const now = new Date();
   const activePromos = promos.filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt >= now));
   // Promotions outside the visible catalog can never match a visible product —
-  // drop them so the POS badge/promo math stays honest.
-  const visiblePromos = allowedCategories
+  // drop them so the POS badge/promo math stays honest. (allowedIds is already
+  // the subtree closure, so a promo on any category of the shop's tree passes.)
+  const visiblePromos = allowedIds
     ? activePromos.filter((p) => p.scope === 'ALL'
       || (p.scope === 'CATEGORY' && p.categoryId && allowedIds.has(p.categoryId))
       || (p.scope === 'PRODUCT' && p.productId && products.some((pr) => pr.id === p.productId)))
     : activePromos;
-  const visibleCategories = allowedCategories
+  const visibleCategories = allowedIds
     ? categories.filter((c) => allowedIds.has(c.id))
     : categories;
 

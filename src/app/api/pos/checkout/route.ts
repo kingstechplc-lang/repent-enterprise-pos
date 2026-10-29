@@ -10,6 +10,7 @@ import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
 import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
 import { resolveStorefront } from '@/lib/storefront';
+import { categoryClosure } from '@/lib/categories';
 import { Prisma } from '@prisma/client';
 
 const schema = z.object({
@@ -93,11 +94,16 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     // The bootstrap catalog is already filtered per cashier; this re-check makes
     // the restriction UNBYPASSABLE for crafted requests (and offline sync).
     // It enforces BOTH the user's POS entitlement AND the shop's catalog.
+    // Grants are SUBTREE grants: entitlement to a category covers every product
+    // filed under its children (products live on leaf categories).
     if (!ctx.user.isSuperAdmin) {
       const me = await tx.user.findUnique({ where: { id: userId }, include: { posCategories: { select: { id: true } } } });
-      const userAllowed = me && me.posCategories.length > 0 ? new Set(me.posCategories.map((c) => c.id)) : null;
-      const shopAllowed = sfCategories && sfCategories.length > 0 ? new Set(sfCategories.map((c) => c.id)) : null;
-      if (userAllowed || shopAllowed) {
+      const userGranted = me && me.posCategories.length > 0 ? me.posCategories.map((c) => c.id) : null;
+      const shopGranted = sfCategories && sfCategories.length > 0 ? sfCategories.map((c) => c.id) : null;
+      if (userGranted || shopGranted) {
+        const categoryTree = await tx.category.findMany({ where: { orgId }, select: { id: true, parentId: true } });
+        const userAllowed = userGranted ? categoryClosure(categoryTree, userGranted) : null;
+        const shopAllowed = shopGranted ? categoryClosure(categoryTree, shopGranted) : null;
         for (const l of input.lines) {
           const p = productMap.get(l.productId)!;
           if (p.categoryId && userAllowed && !userAllowed.has(p.categoryId)) {
@@ -118,6 +124,15 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     const promos = (await tx.promotion.findMany({
       where: { orgId, isActive: true, OR: [{ branchId: null }, { branchId }] },
     })).filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt >= now));
+    // CATEGORY-scope promotions apply to the category's whole SUBTREE (a promo
+    // on "Mother & Babycare" discounts every product under its children too).
+    const categoryTree = await tx.category.findMany({ where: { orgId }, select: { id: true, parentId: true } });
+    const promoSubtrees = new Map<string, Set<string>>();
+    for (const pr of promos) {
+      if (pr.scope === 'CATEGORY' && pr.categoryId && !promoSubtrees.has(pr.id)) {
+        promoSubtrees.set(pr.id, categoryClosure(categoryTree, [pr.categoryId]));
+      }
+    }
 
     // ---- Compute authoritative line values ----
     type LineCalc = {
@@ -147,7 +162,7 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
       // Automatic promotion (best for customer)
       const applicable = promos.filter((pr) =>
-        (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId === p.categoryId) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
+        (pr.scope === 'ALL' || (pr.scope === 'CATEGORY' && pr.categoryId && !!promoSubtrees.get(pr.id)?.has(p.categoryId ?? '')) || (pr.scope === 'PRODUCT' && pr.productId === p.id)));
       const promo = bestLineDiscount(applicable, l.qty, unitPrice);
       const promoDiscount = promo?.discount ?? 0;
 
