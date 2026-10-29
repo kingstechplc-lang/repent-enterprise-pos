@@ -80,6 +80,22 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       }
     }
 
+    // ---- POS category access (defense in depth) ----
+    // The bootstrap catalog is already filtered per cashier; this re-check makes
+    // the restriction UNBYPASSABLE for crafted requests (and offline sync).
+    if (!ctx.user.isSuperAdmin) {
+      const me = await tx.user.findUnique({ where: { id: userId }, include: { posCategories: { select: { id: true } } } });
+      if (me && me.posCategories.length > 0) {
+        const allowed = new Set(me.posCategories.map((c) => c.id));
+        for (const l of input.lines) {
+          const p = productMap.get(l.productId)!;
+          if (!p.categoryId || !allowed.has(p.categoryId)) {
+            throw new ApiError(403, 'CATEGORY_FORBIDDEN', `${p.name} is outside your POS category access. Ask a manager to widen your entitlement.`);
+          }
+        }
+      }
+    }
+
     // ---- Active promotions (branch-aware) ----
     const now = new Date();
     const promos = (await tx.promotion.findMany({

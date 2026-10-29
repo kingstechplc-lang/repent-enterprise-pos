@@ -18,12 +18,14 @@ const patchSchema = z.object({
   branchId: z.string().nullish(),
   isActive: z.boolean().optional(),
   newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(128).optional(),
+  // POS terminal category access: [] = all categories (clears restrictions).
+  posCategoryIds: z.array(z.string()).max(200).optional(),
 });
 
 export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const id = ctx.params.id;
-  const target = await db.user.findUnique({ where: { id }, include: { role: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } } } });
+  const target = await db.user.findUnique({ where: { id }, include: { role: { select: { id: true, name: true } }, branch: { select: { id: true, name: true } }, posCategories: { select: { id: true, name: true } } } });
   if (!target || target.orgId !== orgId) throw new ApiError(404, 'NOT_FOUND', 'User not found.');
 
   const data = validate(patchSchema, ctx.body);
@@ -63,12 +65,31 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
     }
   }
 
+  // POS category access: validate + compute the new set (empty = all categories).
+  let posCategoryIds: string[] | null = null;
+  if (data.posCategoryIds !== undefined) {
+    if (data.posCategoryIds.length > 0) {
+      const cats = await db.category.findMany({ where: { orgId, id: { in: data.posCategoryIds } }, select: { id: true } });
+      if (cats.length !== [...new Set(data.posCategoryIds)].length) {
+        throw new ApiError(400, 'CATEGORY_INVALID', 'One or more selected categories do not exist.');
+      }
+      posCategoryIds = cats.map((c) => c.id);
+    } else {
+      posCategoryIds = [];
+    }
+  }
+
   const changed: string[] = [];
   if (data.name !== undefined && data.name !== target.name) changed.push('name');
   if (data.phone !== undefined && (data.phone ?? null) !== target.phone) changed.push('phone');
   if (roleId !== target.roleId) changed.push('role');
   if (branchId !== target.branchId) changed.push('branch');
   if (data.isActive !== undefined && data.isActive !== target.isActive) changed.push('isActive');
+  const posAccessChanged = posCategoryIds !== null && (
+    posCategoryIds.length !== target.posCategories.length
+    || posCategoryIds.some((id) => !target.posCategories.some((c) => c.id === id))
+  );
+  if (posAccessChanged) changed.push('posCategories');
   const passwordReset = !!data.newPassword;
 
   await db.user.update({
@@ -80,6 +101,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
       ...(branchId !== target.branchId ? { branchId } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
       ...(data.newPassword ? { passwordHash: hashPassword(data.newPassword) } : {}),
+      ...(posCategoryIds !== null ? { posCategories: { set: posCategoryIds.map((id) => ({ id })) } } : {}),
     },
   });
 
@@ -103,6 +125,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
       ...(changed.includes('role') ? { role: { from: target.role?.name ?? null, to: newRoleName } } : {}),
       ...(changed.includes('branch') ? { branchFrom: target.branch?.name ?? 'Org-wide', branchTo: branchId ? (await db.branch.findUnique({ where: { id: branchId }, select: { name: true } }))?.name ?? branchId : 'Org-wide' } : {}),
       ...(changed.includes('isActive') ? { isActive: { from: target.isActive, to: data.isActive } } : {}),
+      ...(changed.includes('posCategories') ? { posCategoryAccess: { from: target.posCategories.map((c) => c.name), to: posCategoryIds?.length ? (await db.category.findMany({ where: { id: { in: posCategoryIds } }, select: { name: true }, orderBy: { name: 'asc' } })).map((c) => c.name) : 'ALL' } } : {}),
     },
   });
 

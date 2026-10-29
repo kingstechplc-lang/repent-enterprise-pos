@@ -241,8 +241,12 @@ export function AppShell() {
         {/* Main content — the only scrolling area on desktop */}
         <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-6" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
-            {/* Keyed wrapper — replays a soft entrance animation on every view switch */}
-            <div key={view} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* Keyed wrapper — replays a soft entrance animation on every view switch.
+                lg:h-full gives the wrapper a DEFINITE height so modules that manage
+                their own internal scrolling (POS: catalog grid + cart) can resolve
+                their height chain — without it, percentage heights collapse to
+                content height and the cart grows the page instead of scrolling. */}
+            <div key={view} className="animate-in fade-in slide-in-from-bottom-2 duration-300 lg:h-full">
               <ActiveModule />
             </div>
           </Suspense>

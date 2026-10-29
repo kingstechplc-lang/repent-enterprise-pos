@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { formatMoney, parseMoney } from '@/lib/money';
 import { useApp } from '../app/store';
-import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader } from '../app/shared';
+import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
 import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
-  ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus,
+  ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck,
 } from 'lucide-react';
 
 type Boot = {
@@ -34,6 +34,7 @@ type Boot = {
   activeRegisterSession: { id: string; registerId: string; registerName: string; openingFloat: number; openedAt: string } | null;
   loyalty: { enabled: boolean; earnPointsPerCedi: number; pointValueMinor: number; minRedeemPoints: number };
   promotions: { id: string; name: string; type: string; value: number; scope: string; categoryId: string | null; productId: string | null; minQty: number }[];
+  categoryScope: string[] | null;
 };
 
 type CartLine = {
@@ -94,6 +95,8 @@ export default function POSModule() {
   const [parkRef, setParkRef] = useState('');
   const [regOpen, setRegOpen] = useState(false);
   const [queueCount, setQueueCount] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [resumeTarget, setResumeTarget] = useState<any | null>(null);
 
   const branchId = user?.branchId ?? activeBranchId;
 
@@ -246,6 +249,13 @@ export default function POSModule() {
   }
 
   // ---- Parking ----
+  // Resuming replaces the current cart — if the cashier is holding items, they
+  // get an explicit confirmation first instead of a silent wipe.
+  function askResumeParked(p: any) {
+    if (cart.length > 0) setResumeTarget(p);
+    else void resumeParked(p.id);
+  }
+
   async function parkSale() {
     if (!boot || !branchId || cart.length === 0) return;
     try {
@@ -366,15 +376,25 @@ export default function POSModule() {
       </div>
 
       {/* Right: cart */}
-      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-card lg:h-full">
-        <div className="p-3 border-b flex items-center justify-between">
-          <div>
-            <p className="font-semibold text-sm">{activeRegisterSession.registerName}</p>
-            <p className="text-xs text-muted-foreground">Cashier: {user?.name}</p>
+      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-card lg:h-full lg:min-h-0">
+        <div className="p-3 border-b flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold text-sm truncate">{activeRegisterSession.registerName}</p>
+            <p className="text-xs text-muted-foreground truncate">Cashier: {user?.name}</p>
           </div>
-          {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1 inline" />Offline mode</Badge2>}
-          {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1 inline" />Offline</Badge2>}
+            {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
+          </div>
         </div>
+        {boot.categoryScope && (
+          <div className="px-3 py-1.5 border-b bg-gold-500/10" title={`Your account is limited to: ${boot.categoryScope.join(', ')}`}>
+            <p className="text-[11px] leading-snug text-gold-800 dark:text-gold-300">
+              <ShieldCheck className="h-3 w-3 inline mr-1 -mt-0.5" />
+              Category access: <span className="font-semibold">{boot.categoryScope.join(', ')}</span>
+            </p>
+          </div>
+        )}
 
         {/* Customer */}
         <div className="p-3 border-b">
@@ -414,7 +434,7 @@ export default function POSModule() {
         </div>
 
         {/* Lines */}
-        <div className="flex-1 overflow-y-auto min-h-[120px] max-h-[40vh] lg:max-h-none" style={{ scrollbarWidth: 'thin' }}>
+        <div className="flex-1 overflow-y-auto min-h-[120px] max-h-[40vh] lg:max-h-none lg:min-h-0" style={{ scrollbarWidth: 'thin' }}>
           {cart.length === 0 ? (
             <div className="h-full flex items-center justify-center text-sm text-muted-foreground p-6 text-center">
               Cart is empty. Scan a barcode or tap a product to begin.
@@ -485,7 +505,7 @@ export default function POSModule() {
           )}
           <div className="grid grid-cols-3 gap-2">
             <Button variant="outline" onClick={() => { setParkOpen(true); loadParked(); }} disabled={cart.length === 0}>Park</Button>
-            <Button variant="outline" onClick={() => setCart([])} disabled={cart.length === 0}>Clear</Button>
+            <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" onClick={() => setConfirmClear(true)} disabled={cart.length === 0}>Clear</Button>
             <Button
               className="bg-emerald-600 hover:bg-emerald-700"
               disabled={cart.length === 0 || submitting}
@@ -538,7 +558,7 @@ export default function POSModule() {
                     <p className="text-sm font-medium">{p.reference || p.customerName || 'Parked sale'}</p>
                     <p className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleString()} · {p.cart?.length ?? 0} items</p>
                   </div>
-                  <Button size="sm" onClick={() => resumeParked(p.id)}><Play className="h-3.5 w-3.5 mr-1" />Resume</Button>
+                  <Button size="sm" onClick={() => askResumeParked(p)}><Play className="h-3.5 w-3.5 mr-1" />Resume</Button>
                 </div>
               ))}
             </div>
@@ -551,6 +571,28 @@ export default function POSModule() {
         open={regOpen} onOpenChange={setRegOpen}
         sessionId={activeRegisterSession.id}
         onClosed={async () => { await refreshSession(); await loadBoot(); setRegOpen(false); }}
+      />
+
+      {/* Clear-cart confirmation */}
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Clear the cart?"
+        description={`All ${cart.length} line${cart.length === 1 ? '' : 's'} (${formatMoney(totals.subtotal)}) will be removed. This cannot be undone — park the sale instead if you want to keep it.`}
+        confirmLabel="Clear cart"
+        destructive
+        onConfirm={() => { setCart([]); toast({ title: 'Cart cleared' }); }}
+      />
+
+      {/* Resume-over-current-cart confirmation */}
+      <ConfirmDialog
+        open={!!resumeTarget}
+        onOpenChange={(o) => { if (!o) setResumeTarget(null); }}
+        title="Replace the current cart?"
+        description={`Resuming "${resumeTarget?.reference || resumeTarget?.customerName || 'parked sale'}" will discard the ${cart.length} line${cart.length === 1 ? '' : 's'} currently in your cart. Park or complete the current sale first if you want to keep it.`}
+        confirmLabel="Discard & resume"
+        destructive
+        onConfirm={() => resumeTarget ? resumeParked(resumeTarget.id).then(() => setResumeTarget(null)) : undefined}
       />
     </div>
   );

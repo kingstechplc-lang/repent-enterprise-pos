@@ -221,3 +221,10 @@
   #report-print table { page-break-inside: auto; }
   #report-print tr { page-break-inside: avoid; }
 }
+
+/* Recharts responsiveness guard — the rendered <svg> carries a fixed width
+   attribute which inflates the min-content of its container, blowing out CSS
+   grid/flex tracks on narrow viewports. Let containers shrink and cap the
+   surface at its box; ResponsiveContainer re-measures via ResizeObserver. */
+.recharts-responsive-container { min-width: 0; }
+.recharts-surface { max-width: 100%; }

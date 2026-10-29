@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { PERMISSIONS } from '@/lib/permissions';
-import { UserCog, Plus, Pencil, KeyRound, Power, ShieldCheck } from 'lucide-react';
+import { UserCog, Plus, Pencil, KeyRound, Power, ShieldCheck, Store } from 'lucide-react';
 
 // ---------- types ----------
 
@@ -29,8 +29,11 @@ type StaffRow = {
   isActive: boolean; isSuperAdmin: boolean;
   roleId: string | null; roleName: string | null;
   branchId: string | null; branchName: string | null;
+  posCategoryIds: string[]; posCategoryNames: string[];
   lastLoginAt: string | null; createdAt: string;
 };
+
+type CategoryOpt = { id: string; name: string; productCount: number };
 
 type RoleRow = {
   id: string; name: string; description: string | null; isSystem: boolean;
@@ -64,6 +67,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
   const { toast } = useToast();
   const roles = useOptions<RoleRow>('/api/roles');
   const branches = useOptions<BranchOpt>('/api/branches');
+  const categories = useOptions<CategoryOpt>('/api/users/categories');
   const isSuper = !!user?.isSuperAdmin;
 
   const [name, setName] = useState('');
@@ -73,6 +77,8 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
   const [roleId, setRoleId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [posAll, setPosAll] = useState(true);
+  const [posCats, setPosCats] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -81,22 +87,37 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
       setName(editing.name); setEmail(editing.email); setPhone(editing.phone ?? '');
       setPassword(''); setRoleId(editing.roleId ?? ''); setBranchId(editing.branchId ?? 'orgwide');
       setIsActive(editing.isActive);
+      setPosAll(editing.isSuperAdmin || editing.posCategoryIds.length === 0);
+      setPosCats(new Set(editing.posCategoryIds));
     } else {
       setName(''); setEmail(''); setPhone(''); setPassword(''); setRoleId(''); setBranchId(''); setIsActive(true);
+      setPosAll(true); setPosCats(new Set());
     }
      
   }, [open, editing]);
+
+  const togglePosCat = (id: string) => {
+    setPosCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
 
   const submit = async () => {
     if (busy) return;
     setBusy(true);
     try {
+      // POS access is only sent when the category list loaded — a failed load
+      // must never silently clear or widen someone's entitlement.
+      const posAccess = categories.length > 0 ? { posCategoryIds: posAll ? [] : [...posCats] } : {};
       if (editing) {
         await apiPatch(`/api/users/${editing.id}`, {
           name, phone: phone || null,
           ...(roleId ? { roleId } : {}),
           branchId: branchId === 'orgwide' ? null : branchId,
           isActive,
+          ...posAccess,
         });
         toast({ title: 'Staff account updated', description: `${name} saved.` });
       } else {
@@ -104,6 +125,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
           name, email, phone: phone || null, password, roleId,
           branchId: branchId === 'orgwide' ? null : branchId,
           isActive,
+          ...posAccess,
         });
         toast({ title: 'Staff account created', description: `${name} can now sign in with their password.` });
       }
@@ -178,6 +200,44 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
           <Switch id="staff-active" checked={isActive} onCheckedChange={setIsActive} disabled={editing?.id === user?.id} />
         </div>
         {editing?.id === user?.id && <p className="text-xs text-amber-700">You cannot deactivate your own account.</p>}
+
+        {/* POS terminal category access */}
+        <div className="rounded-lg border p-3 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label className="flex items-center gap-1.5"><Store className="h-3.5 w-3.5 text-gold-600" />POS terminal access</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">Restrict which product categories this member can sell at the POS — e.g. provisions only, baby &amp; mothercare only, or all.</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={`text-xs font-medium ${posAll ? 'text-emerald-700' : 'text-gold-700'}`}>{posAll ? 'All categories' : `${posCats.size} selected`}</span>
+              <Switch checked={posAll} onCheckedChange={setPosAll} disabled={!!editing?.isSuperAdmin} aria-label="Allow all POS categories" />
+            </div>
+          </div>
+          {editing?.isSuperAdmin ? (
+            <p className="text-xs text-muted-foreground">Super administrators always have access to the full catalog.</p>
+          ) : !posAll && (
+            categories.length === 0 ? (
+              <p className="text-xs text-amber-700">Category list unavailable — POS access cannot be edited right now.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin' }}>
+                {categories.map((c) => {
+                  const checked = posCats.has(c.id);
+                  return (
+                    <label
+                      key={c.id}
+                      className={`flex items-center gap-2 rounded-md border px-2.5 py-2 cursor-pointer transition-colors ${checked ? 'border-gold-500/60 bg-gold-500/10' : 'hover:bg-muted/50'}`}
+                    >
+                      <Checkbox checked={checked} onCheckedChange={() => togglePosCat(c.id)} aria-label={`Category ${c.name}`} />
+                      <span className="text-sm min-w-0 truncate">{c.name}</span>
+                      <span className="ml-auto text-[11px] text-muted-foreground shrink-0">{c.productCount}</span>
+                    </label>
+                  );
+                })}
+                {posCats.size === 0 && <p className="col-span-full text-xs text-amber-700">Select at least one category — or switch back to “All categories”.</p>}
+              </div>
+            )
+          )}
+        </div>
       </div>
     </FormDialog>
   );
@@ -261,6 +321,16 @@ function StaffTab() {
       </div>
     ) },
     { key: 'branch', header: 'Branch', className: 'hidden md:table-cell', render: (s) => s.branchName ?? <Badge2 tone="sky">org-wide</Badge2> },
+    { key: 'posAccess', header: 'POS access', className: 'hidden xl:table-cell', render: (s) =>
+      s.isSuperAdmin ? <span className="text-xs text-muted-foreground">all categories</span>
+      : s.posCategoryIds.length === 0 ? <span className="text-xs text-muted-foreground">All categories</span>
+      : (
+        <span className="inline-flex items-center gap-1" title={s.posCategoryNames.join(', ')}>
+          <Badge2 tone="gold">{s.posCategoryNames.length} categor{s.posCategoryNames.length === 1 ? 'y' : 'ies'}</Badge2>
+          <span className="text-xs text-muted-foreground truncate max-w-[140px] inline-block align-middle">{s.posCategoryNames.join(', ')}</span>
+        </span>
+      )
+    },
     { key: 'lastLogin', header: 'Last sign-in', className: 'hidden lg:table-cell', render: (s) => <span className="text-sm text-muted-foreground">{s.lastLoginAt ? formatDate(s.lastLoginAt) : 'never'}</span> },
     { key: 'status', header: 'Status', render: (s) => s.isActive ? <Badge2 tone="green">active</Badge2> : <Badge2 tone="rose">inactive</Badge2> },
     { key: 'actions', header: '', className: 'text-right', render: (s) => canManage ? (

@@ -231,6 +231,9 @@ model User {
   creditNotesCreated CreditNote[]
   aiConversations AiConversation[]
   aiImages      AiImage[]
+  // POS terminal category access: EMPTY = all categories (default);
+  // non-empty restricts this user's POS catalog + checkout to these categories.
+  posCategories Category[] @relation("UserPosCategoryAccess")
 }
 
 model Role {
@@ -308,6 +311,7 @@ model Category {
   children      Category[]   @relation("CategoryTree")
   products      Product[]
   promotions    Promotion[]
+  posRestrictedUsers User[]  @relation("UserPosCategoryAccess")
 
   @@unique([orgId, parentId, name])
 }

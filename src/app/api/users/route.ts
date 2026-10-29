@@ -19,6 +19,8 @@ export const userCreateSchema = z.object({
   roleId: z.string().min(1, 'A role is required.'),
   branchId: z.string().nullish(),
   isActive: z.boolean().default(true),
+  // POS terminal category access: [] or omitted = all categories (default).
+  posCategoryIds: z.array(z.string()).max(200).optional(),
 });
 
 export const GET = route({ permission: 'users.view' }, async (ctx) => {
@@ -44,6 +46,7 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
         lastLoginAt: true, createdAt: true,
         role: { select: { id: true, name: true } },
         branch: { select: { id: true, name: true } },
+        posCategories: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
       },
     }),
     db.user.count({ where }),
@@ -61,6 +64,8 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
       roleName: u.role?.name ?? null,
       branchId: u.branch?.id ?? null,
       branchName: u.branch?.name ?? null,
+      posCategoryIds: u.posCategories.map((c) => c.id),
+      posCategoryNames: u.posCategories.map((c) => c.name),
       lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
     })),
@@ -92,6 +97,16 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
   const existing = await db.user.findUnique({ where: { email: data.email } });
   if (existing) throw new ApiError(409, 'EMAIL_TAKEN', 'A user with this email address already exists.');
 
+  // POS category access: validate every id belongs to this org before connecting.
+  let posCategoryIds: string[] = [];
+  if (data.posCategoryIds && data.posCategoryIds.length > 0) {
+    const cats = await db.category.findMany({ where: { orgId, id: { in: data.posCategoryIds } }, select: { id: true } });
+    if (cats.length !== [...new Set(data.posCategoryIds)].length) {
+      throw new ApiError(400, 'CATEGORY_INVALID', 'One or more selected categories do not exist.');
+    }
+    posCategoryIds = cats.map((c) => c.id);
+  }
+
   const user = await db.user.create({
     data: {
       orgId,
@@ -102,6 +117,7 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
       roleId: role.id,
       branchId,
       isActive: data.isActive,
+      ...(posCategoryIds.length > 0 ? { posCategories: { connect: posCategoryIds.map((id) => ({ id })) } } : {}),
     },
     select: { id: true, name: true, email: true },
   });
@@ -113,7 +129,7 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
     action: 'user.created',
     entityType: 'User',
     entityId: user.id,
-    meta: { name: user.name, email: user.email, role: role.name, branchId, isActive: data.isActive },
+    meta: { name: user.name, email: user.email, role: role.name, branchId, isActive: data.isActive, posCategoryIds },
   });
 
   return { id: user.id, name: user.name, email: user.email, role: role.name };
