@@ -147,14 +147,14 @@ export function ConfirmDialog({ open, onOpenChange, title, description, onConfir
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
-      <AlertDialogContent className="p-0 gap-0">
-        <div className={`bg-gradient-to-r border-b px-6 py-4 ${destructive ? 'from-rose-800 via-rose-700 to-rose-600 border-rose-900/60' : 'from-navy-900 via-navy-800 to-navy-700 border-gold-500/60'}`}>
+      <AlertDialogContent className="flex max-h-[92vh] flex-col overflow-hidden p-0 gap-0">
+        <div className={`shrink-0 bg-gradient-to-r border-b px-6 py-4 ${destructive ? 'from-rose-800 via-rose-700 to-rose-600 border-rose-900/60' : 'from-navy-900 via-navy-800 to-navy-700 border-gold-500/60'}`}>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-white">{title}</AlertDialogTitle>
             {description && <AlertDialogDescription className="text-white/75">{description}</AlertDialogDescription>}
           </AlertDialogHeader>
         </div>
-        <div className="px-6 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -175,7 +175,9 @@ export function ConfirmDialog({ open, onOpenChange, title, description, onConfir
   );
 }
 
-/** Brand gradient header for dialogs (navy with gold hairline; rose/green/gold variants available). */
+/** Brand gradient header for dialogs (navy with gold hairline; rose/green/gold variants available).
+ *  Rendered as a non-compressing flex child ABOVE the dialog's scroll area, so it
+ *  stays permanently pinned while long content scrolls beneath it. */
 export function GradientHeader({ title, description, icon, tone = 'navy' }: {
   title: React.ReactNode; description?: React.ReactNode; icon?: React.ReactNode; tone?: 'navy' | 'rose' | 'green' | 'gold';
 }) {
@@ -187,7 +189,7 @@ export function GradientHeader({ title, description, icon, tone = 'navy' }: {
         ? 'from-gold-600 via-gold-500 to-gold-400 border-gold-700/60'
         : 'from-navy-900 via-navy-800 to-navy-700 border-gold-500/60';
   return (
-    <div className={`bg-gradient-to-r ${grad} border-b px-5 sm:px-6 py-4 flex items-start gap-3`}>
+    <div className={`shrink-0 bg-gradient-to-r ${grad} border-b px-5 sm:px-6 py-4 flex items-start gap-3`}>
       {icon && <div className="h-9 w-9 shrink-0 rounded-lg bg-white/15 flex items-center justify-center text-gold-300">{icon}</div>}
       <div className="min-w-0">
         <DialogTitle className="text-white leading-snug">{title}</DialogTitle>
@@ -220,11 +222,14 @@ export function FormDialog({ open, onOpenChange, title, description, children, f
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`p-0 gap-0 max-h-[92vh] overflow-y-auto ${sizeCls[s]} [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white`}>
+      {/* Flex column shell: the gradient header stays PINNED at the top, the body is
+          the only scrolling region, and the footer stays pinned at the bottom —
+          so the header remains visible no matter how long the content is. */}
+      <DialogContent className={`flex max-h-[92vh] flex-col overflow-hidden p-0 gap-0 ${sizeCls[s]} [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white`}>
         <GradientHeader title={title} description={description} icon={icon} tone={tone} />
-        <div className="px-5 sm:px-6 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>{children}</div>
         {footer && (
-          <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+          <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
             <DialogFooter>{footer}</DialogFooter>
           </div>
         )}

@@ -373,7 +373,7 @@ function PromotionsTab() {
   return (
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <Select value={activeFilter} onValueChange={setActiveFilter}>
+        <Select value={activeFilter} onValueChange={(v) => setActiveFilter(v as 'true' | 'false' | 'all')}>
           <SelectTrigger className="w-full sm:w-[180px] bg-background" aria-label="Status filter"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="true">Active only</SelectItem>

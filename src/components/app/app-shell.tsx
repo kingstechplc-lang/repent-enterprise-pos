@@ -41,6 +41,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   expenses: React.lazy(() => import('@/components/modules/expenses')),
   accounting: React.lazy(() => import('@/components/modules/accounting')),
   reports: React.lazy(() => import('@/components/modules/reports')),
+  ai: React.lazy(() => import('@/components/modules/ai')),
   branches: React.lazy(() => import('@/components/modules/branches')),
   staff: React.lazy(() => import('@/components/modules/staff')),
   notifications: React.lazy(() => import('@/components/modules/notifications')),

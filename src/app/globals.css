@@ -207,3 +207,17 @@
     border: none !important; padding: 2mm !important; box-shadow: none !important;
   }
 }
+
+/* Report printing (A4) — prints only the report sheet when present.
+   The reports module renders #report-print hidden on screen; window.print()
+   reveals it alone. Cannot coexist with #receipt-print (different views). */
+@media print {
+  #report-print, #report-print * { visibility: visible !important; }
+  #report-print {
+    position: fixed; left: 0; top: 0; width: 100%;
+    border: none !important; box-shadow: none !important; max-height: none !important;
+    overflow: visible !important;
+  }
+  #report-print table { page-break-inside: auto; }
+  #report-print tr { page-break-inside: avoid; }
+}

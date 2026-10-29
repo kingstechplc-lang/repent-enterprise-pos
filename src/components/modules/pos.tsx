@@ -519,9 +519,9 @@ export default function POSModule() {
 
       {/* Park dialog */}
       <Dialog open={parkOpen} onOpenChange={setParkOpen}>
-        <DialogContent className="max-w-md p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <DialogContent className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
           <GradientHeader title="Parked sales" description="Park the current cart or resume a parked transaction." icon={<Pause className="h-5 w-5" />} />
-          <div className="px-5 sm:px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
             {cart.length > 0 && (
               <div className="space-y-2 border-b pb-3 mb-3">
                 <Label htmlFor="park-ref">Reference (optional)</Label>
@@ -654,7 +654,7 @@ function PaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-0 gap-0 max-h-[92vh] overflow-y-auto [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+      <DialogContent className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
         <GradientHeader
           title="Take payment"
           icon={<Wallet className="h-5 w-5" />}
@@ -662,7 +662,7 @@ function PaymentDialog({
           description={<>Total <span className="font-semibold text-white">{formatMoney(total)}</span>{loyaltyRedeemAmount > 0 && <> · loyalty covers {formatMoney(loyaltyRedeemAmount)}</>}</>}
         />
 
-        <div className="px-5 sm:px-6 py-4 space-y-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3" style={{ scrollbarWidth: 'thin' }}>
           {rows.map((row, i) => {
             const method = methods.find((m) => m.type === row.method);
             return (
@@ -729,7 +729,7 @@ function PaymentDialog({
           )}
         </div>
 
-        <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+        <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
           <DialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
             <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={submit} disabled={submitting || paid !== total}>
@@ -746,7 +746,7 @@ function PaymentDialog({
 function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-sm p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+      <DialogContent className="flex max-h-[92vh] w-full max-w-sm flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
         <GradientHeader
           title="Sale complete"
           icon={<Receipt className="h-5 w-5" />}
@@ -754,7 +754,7 @@ function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => vo
           description={<>{sale.org.name} · {sale.branch.name} · Receipt <span className="font-semibold text-white">{sale.code}</span></>}
         />
 
-        <div className="px-5 sm:px-6 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
         <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
           <div className="text-center">
             <p className="font-bold text-sm">{sale.org.name}</p>
@@ -797,7 +797,7 @@ function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => vo
         </div>
         </div>
 
-        <div className="sticky bottom-0 border-t bg-muted/60 px-5 sm:px-6 py-4 backdrop-blur">
+        <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
           <DialogFooter>
             <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print receipt</Button>
             <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={onClose}>Done</Button>
@@ -859,9 +859,9 @@ function RegisterDialog({ open, onOpenChange, sessionId, onClosed }: {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setMode('menu'); }}>
-      <DialogContent className="max-w-md p-0 gap-0 max-h-[92vh] overflow-y-auto [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+      <DialogContent className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
         <GradientHeader title="Register management" description="Cash movements and end-of-day cash-up." icon={<Wallet className="h-5 w-5" />} tone="navy" />
-        <div className="px-5 sm:px-6 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
         {mode === 'menu' && (
           <div className="grid grid-cols-3 gap-2">
             <Button variant="outline" className="h-20 flex-col gap-1" onClick={() => setMode('payout')}><LogOut className="h-5 w-5" />Pay out</Button>

@@ -5,7 +5,7 @@ import {
   LayoutDashboard, ShoppingCart, Receipt, Undo2, Package, Boxes, Layers, Truck, ClipboardList,
   Warehouse, Users, Heart, Baby, Tags, Building2, UserCog, Wallet, CreditCard, BookOpen,
   BarChart3, Bell, ScrollText, Plug, Settings, Cloud, Store, Factory, ArrowLeftRight, Scale,
-  HandCoins, Gift,
+  HandCoins, Gift, Sparkles,
 } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; icon: any; permission: string; group: string };
@@ -78,6 +78,7 @@ export const NAV: NavGroup[] = [
     label: 'Insights',
     items: [
       { key: 'reports', label: 'Reports & Analytics', icon: BarChart3, permission: 'reports.view', group: 'Insights' },
+      { key: 'ai', label: 'AI Assistant', icon: Sparkles, permission: 'ai.use', group: 'Insights' },
     ],
   },
   {
