@@ -17,7 +17,7 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
       where, orderBy: { openedAt: 'desc' }, take, skip,
       include: {
         register: { include: { branch: { select: { name: true } }, storefront: { select: { name: true } } } },
-        user: { select: { name: true } },
+        user: { select: { id: true, name: true } },
         cashMovements: true,
       },
     }),
@@ -30,7 +30,7 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
     return {
       id: s.id, status: s.status, register: s.register.name, branch: s.register.branch.name,
       shop: s.register.storefront?.name ?? null,
-      cashier: s.user.name, openedAt: s.openedAt, closedAt: s.closedAt,
+      cashierId: s.user.id, cashier: s.user.name, openedAt: s.openedAt, closedAt: s.closedAt,
       openingFloat: s.openingFloat, cashSales: s.cashTotal, cardTotal: s.cardTotal,
       momoTotal: s.momoTotal, bankTotal: s.bankTotal, payins, payouts,
       expectedCash: s.status === 'CLOSED' ? s.expectedCash : s.openingFloat + s.cashTotal + payins - payouts,

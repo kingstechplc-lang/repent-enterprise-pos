@@ -3,20 +3,24 @@
 // reconciliation detail (expected vs counted cash, pay-ins/pay-outs, variance
 // review). Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
-import { apiGet, errorMessage, qs } from '@/lib/api-client';
+import { apiGet, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp } from '../app/store';
 import {
-  PageHeader, DataTable, Money, useList, FormDialog, Badge2,
+  PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Badge2,
   PaginationBar, formatDate, Loading, EmptyState, type Column,
 } from '../app/shared';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertTriangle, Wallet } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/hooks/use-toast';
+import { AlertTriangle, Info, Receipt, Wallet } from 'lucide-react';
 
 // ---------- types (mirror API responses) ----------
 
 type SessionRow = {
-  id: string; status: string; register: string; branch: string; cashier: string;
+  id: string; status: string; register: string; branch: string; shop: string | null;
+  cashierId: string; cashier: string;
   openedAt: string; closedAt: string | null;
   openingFloat: number; cashSales: number; cardTotal: number; momoTotal: number; bankTotal: number;
   payins: number; payouts: number; expectedCash: number | null;
@@ -34,6 +38,33 @@ type SessionDetail = SessionRow & {
     expenseCategoryId: string | null; createdBy: string | null; createdAt: string;
   }[];
 };
+
+/** Minimal data needed by the cash-up (close) dialog — supplied by both the
+ * sessions list rows and the session detail payload. */
+type CloseTarget = {
+  id: string; register: string; branch: string; cashier: string;
+  openingFloat: number; cashSales: number; cardTotal: number; momoTotal: number; bankTotal: number;
+  payins: number; payouts: number; expectedCash: number | null;
+};
+
+function toCloseTarget(r: SessionRow | SessionDetail): CloseTarget {
+  return {
+    id: r.id, register: r.register, branch: r.branch, cashier: r.cashier,
+    openingFloat: r.openingFloat, cashSales: r.cashSales,
+    cardTotal: r.cardTotal, momoTotal: r.momoTotal, bankTotal: r.bankTotal,
+    payins: r.payins, payouts: r.payouts, expectedCash: r.expectedCash,
+  };
+}
+
+/** Mirrors the server rule exactly: the session's own cashier, super admins,
+ * or holders of registers.reconcile may close an open session. */
+function canCloseRegister(
+  user: { id: string; isSuperAdmin: boolean; permissions: string[] } | null | undefined,
+  r: { status: string; cashierId?: string | null },
+): boolean {
+  if (!user || r.status !== 'OPEN') return false;
+  return user.isSuperAdmin || user.permissions.includes('registers.reconcile') || r.cashierId === user.id;
+}
 
 const VARIANCE_THRESHOLD = 5000; // GH₵ 50.00 in minor units
 const VARIANCE_CRITICAL = 20000; // GH₵ 200.00 in minor units
@@ -69,6 +100,7 @@ export default function PaymentsModule() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [branchId, setBranchId] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [closeTarget, setCloseTarget] = useState<CloseTarget | null>(null);
 
   const list = useList<SessionRow>('/api/registers/sessions', {
     status: statusFilter === 'all' ? undefined : statusFilter,
@@ -82,7 +114,7 @@ export default function PaymentsModule() {
       render: (r) => (
         <div>
           <p className="font-medium">{r.register}</p>
-          <p className="text-xs text-muted-foreground">{r.branch}</p>
+          <p className="text-xs text-muted-foreground">{r.shop ? `${r.branch} · ${r.shop}` : r.branch}</p>
         </div>
       ),
     },
@@ -115,13 +147,30 @@ export default function PaymentsModule() {
       ),
     },
     { key: 'status', header: 'Status', render: (r) => (r.status === 'OPEN' ? <Badge2 tone="sky">open</Badge2> : <Badge2 tone="green">closed</Badge2>) },
+    {
+      key: 'actions',
+      header: 'Action',
+      className: 'text-right',
+      render: (r) => canCloseRegister(user, r) ? (
+        <Button
+          variant="outline"
+          className="h-8 whitespace-nowrap border-rose-300 text-rose-700 hover:bg-rose-50"
+          onClick={(e) => { e.stopPropagation(); setCloseTarget(toCloseTarget(r)); }}
+        >
+          <Receipt className="h-3.5 w-3.5" aria-hidden />
+          Cash-up
+        </Button>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+    },
   ];
 
   return (
     <div>
       <PageHeader
         title="Registers & Cash-up"
-        description="Every register shift with its cash-up reconciliation. Variances beyond GH₵ 50.00 are flagged for manager review."
+        description="Every register shift with its cash-up reconciliation. Open shifts can be closed right here — use the Cash-up action."
       />
 
       <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); list.setPage(1); }} className="mb-3">
@@ -134,7 +183,7 @@ export default function PaymentsModule() {
 
       <div className="flex flex-col sm:flex-row gap-2 mb-3">
         <p className="flex-1 text-sm text-muted-foreground self-center">
-          Tap a session to review its full cash-up: expected vs counted cash, pay-ins/pay-outs and shift sales.
+          Tap a session to review its full cash-up. Cash-up closes an open shift: count the drawer, record it, done.
         </p>
         {orgWide && (
           <Select value={branchId} onValueChange={(v) => { setBranchId(v); list.setPage(1); }}>
@@ -156,7 +205,16 @@ export default function PaymentsModule() {
       />
       <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
 
-      <SessionDetailDialog sessionId={selectedId} onClose={() => setSelectedId(null)} />
+      <SessionDetailDialog
+        sessionId={selectedId}
+        onClose={() => setSelectedId(null)}
+        onRequestCashUp={(t) => { setSelectedId(null); setCloseTarget(t); }}
+      />
+      <CloseSessionDialog
+        target={closeTarget}
+        onClose={() => setCloseTarget(null)}
+        onClosed={() => list.refresh()}
+      />
     </div>
   );
 }
@@ -165,7 +223,10 @@ export default function PaymentsModule() {
 // Session detail dialog
 // =====================================================================
 
-function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null; onClose: () => void }) {
+function SessionDetailDialog({ sessionId, onClose, onRequestCashUp }: {
+  sessionId: string | null; onClose: () => void; onRequestCashUp: (t: CloseTarget) => void;
+}) {
+  const { user } = useApp();
   // State is keyed to the requested sessionId so a new selection never shows
   // the previous session's data while loading (no synchronous resets needed).
   const [state, setState] = useState<{ forId: string; data: SessionDetail | null; error: string | null } | null>(null);
@@ -185,6 +246,7 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
   const loading = !!sessionId && !current;
 
   const tone = detail ? varianceTone(detail.variance) : 'ok';
+  const closable = detail ? canCloseRegister(user, detail) : false;
 
   return (
     <FormDialog
@@ -194,7 +256,20 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
       icon={<Wallet className="h-5 w-5" />}
       title="Register Session"
       description={detail ? `${detail.register} · ${detail.branch}` : undefined}
-      footer={<button className="text-sm text-muted-foreground hover:underline" onClick={onClose}>Close</button>}
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <button className="text-sm text-muted-foreground hover:underline" onClick={onClose}>Close</button>
+          {closable && detail && (
+            <Button
+              className="bg-rose-600 text-white hover:bg-rose-700"
+              onClick={() => onRequestCashUp(toCloseTarget(detail))}
+            >
+              <Receipt className="h-4 w-4" aria-hidden />
+              Cash-up & close register
+            </Button>
+          )}
+        </div>
+      }
     >
       {loading && !detail ? (
         <Loading rows={5} />
@@ -288,6 +363,103 @@ function SessionDetailDialog({ sessionId, onClose }: { sessionId: string | null;
       ) : (
         <p className="text-sm text-muted-foreground py-6 text-center">Session not found.</p>
       )}
+    </FormDialog>
+  );
+}
+
+// =====================================================================
+// Close (cash-up) dialog — count the drawer, record variance, close shift
+// =====================================================================
+
+function CloseSessionDialog({ target, onClose, onClosed }: {
+  target: CloseTarget | null; onClose: () => void; onClosed: () => void;
+}) {
+  const { toast } = useToast();
+  const [counted, setCounted] = useState(0);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Reset the form whenever a different session is targeted.
+  const targetId = target?.id ?? null;
+  useEffect(() => {
+    if (targetId) { setCounted(0); setNote(''); setBusy(false); }
+  }, [targetId]);
+
+  if (!target) return null;
+
+  const expected = target.expectedCash ?? 0;
+  const variance = counted - expected;
+
+  async function submit() {
+    if (!target) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ expectedCash: number; countedCash: number; variance: number }>(
+        '/api/registers/close',
+        { sessionId: target.id, countedCash: counted, note: note.trim() || null },
+      );
+      toast({
+        title: 'Register closed',
+        description: `Expected ${(res.expectedCash / 100).toFixed(2)}, counted ${(res.countedCash / 100).toFixed(2)}, variance ${(res.variance / 100).toFixed(2)}.`,
+      });
+      onClosed();
+      onClose();
+    } catch (err) {
+      toast({ title: 'Could not close register', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormDialog
+      open={!!target}
+      onOpenChange={(o) => { if (!busy && !o) onClose(); }}
+      size="md"
+      tone="rose"
+      icon={<Receipt className="h-5 w-5" />}
+      title="Close register — cash-up"
+      description={`${target.register} · ${target.branch} · ${target.cashier}`}
+      footer={
+        <div className="flex w-full items-center justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button className="bg-rose-600 text-white hover:bg-rose-700" disabled={busy} onClick={submit}>
+            {busy ? 'Closing…' : 'Close register'}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="text-sm space-y-1 rounded-lg border p-3 bg-muted/30">
+          <div className="flex justify-between"><span>Opening float</span><span><Money minor={target.openingFloat} /></span></div>
+          <div className="flex justify-between"><span>Cash sales</span><span><Money minor={target.cashSales} /></span></div>
+          <div className="flex justify-between"><span>Pay-ins</span><span><Money minor={target.payins} /></span></div>
+          <div className="flex justify-between"><span>Pay-outs</span><span>−<Money minor={target.payouts} /></span></div>
+          <div className="flex justify-between font-semibold pt-1 border-t"><span>Expected cash in drawer</span><span><Money minor={expected} /></span></div>
+          <div className="flex justify-between text-muted-foreground text-xs pt-1"><span>Card / MoMo / Bank (not drawer cash)</span><span><Money minor={target.cardTotal + target.momoTotal + target.bankTotal} /></span></div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="counted-cash" className="text-sm font-medium">Counted cash in drawer</label>
+          <MoneyInput id="counted-cash" value={counted} onChange={setCounted} autoFocus />
+          {counted > 0 && (
+            <p className={`text-xs ${variance === 0 ? 'text-emerald-700' : 'text-amber-600'}`}>
+              Variance: {variance === 0 ? 'none — drawer balances' : `${variance > 0 ? 'over' : 'short'} ${Math.abs(variance / 100).toFixed(2)}`}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="close-note" className="text-sm font-medium">Note (optional)</label>
+          <Textarea id="close-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500}
+            placeholder="e.g. explained difference, change handover to safe" />
+        </div>
+
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 flex items-start gap-2">
+          <Info className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
+          <p>Closing stops selling on this register until it is opened again. Variances beyond GH₵ 50.00 are flagged for manager review.</p>
+        </div>
+      </div>
     </FormDialog>
   );
 }

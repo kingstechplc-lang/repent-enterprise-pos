@@ -54,6 +54,7 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
     status: session.status,
     register: session.register.name,
     branch: session.register.branch.name,
+    cashierId: session.user.id,
     cashier: session.user.name,
     closedBy: session.closer?.name ?? null,
     openedAt: session.openedAt,

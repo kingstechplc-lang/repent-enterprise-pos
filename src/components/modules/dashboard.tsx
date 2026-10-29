@@ -104,7 +104,14 @@ export default function DashboardModule() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Open Registers</CardTitle></CardHeader>
+          <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+            <CardTitle className="text-sm font-medium">Open Registers</CardTitle>
+            {data.openRegisters.length > 0 && (
+              <button className="text-xs text-emerald-700 hover:underline" onClick={() => setView('payments')}>
+                Cash-up / close →
+              </button>
+            )}
+          </CardHeader>
           <CardContent>
             {data.openRegisters.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4 text-center">No open registers. Open one from the POS terminal to begin selling.</p>
