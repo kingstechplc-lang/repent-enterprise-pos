@@ -4,7 +4,7 @@
 // Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
-import { formatMoney, parseMoney } from '@/lib/money';
+import { formatMoney, parseMoney, CURRENCY_SYMBOL } from '@/lib/money';
 import { useApp } from '../app/store';
 import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
 import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
   ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
+  Banknote, Smartphone, Landmark,
 } from 'lucide-react';
 
 type Boot = {
@@ -619,6 +620,8 @@ export default function POSModule() {
         <PaymentDialog
           open
           onOpenChange={setPayOpen} total={totals.total}
+          itemCount={cart.reduce((s, l) => s + l.qty, 0)}
+          subtotal={totals.subtotal} discount={totals.discount}
           methods={boot.paymentMethods} loyaltyRedeemAmount={loyaltyRedeem * boot.loyalty.pointValueMinor}
           submitting={submitting} online={online}
           onSubmit={submitSale}
@@ -748,9 +751,9 @@ function RegisterGate({ registers, shopName, onOpened }: { registers: { id: stri
 
 // ======================= Payment dialog =======================
 function PaymentDialog({
-  open, onOpenChange, total, methods, loyaltyRedeemAmount, onSubmit, submitting, online,
+  open, onOpenChange, total, itemCount, subtotal, discount, methods, loyaltyRedeemAmount, onSubmit, submitting, online,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; total: number;
+  open: boolean; onOpenChange: (o: boolean) => void; total: number; itemCount: number; subtotal: number; discount: number;
   methods: Boot['paymentMethods']; loyaltyRedeemAmount: number;
   onSubmit: (payments: any[]) => Promise<void>; submitting: boolean; online: boolean;
 }) {
@@ -758,15 +761,67 @@ function PaymentDialog({
     const remaining = Math.max(0, total - loyaltyRedeemAmount);
     return remaining > 0 ? [{ method: 'CASH', amount: remaining }] : [];
   });
+  const [activeIdx, setActiveIdx] = useState(0);
   const { toast } = useToast();
 
+  const available = methods.filter((m) => online || m.allowOffline);
   const paid = rows.reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
   const remaining = total - paid;
+  const active = rows[activeIdx];
   const cashTendered = rows.filter((r) => r.method === 'CASH').reduce((s, r) => s + (r.tendered ?? r.amount), 0);
   const nonCashPaid = rows.filter((r) => r.method !== 'CASH').reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
   const changeDue = Math.max(0, cashTendered - (total - nonCashPaid));
+  // What the active row still owes: total minus loyalty minus everything already allocated elsewhere.
+  const dueForActive = active
+    ? Math.max(0, total - loyaltyRedeemAmount - rows.filter((_, i) => i !== activeIdx).reduce((s, r) => s + r.amount, 0))
+    : 0;
+  const activeMeta = active ? methods.find((m) => m.type === active.method) : undefined;
 
   const setRow = (i: number, patch: any) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+
+  function methodIcon(type: string) {
+    switch (type) {
+      case 'CASH': return <Banknote className="h-5 w-5" />;
+      case 'MOMO': return <Smartphone className="h-5 w-5" />;
+      case 'CARD': return <CreditCard className="h-5 w-5" />;
+      case 'BANK': return <Landmark className="h-5 w-5" />;
+      default: return <Wallet className="h-5 w-5" />;
+    }
+  }
+
+  function pickMethod(type: string) {
+    const existing = rows.findIndex((r) => r.method === type);
+    if (existing >= 0) { setActiveIdx(existing); return; }
+    if (remaining > 0) {
+      setRows((rs) => [...rs, { method: type, amount: remaining }]);
+      setActiveIdx(rows.length);
+      return;
+    }
+    // Fully allocated — switch the active row over to the picked method.
+    setRow(activeIdx, { method: type, reference: undefined, tendered: undefined });
+  }
+
+  function addSplit() {
+    if (remaining <= 0) return;
+    const used = new Set(rows.map((r) => r.method));
+    const next = available.find((m) => !used.has(m.type)) ?? available[0];
+    if (!next) return;
+    setRows((rs) => [...rs, { method: next.type, amount: remaining }]);
+    setActiveIdx(rows.length);
+  }
+
+  function removeRow(i: number) {
+    setRows((rs) => rs.filter((_, idx) => idx !== i));
+    setActiveIdx(0);
+  }
+
+  /** Cash tendered on the active cash row — the allocated amount clamps to what this row owes. */
+  function setCashReceived(minor: number) {
+    const othersPaid = rows.filter((_, idx) => idx !== activeIdx).reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
+    setRow(activeIdx, { tendered: minor, amount: Math.max(0, Math.min(minor, total - othersPaid)) });
+  }
+
+  const QUICK_AMOUNTS = [2000, 5000, 10000, 20000]; // GH₵ 20 / 50 / 100 / 200
 
   function submit() {
     if (paid !== total) {
@@ -792,83 +847,151 @@ function PaymentDialog({
           title="Take payment"
           icon={<Wallet className="h-5 w-5" />}
           tone="green"
-          description={<>Total <span className="font-semibold text-white">{formatMoney(total)}</span>{loyaltyRedeemAmount > 0 && <> · loyalty covers {formatMoney(loyaltyRedeemAmount)}</>}</>}
+          description={<>{itemCount} item{itemCount === 1 ? '' : 's'} · <span className="font-semibold text-white">{formatMoney(total)}</span> due</>}
         />
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3" style={{ scrollbarWidth: 'thin' }}>
-          {rows.map((row, i) => {
-            const method = methods.find((m) => m.type === row.method);
-            return (
-              <div key={i} className="rounded-lg border p-3 space-y-2 bg-muted/30">
-                <div className="flex gap-2">
-                  <Select value={row.method} onValueChange={(v) => setRow(i, { method: v, reference: undefined })}>
-                    <SelectTrigger className="bg-background flex-1" aria-label="Payment method"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {methods.filter((m) => online || m.allowOffline).map((m) => (
-                        <SelectItem key={m.id} value={m.type}>{m.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {rows.length > 1 && (
-                    <Button variant="ghost" size="icon" onClick={() => setRows((rs) => rs.filter((_, idx) => idx !== i))} aria-label="Remove payment">
-                      <X className="h-4 w-4" />
-                    </Button>
-                  )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-5" style={{ scrollbarWidth: 'thin' }}>
+          {/* Applied payments — only in split mode */}
+          {rows.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payments applied</p>
+              {rows.map((r, i) => (
+                <div
+                  key={i}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${i === activeIdx ? 'border-emerald-600 bg-emerald-50' : 'bg-card'}`}
+                >
+                  <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-sm" onClick={() => setActiveIdx(i)}>
+                    <span className="text-muted-foreground">{methodIcon(r.method)}</span>
+                    <span className="truncate">{methods.find((m) => m.type === r.method)?.name ?? r.method}</span>
+                    <span className="ml-auto whitespace-nowrap font-medium tabular-nums">{formatMoney(r.amount)}</span>
+                  </button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => removeRow(i)} aria-label="Remove payment">
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-xs">Amount</Label>
-                    <MoneyInput value={row.amount} onChange={(v) => setRow(i, { amount: v })} />
-                  </div>
-                  {row.method === 'CASH' && (
-                    <div>
-                      <Label className="text-xs">Cash received</Label>
-                      <MoneyInput
-                        value={row.tendered ?? row.amount}
-                        onChange={(v) => {
-                          const othersPaid = rows.filter((_, idx) => idx !== i).reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
-                          setRow(i, { tendered: v, amount: Math.max(0, Math.min(v, total - othersPaid)) });
-                        }}
-                      />
-                    </div>
-                  )}
-                  {(row.method === 'CARD' || row.method === 'MOMO' || row.method === 'BANK') && (
-                    <div>
-                      <Label className="text-xs">Reference / approval code</Label>
-                      <Input value={row.reference ?? ''} onChange={(e) => setRow(i, { reference: e.target.value })} placeholder="e.g. MP-240817.1432.A1B2" />
-                    </div>
-                  )}
-                </div>
-                {method?.requiresReference === true && (
-                  <p className="text-[11px] text-muted-foreground">Recorded as pending verification — reconciled against the provider statement.</p>
-                )}
+              ))}
+            </div>
+          )}
+
+          {/* Payment method tiles */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment method</p>
+            <div className="grid grid-cols-2 gap-3">
+              {available.map((m) => {
+                const selected = active?.method === m.type;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => pickMethod(m.type)}
+                    aria-pressed={selected}
+                    className={`flex h-14 items-center gap-2.5 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                      selected ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'bg-card hover:bg-muted/50'
+                    }`}
+                  >
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${selected ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground'}`}>
+                      {methodIcon(m.type)}
+                    </span>
+                    <span className="truncate text-left">{m.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active payment editor */}
+          {active && active.method === 'CASH' ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cash received</p>
+              <MoneyInput
+                value={active.tendered ?? active.amount}
+                onChange={setCashReceived}
+                className="h-12 text-2xl font-bold tabular-nums"
+              />
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCashReceived(dueForActive)}
+                  className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
+                >
+                  Exact
+                </button>
+                {QUICK_AMOUNTS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setCashReceived(q)}
+                    className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
+                  >
+                    {CURRENCY_SYMBOL} {q / 100}
+                  </button>
+                ))}
               </div>
-            );
-          })}
+              {changeDue > 0 && (
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-emerald-50 px-4 py-3.5">
+                  <span className="text-sm font-medium">Change due</span>
+                  <span className="text-lg font-bold tabular-nums text-emerald-700">{formatMoney(changeDue)}</span>
+                </div>
+              )}
+            </div>
+          ) : active ? (
+            <div className="space-y-3">
+              {rows.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Amount towards this sale</Label>
+                  <MoneyInput
+                    value={active.amount}
+                    onChange={(v) => setRow(activeIdx, { amount: Math.max(0, Math.min(v, remaining + active.amount)) })}
+                  />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Reference / approval code</Label>
+                <Input
+                  value={active.reference ?? ''}
+                  onChange={(e) => setRow(activeIdx, { reference: e.target.value })}
+                  placeholder="e.g. MP-240817.1432.A1B2"
+                />
+              </div>
+              {activeMeta?.requiresReference === true && (
+                <p className="text-[11px] text-muted-foreground">Recorded as pending verification — reconciled against the provider statement.</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Loyalty covers this sale in full — confirm to complete.</p>
+          )}
+
           {remaining > 0 && (
-            <Button variant="outline" className="w-full" onClick={() => setRows((rs) => [...rs, { method: 'MOMO', amount: remaining }])}>
+            <Button variant="outline" className="w-full" onClick={addSplit}>
               <ArrowRightLeft className="h-4 w-4 mr-2" />Split payment — add {formatMoney(remaining)}
             </Button>
           )}
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Allocated</span>
-            <span className={`font-semibold ${paid === total ? 'text-emerald-700' : 'text-amber-600'}`}>{formatMoney(paid)} / {formatMoney(total)}</span>
+
+          {/* Totals breakdown */}
+          <div className="space-y-1 border-t pt-3 text-sm">
+            <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span className="tabular-nums">{formatMoney(subtotal)}</span></div>
+            {discount > 0 && <div className="flex justify-between text-emerald-700"><span>Discounts</span><span className="tabular-nums">−{formatMoney(discount)}</span></div>}
+            {loyaltyRedeemAmount > 0 && <div className="flex justify-between text-emerald-700"><span>Loyalty</span><span className="tabular-nums">−{formatMoney(loyaltyRedeemAmount)}</span></div>}
+            <div className="flex justify-between pt-1 text-base font-bold"><span>Total due</span><span className="tabular-nums">{formatMoney(total)}</span></div>
           </div>
-          {changeDue > 0 && (
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Change due</span>
-              <span className="font-semibold">{formatMoney(changeDue)}</span>
-            </div>
-          )}
         </div>
 
         <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
-          <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
-            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={submit} disabled={submitting || paid !== total}>
-              {submitting ? 'Processing…' : <><CheckCircle2 className="h-4 w-4 mr-1.5" />Complete sale</>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Back to sale</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 sm:min-w-64"
+              onClick={submit}
+              disabled={submitting || paid !== total}
+            >
+              {submitting ? 'Processing…' : (
+                <>
+                  <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                  {changeDue > 0 ? `Confirm — change ${formatMoney(changeDue)}` : 'Complete sale'}
+                </>
+              )}
             </Button>
-          </DialogFooter>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

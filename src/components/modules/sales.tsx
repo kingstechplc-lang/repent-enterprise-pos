@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
-  PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money,
+  PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
   StatusBadge, formatDate, formatQty, EmptyState, useList, PaginationBar, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
@@ -18,8 +18,12 @@ import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Receipt, Printer, Undo2, Loader2, CalendarRange, Store, User, CreditCard, Wallet } from 'lucide-react';
+import {
+  Receipt, Printer, Undo2, Loader2, CalendarRange, Store, User, CreditCard, Wallet,
+  CheckCircle2, CalendarClock, Users, Ban, Clock3, ShoppingBag,
+} from 'lucide-react';
 
 // ============================== Types =====================================
 
@@ -67,7 +71,8 @@ export type SaleDetail = {
   changeDue: number;
   loyaltyPointsEarned: number;
   loyaltyPointsRedeemed: number;
-  branch: { id: string; name: string; code: string };
+  branch: { id: string; name: string; code: string; address?: string | null; phone?: string | null };
+  storefrontName: string | null;
   cashier: { id: string; name: string };
   customer: { id: string; code: string; name: string; phone: string | null; email: string | null } | null;
   registerSession: {
@@ -123,6 +128,13 @@ const REFUND_METHOD_LABELS: Record<string, string> = {
   ORIGINAL_METHOD: 'Original payment method',
 };
 
+const METHOD_LABELS: Record<string, string> = {
+  CASH: 'Cash',
+  MOMO: 'Mobile money',
+  CARD: 'Card',
+  BANK: 'Bank transfer',
+};
+
 const CONDITION_LABELS: Record<string, string> = {
   GOOD: 'Good — resellable',
   DAMAGED: 'Damaged',
@@ -143,6 +155,9 @@ function PrintStyles() {
         }
         @page { margin: 8mm; }
       }
+      /* Receipt paper is always white — pin legible text colors even in dark mode. */
+      #receipt-print { color: #1f2937; }
+      #receipt-print .text-muted-foreground { color: #6b7280; }
       .receipt-print { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     `}</style>
   );
@@ -153,6 +168,53 @@ function receiptHeader(title: string, orgName: string): React.ReactNode {
     <div className="text-center">
       <p className="text-sm font-bold uppercase tracking-wide">{orgName}</p>
       <p className="text-xs">{title}</p>
+    </div>
+  );
+}
+
+/** Relative time like "5 days ago" for the metadata panel. */
+function timeAgo(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0) return formatDate(iso);
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} hour${hr === 1 ? '' : 's'} ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day} day${day === 1 ? '' : 's'} ago`;
+  return formatDate(iso, false);
+}
+
+/** Status pill with leading icon — green check for completed, amber for returns, red for voids. */
+function StatusPill({ status }: { status: string }) {
+  const cfg: Record<string, { cls: string; icon: React.ReactNode }> = {
+    COMPLETED: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: <CheckCircle2 className="h-3.5 w-3.5" /> },
+    PARTIALLY_RETURNED: { cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: <Undo2 className="h-3.5 w-3.5" /> },
+    RETURNED: { cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: <Undo2 className="h-3.5 w-3.5" /> },
+    VOID: { cls: 'bg-rose-50 text-rose-700 border-rose-200', icon: <Ban className="h-3.5 w-3.5" /> },
+    CANCELLED: { cls: 'bg-rose-50 text-rose-700 border-rose-200', icon: <Ban className="h-3.5 w-3.5" /> },
+  };
+  const c = cfg[status] ?? { cls: 'bg-slate-100 text-slate-700 border-slate-200', icon: <Clock3 className="h-3.5 w-3.5" /> };
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${c.cls}`}>
+      {c.icon}{status.replaceAll('_', ' ').toLowerCase()}
+    </span>
+  );
+}
+
+/** Metadata row for the right-hand panel: icon chip + caps label + value. */
+function MetaRow({ icon, label, value, sub }: {
+  icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="truncate text-sm font-medium">{value}</p>
+        {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
+      </div>
     </div>
   );
 }
@@ -194,154 +256,190 @@ export function SaleDetailDialog({
 
   const anyReturnable = !!sale?.lines.some((l) => l.returnableQty > 0);
   const returnAllowed = canRefund && anyReturnable && (sale?.status === 'COMPLETED' || sale?.status === 'PARTIALLY_RETURNED');
+  const totalUnits = sale?.lines.reduce((s, l) => s + l.qty, 0) ?? 0;
 
   return (
     <>
-      <FormDialog
-        open={open && !returnOpen}
-        onOpenChange={onOpenChange}
-        title={`Receipt ${sale?.code ?? ''}`}
-        description={sale ? `${formatDate(sale.createdAt)} · ${sale.branch.name}` : undefined}
-        size="receipt"
-        icon={<Receipt className="h-5 w-5" />}
-        footer={
-          sale ? (
-            <>
-              <Button variant="outline" onClick={() => window.print()}>
-                <Printer className="h-4 w-4" /> Print
-              </Button>
-              {canRefund && (
-                <Button variant="destructive" disabled={!returnAllowed} onClick={() => setReturnOpen(true)}>
-                  <Undo2 className="h-4 w-4" /> New Return
-                </Button>
-              )}
-            </>
-          ) : null
-        }
-      >
-        <PrintStyles />
-        {loading && !sale ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">Loading receipt…</p>
-        ) : sale ? (
-          <div id="receipt-print" className="receipt-print rounded-lg border bg-white p-4 text-sm">
-            {receiptHeader('SALES RECEIPT', org?.name ?? 'Repent Enterprise')}
-            <Separator className="my-3" />
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-              <p className="font-semibold">Receipt: {sale.code}</p>
-              <p className="text-right">Date: {formatDate(sale.createdAt)}</p>
-              <p><Store className="inline h-3.5 w-3.5 mr-1" />{sale.branch.name}</p>
-              <p className="text-right"><User className="inline h-3.5 w-3.5 mr-1" />{sale.cashier.name}</p>
-              <p>Channel: {sale.channel.toLowerCase()}</p>
-              <p className="text-right flex items-center justify-end gap-1">Status: <StatusBadge status={sale.status} /></p>
-              {sale.customer && (
-                <>
-                  <p className="col-span-1">Customer: <span className="font-medium">{sale.customer.name}</span></p>
-                  <p className="text-right">{sale.customer.phone ?? ''}</p>
-                </>
-              )}
-            </div>
-            <Separator className="my-3" />
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="py-1 font-medium">Item</th>
-                  <th className="py-1 font-medium text-center">Qty</th>
-                  <th className="py-1 font-medium text-right">Price</th>
-                  <th className="py-1 font-medium text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sale.lines.map((l) => (
-                  <tr key={l.id} className="border-b last:border-0 align-top">
-                    <td className="py-1.5">
-                      <p className="font-medium">{l.productName}</p>
-                      <p className="text-muted-foreground">
-                        {l.sku}
-                        {l.qtyReturned > 0 && <span className="text-amber-700"> · {l.qtyReturned} returned</span>}
-                        {l.returnableQty > 0 && <span className="text-emerald-700"> · {l.returnableQty} returnable</span>}
-                      </p>
-                    </td>
-                    <td className="py-1.5 text-center tabular-nums">{formatQty(l.qty)}</td>
-                    <td className="py-1.5 text-right tabular-nums"><Money minor={l.unitPrice} /></td>
-                    <td className="py-1.5 text-right tabular-nums font-medium"><Money minor={l.lineTotal} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <Separator className="my-3" />
-            <div className="space-y-1 text-xs">
-              <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums"><Money minor={sale.subtotal} /></span></div>
-              {sale.discountTotal > 0 && <div className="flex justify-between text-rose-700"><span>Discount</span><span className="tabular-nums">−<Money minor={sale.discountTotal} /></span></div>}
-              {sale.taxTotal > 0 && <div className="flex justify-between"><span>Tax</span><span className="tabular-nums"><Money minor={sale.taxTotal} /></span></div>}
-              <div className="flex justify-between font-semibold text-sm"><span>Total</span><span className="tabular-nums"><Money minor={sale.total} /></span></div>
-              {sale.returnedTotal > 0 && (
-                <>
-                  <div className="flex justify-between text-amber-700"><span>Refunded</span><span className="tabular-nums">−<Money minor={sale.returnedTotal} /></span></div>
-                  <div className="flex justify-between font-medium"><span>Net after refunds</span><span className="tabular-nums"><Money minor={sale.netTotal} /></span></div>
-                </>
-              )}
-            </div>
-            <Separator className="my-3" />
-            <div className="text-xs space-y-1">
-              <p className="font-medium flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" /> Payments</p>
-              {sale.payments.map((p) => (
-                <div key={p.id} className="flex items-center justify-between">
-                  <span>{p.method}{p.reference ? ` · ref ${p.reference}` : ''}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="tabular-nums"><Money minor={p.amount} /></span>
-                    <StatusBadge status={p.status} />
-                  </span>
-                </div>
-              ))}
-              {sale.changeDue > 0 && <p className="text-muted-foreground">Change given: <Money minor={sale.changeDue} /></p>}
-              {sale.loyaltyPointsEarned > 0 && <p className="text-muted-foreground">Loyalty earned: {sale.loyaltyPointsEarned} pts</p>}
-              {sale.loyaltyPointsRedeemed > 0 && <p className="text-muted-foreground">Loyalty redeemed: {sale.loyaltyPointsRedeemed} pts</p>}
-            </div>
-            {sale.returns.length > 0 && (
+      <Dialog open={open && !returnOpen} onOpenChange={onOpenChange}>
+        <DialogContent className="flex max-h-[92vh] w-full sm:max-w-3xl md:max-w-4xl flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+          <GradientHeader
+            title={`Sale ${sale?.code ?? ''}`}
+            description={sale ? `${sale.branch.name} · ${formatDate(sale.createdAt)}` : undefined}
+            icon={<Receipt className="h-5 w-5" />}
+          />
+          <PrintStyles />
+
+          <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[1.2fr_1fr]" style={{ scrollbarWidth: 'thin' }}>
+            {loading && !sale ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">Loading receipt…</p>
+            ) : sale ? (
               <>
-                <Separator className="my-3" />
-                <div className="text-xs space-y-2">
-                  <p className="font-medium">Returns on this receipt</p>
-                  {sale.returns.map((r) => (
-                    <div key={r.id} className="rounded border p-2">
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <p className="font-semibold">{r.code}</p>
-                        <span className="tabular-nums">−<Money minor={r.refundTotal} /></span>
+                {/* ============ Left column — printable receipt ============ */}
+                <div id="receipt-print" className="receipt-print bg-white p-5 sm:p-6 text-sm">
+                  <div className="text-center">
+                    <p className="text-sm font-bold uppercase tracking-widest">{org?.name ?? 'Repent Enterprise'}</p>
+                    {sale.storefrontName && <p className="text-xs text-muted-foreground mt-0.5">{sale.storefrontName}</p>}
+                    <p className="text-xs text-muted-foreground">{sale.branch.name}{sale.branch.address ? ` · ${sale.branch.address}` : ''}</p>
+                    {sale.branch.phone && <p className="text-xs text-muted-foreground">Tel: {sale.branch.phone}</p>}
+                  </div>
+                  <Separator className="my-3" />
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Receipt</span><span className="font-semibold">{sale.code}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Date</span><span className="font-medium">{formatDate(sale.createdAt)}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Cashier</span><span className="font-medium">{sale.cashier.name}</span></div>
+                    <div className="flex justify-between gap-3"><span className="text-muted-foreground">Customer</span><span className="font-medium">{sale.customer?.name ?? 'Walk-in'}</span></div>
+                  </div>
+                  <Separator className="my-3" />
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th className="py-1 font-medium">Item</th>
+                        <th className="py-1 font-medium text-center">Qty</th>
+                        <th className="py-1 font-medium text-right">Price</th>
+                        <th className="py-1 font-medium text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sale.lines.map((l) => (
+                        <tr key={l.id} className="border-b last:border-0 align-top">
+                          <td className="py-1.5">
+                            <p className="font-medium">{l.productName}</p>
+                            <p className="text-muted-foreground">
+                              {l.sku}
+                              {l.qtyReturned > 0 && <span className="text-amber-700"> · {l.qtyReturned} returned</span>}
+                              {l.returnableQty > 0 && <span className="text-emerald-700"> · {l.returnableQty} returnable</span>}
+                            </p>
+                          </td>
+                          <td className="py-1.5 text-center tabular-nums">{formatQty(l.qty)}</td>
+                          <td className="py-1.5 text-right tabular-nums"><Money minor={l.unitPrice} /></td>
+                          <td className="py-1.5 text-right tabular-nums font-medium"><Money minor={l.lineTotal} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="my-3 border-t border-dashed" />
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums"><Money minor={sale.subtotal} /></span></div>
+                    {sale.discountTotal > 0 && <div className="flex justify-between text-rose-700"><span>Discount</span><span className="tabular-nums">−<Money minor={sale.discountTotal} /></span></div>}
+                    {sale.taxTotal > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span className="tabular-nums"><Money minor={sale.taxTotal} /></span></div>}
+                    <div className="flex justify-between text-sm font-bold pt-1"><span>TOTAL</span><span className="tabular-nums"><Money minor={sale.total} /></span></div>
+                  </div>
+                  <div className="my-3 border-t border-dashed" />
+                  <div className="text-xs space-y-1">
+                    {sale.payments.map((p) => (
+                      <div key={p.id}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">Paid ({METHOD_LABELS[p.method] ?? p.method.toLowerCase()})</span>
+                          <span className="tabular-nums font-medium"><Money minor={p.amount} /></span>
+                        </div>
+                        {p.reference && <p className="text-right text-[10px] text-muted-foreground">ref {p.reference}</p>}
+                        {p.status !== 'COMPLETED' && (
+                          <p className="flex justify-end"><StatusBadge status={p.status} /></p>
+                        )}
                       </div>
-                      <p className="text-muted-foreground">
-                        {formatDate(r.createdAt)} · {REFUND_METHOD_LABELS[r.refundMethod] ?? r.refundMethod} · by {r.userName ?? '—'}
-                        {r.approverName ? ` (approved by ${r.approverName})` : ''}
-                      </p>
-                      <p className="text-muted-foreground">{r.reason}</p>
-                      <ul className="mt-1 space-y-0.5">
-                        {r.lines.map((rl) => (
-                          <li key={rl.id}>
-                            {rl.qty} × {rl.productName} — <Money minor={rl.lineTotal} /> · {rl.condition.toLowerCase()}{rl.restock ? ' · restocked' : ' · not restocked'}
-                          </li>
+                    ))}
+                    {sale.changeDue > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Change given</span><span className="tabular-nums"><Money minor={sale.changeDue} /></span></div>}
+                    {sale.loyaltyPointsEarned > 0 && <p className="text-muted-foreground">Loyalty earned: {sale.loyaltyPointsEarned} pts</p>}
+                    {sale.loyaltyPointsRedeemed > 0 && <p className="text-muted-foreground">Loyalty redeemed: {sale.loyaltyPointsRedeemed} pts</p>}
+                    {sale.returnedTotal > 0 && (
+                      <>
+                        <div className="flex justify-between text-amber-700"><span>Refunded</span><span className="tabular-nums">−<Money minor={sale.returnedTotal} /></span></div>
+                        <div className="flex justify-between font-medium"><span>Net after refunds</span><span className="tabular-nums"><Money minor={sale.netTotal} /></span></div>
+                      </>
+                    )}
+                  </div>
+                  {sale.returns.length > 0 && (
+                    <>
+                      <div className="my-3 border-t border-dashed" />
+                      <div className="text-xs space-y-2">
+                        <p className="font-medium">Returns on this receipt</p>
+                        {sale.returns.map((r) => (
+                          <div key={r.id} className="rounded border p-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <p className="font-semibold">{r.code}</p>
+                              <span className="tabular-nums">−<Money minor={r.refundTotal} /></span>
+                            </div>
+                            <p className="text-muted-foreground">
+                              {formatDate(r.createdAt)} · {REFUND_METHOD_LABELS[r.refundMethod] ?? r.refundMethod} · by {r.userName ?? '—'}
+                              {r.approverName ? ` (approved by ${r.approverName})` : ''}
+                            </p>
+                            <p className="text-muted-foreground">{r.reason}</p>
+                            <ul className="mt-1 space-y-0.5">
+                              {r.lines.map((rl) => (
+                                <li key={rl.id}>
+                                  {rl.qty} × {rl.productName} — <Money minor={rl.lineTotal} /> · {rl.condition.toLowerCase()}{rl.restock ? ' · restocked' : ' · not restocked'}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         ))}
-                      </ul>
+                      </div>
+                    </>
+                  )}
+                  <div className="my-3 border-t border-dashed" />
+                  <p className="text-center text-xs italic text-muted-foreground">Thank you for shopping with us!</p>
+                  <p className="mt-1 text-center text-[10px] text-muted-foreground">{org?.receiptFooter ?? 'Developed and Powered by KINGTECH PLC'}</p>
+                  <p className="mt-2 text-center text-muted-foreground">• • •</p>
+                </div>
+
+                {/* ============ Right column — transaction metadata ============ */}
+                <aside className="flex flex-col gap-5 border-t bg-muted/40 p-5 sm:p-6 md:border-t-0 md:border-l">
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusPill status={sale.status} />
+                    <span className="whitespace-nowrap text-xs text-muted-foreground">{timeAgo(sale.createdAt)}</span>
+                  </div>
+                  <div className="space-y-4">
+                    <MetaRow icon={<User className="h-4 w-4" />} label="Cashier" value={sale.cashier.name} />
+                    <MetaRow icon={<Store className="h-4 w-4" />} label="Branch" value={sale.branch.name} />
+                    {sale.storefrontName && <MetaRow icon={<ShoppingBag className="h-4 w-4" />} label="Shop" value={sale.storefrontName} />}
+                    <MetaRow icon={<Users className="h-4 w-4" />} label="Customer" value={sale.customer?.name ?? 'Walk-in customer'} />
+                    <MetaRow icon={<CalendarClock className="h-4 w-4" />} label="Created" value={formatDate(sale.createdAt)} />
+                    {sale.channel !== 'RETAIL' && (
+                      <MetaRow icon={<CreditCard className="h-4 w-4" />} label="Channel" value={sale.channel.toLowerCase()} />
+                    )}
+                    {sale.registerSession && (
+                      <MetaRow
+                        icon={<Wallet className="h-4 w-4" />} label="Register"
+                        value={sale.registerSession.registerName}
+                        sub={<>Operator {sale.registerSession.operatorName} · <StatusBadge status={sale.registerSession.status} /></>}
+                      />
+                    )}
+                  </div>
+                  {sale.note && (
+                    <div className="rounded-lg border bg-background p-3 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Note: </span>{sale.note}
                     </div>
-                  ))}
-                </div>
+                  )}
+                  <div className="mt-auto flex items-center justify-between gap-3 rounded-xl border bg-background p-4 shadow-sm">
+                    <span className="text-sm text-muted-foreground">
+                      {sale.lines.length} line{sale.lines.length === 1 ? '' : 's'} · {formatQty(totalUnits)} unit{totalUnits === 1 ? '' : 's'}
+                    </span>
+                    <span className="text-lg font-bold tabular-nums"><Money minor={sale.total} /></span>
+                  </div>
+                </aside>
               </>
-            )}
-            {sale.registerSession && (
-              <>
-                <Separator className="my-3" />
-                <div className="text-xs space-y-0.5">
-                  <p className="font-medium flex items-center gap-1"><Wallet className="h-3.5 w-3.5" /> Register session</p>
-                  <p>{sale.registerSession.registerName} · operator {sale.registerSession.operatorName} · <StatusBadge status={sale.registerSession.status} /></p>
-                  <p className="text-muted-foreground">
-                    Session takings — cash <Money minor={sale.registerSession.totals.cash} /> · card <Money minor={sale.registerSession.totals.card} /> · momo <Money minor={sale.registerSession.totals.momo} /> · bank <Money minor={sale.registerSession.totals.bank} />
-                  </p>
-                </div>
-              </>
-            )}
-            <Separator className="my-3" />
-            <p className="text-center text-[11px] text-muted-foreground">{org?.receiptFooter ?? 'Developed and Powered by KINGSTECH PLC'}</p>
+            ) : null}
           </div>
-        ) : null}
-      </FormDialog>
+
+          <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
+            <DialogFooter>
+              {sale && (
+                <>
+                  <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+                  <Button variant="outline" onClick={() => window.print()}>
+                    <Printer className="h-4 w-4" /> Print
+                  </Button>
+                  {canRefund && (
+                    <Button variant="destructive" disabled={!returnAllowed} onClick={() => setReturnOpen(true)}>
+                      <Undo2 className="h-4 w-4" /> Refund items
+                    </Button>
+                  )}
+                </>
+              )}
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <ReturnFormDialog
         saleId={saleId}

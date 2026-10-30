@@ -113,8 +113,9 @@ export function DataTable<T extends { id: string }>({
 }
 
 /** Money input working in minor units. Displays major units. */
-export function MoneyInput({ value, onChange, placeholder, id, autoFocus, disabled }: {
+export function MoneyInput({ value, onChange, placeholder, id, autoFocus, disabled, className }: {
   value: number; onChange: (minor: number) => void; placeholder?: string; id?: string; autoFocus?: boolean; disabled?: boolean;
+  className?: string;
 }) {
   const [text, setText] = useState(value ? (value / 100).toString() : '');
   const [prevValue, setPrevValue] = useState(value);
@@ -126,6 +127,7 @@ export function MoneyInput({ value, onChange, placeholder, id, autoFocus, disabl
   return (
     <Input
       id={id} inputMode="decimal" placeholder={placeholder ?? '0.00'} value={text} autoFocus={autoFocus} disabled={disabled}
+      className={className}
       onChange={(e) => { setText(e.target.value); onChange(parseMoney(e.target.value)); }}
     />
   );

@@ -11,7 +11,8 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
   const sale = await db.sale.findFirst({
     where: { id, orgId },
     include: {
-      branch: { select: { id: true, name: true, code: true } },
+      branch: { select: { id: true, name: true, code: true, address: true, phone: true } },
+      storefront: { select: { id: true, name: true } },
       user: { select: { id: true, name: true } },
       customer: { select: { id: true, code: true, name: true, phone: true, email: true } },
       registerSession: {
@@ -60,7 +61,8 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
     costTotal: sale.costTotal,
     loyaltyPointsEarned: sale.loyaltyPointsEarned,
     loyaltyPointsRedeemed: sale.loyaltyPointsRedeemed,
-    branch: sale.branch,
+    branch: { ...sale.branch, address: sale.branch.address ?? null, phone: sale.branch.phone ?? null },
+    storefrontName: sale.storefront?.name ?? null,
     cashier: sale.user,
     customer: sale.customer,
     registerSession: sale.registerSession
