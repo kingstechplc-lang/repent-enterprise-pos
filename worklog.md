@@ -561,3 +561,28 @@ Durable prevention (so this never recurs):
 
 Verification:
 - Vercel API: dpl_6eZ86HR1 READY (author 254583524+kingstechplc-lang@users.noreply.github.com, commit 5750fd5); old blocked dpl_CpwJYAYr superseded. Production smoke: HTTP 200, title "Repent Enterprise — POS & Retail Management System". No app code changed — no re-E2E required; the worklog+package.json commit below triggers one final auto-deploy to prove the pipeline end-to-end.
+
+Task 23 (2026-10-31): Sales History receipt paper floating layout + multi-page print fix
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User reported the receipt in the Sales History dialog "not displaying properly — left side, bottom and top attached to the dialog" (screenshot: SALES_RECEIPT NOT RESPONSIVE.png).
+
+Root cause:
+- In the Task 21 redesign, #receipt-print (bg-white) WAS the left grid cell of the dialog body — the white paper stretched edge-to-edge: touching the dialog's left border, starting flush under the gradient header, and running to the bottom of the scroll area. VLM analysis of the user screenshot confirmed zero margins on left/top/bottom; only the right (against the metadata divider) looked OK.
+
+Fix (dialog UI, sales.tsx SaleDetailDialog):
+- Scroll container now carries bg-muted/40 — the whole body area is a gray "desk" (blends with the metadata aside).
+- Receipt paper wrapped in a p-4 sm:p-5 cell and restyled as a floating sheet: rounded-lg border shadow-sm, keeping its p-5 sm:p-6 internal padding. Paper now has margins on ALL sides and sizes to its content (gray space below short receipts), matching the reference POS exactly. Refund-receipt paper already used this pattern.
+- Verified desktop / mobile 390px / TRUE dark mode (theme toggled in-app): paper white with pinned legible text in dark mode, no clipping, metadata column aligned, zero console errors.
+
+Latent print bug found during verification (pre-existing — print CSS byte-identical at 148edca; NOT caused by the layout fix):
+- PDF render of RCP-000012 showed the classic Chromium absolute-positioning print failure: page 1 and page 2 IDENTICAL and truncated — the receipt tail (custom receiptFooter ending "Developed and Powered by KINGTECH PLC" + "• • •") never printed. Cause: legacy print rules absolutely/fixed-position #receipt-print, and Chromium cannot fragment positioned content taller than one page.
+- Fix: new src/lib/print-receipt.ts printReceipt() — clones #receipt-print into a body-level #receipt-print-host in NORMAL FLOW, adds body.receipt-printing, and injects print CSS that hides every other body child (display:none, so no blank pages) and neutralizes all legacy #receipt-print print rules (position static, full width, no border/shadow/padding). Wired into the back-office Print buttons: SaleDetailDialog, refund receipt dialog (sales.tsx), and returns.tsx. POS checkout keeps the global 80mm thermal rules (short receipts; unchanged flow). Ctrl+P falls back to the legacy CSS. Cleanup via afterprint + 30s fallback; lingering state is invisible on screen (all rules print-only) and self-heals on next print.
+
+E2E PRODUCTION (agent-browser, live Neon data, admin login):
+- Dialog: receipt floats with clear margins on all sides, rounded + shadow on gray backdrop, content-sized; metadata column and footer buttons intact; desktop/mobile/dark all clean; zero app console errors.
+- Print button wiring: stubbed window.print, clicked Print → printCalled=true, body.receipt-printing set, host contains a single clone with id receipt-print incl. all items, split-payment refs, full footer, "• • •"; original on-screen DOM untouched.
+- Print output: PDF now ONE page (was 2 duplicated), zero dialog chrome, byte-level text check confirms "Powered by\nKINGTECH PLC\n• • •" prints completely; VLM QA pass on the rendered page.
+- SHIPPED: commits 299395f (floating paper) + d8df1ac (print host) pushed to GitHub main; both auto-deployed READY (dpl_1SrXrs7n, and the d8df1ac deployment). Screenshots: receipt-fixed-desktop.png, receipt-fixed-mobile.png, receipt-fixed-dark.png, receipt-final-verification.png.
+
+Stage Summary:
+- The Sales History receipt now displays as the reference POS intends — a floating white paper sheet on a gray backdrop with breathing room on every side, in every viewport and theme — and back-office receipt reprints now paginate correctly instead of clipping long receipts.
