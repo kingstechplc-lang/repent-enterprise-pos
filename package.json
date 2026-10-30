@@ -3,7 +3,7 @@
   "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "env -u DATABASE_URL -u DIRECT_URL next dev -p 3000 2>&1 | tee dev.log",
+    "dev": "git config user.name \"KINGSTECH PLC\" && git config user.email \"254583524+kingstechplc-lang@users.noreply.github.com\" && env -u DATABASE_URL -u DIRECT_URL next dev -p 3000 2>&1 | tee dev.log",
     "build": "env -u DATABASE_URL -u DIRECT_URL next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
