@@ -333,7 +333,7 @@ export function SaleDetailDialog({
                           <span className="tabular-nums font-medium"><Money minor={p.amount} /></span>
                         </div>
                         {p.reference && <p className="text-right text-[10px] text-muted-foreground">ref {p.reference}</p>}
-                        {p.status !== 'COMPLETED' && (
+                        {p.status !== 'COMPLETED' && p.status !== 'CONFIRMED' && (
                           <p className="flex justify-end"><StatusBadge status={p.status} /></p>
                         )}
                       </div>
