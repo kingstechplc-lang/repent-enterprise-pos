@@ -54,15 +54,27 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user, view, setView } = useApp();
+  const navRef = useRef<HTMLElement>(null);
   const groups = useMemo(() => {
     return NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(user, i.permission)) })).filter((g) => g.items.length > 0);
   }, [user]);
 
+  // Keep the ACTIVE nav item visible whenever the view changes — including
+  // hash navigation / reloads (e.g. landing directly on #/ai) and permission
+  // fallbacks, where the item would otherwise sit highlighted but out of
+  // view. Combined with sticky group labels, the item always shows in its
+  // group context (never looks orphaned above the next group).
+  useEffect(() => {
+    navRef.current
+      ?.querySelector('button[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [view]);
+
   return (
-    <nav aria-label="Main navigation" className="flex flex-col gap-4 py-3">
+    <nav ref={navRef} aria-label="Main navigation" className="flex flex-col gap-4 py-3">
       {groups.map((g) => (
         <div key={g.label}>
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gold-300/80">{g.label}</p>
+          <p className="sticky top-0 z-20 bg-navy-950/95 px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gold-300/80 backdrop-blur-sm">{g.label}</p>
           <ul>
             {g.items.map((item) => {
               const Icon = item.icon;
@@ -269,7 +281,7 @@ export function AppShell() {
         </aside>
 
         {/* Main content — the only scrolling area on desktop */}
-        <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-6" style={{ scrollbarWidth: 'thin' }}>
+        <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-8 sm:pb-12" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
             {/* Keyed wrapper — replays a soft entrance animation on every view switch.
                 lg:h-full gives the wrapper a DEFINITE height so modules that manage
