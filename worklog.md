@@ -586,3 +586,28 @@ E2E PRODUCTION (agent-browser, live Neon data, admin login):
 
 Stage Summary:
 - The Sales History receipt now displays as the reference POS intends — a floating white paper sheet on a gray backdrop with breathing room on every side, in every viewport and theme — and back-office receipt reprints now paginate correctly instead of clipping long receipts.
+
+Task 24 (2026-10-31): Footer breathing room + sidebar navigation consistency (AI Assistant orphaned-item report)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User reported (1) content area almost stuck to the footer, and (2) a "navigation error/inconsistency" on AI Assistant (screenshot: AI ASSISTANT NAV ISSUE.png — sidebar shows AI Assistant floating with NO group label directly above the ADMINISTRATION group).
+
+Root causes (three, stacked):
+1. main had `p-3 sm:p-5 pb-6` — Tailwind cascade puts sm:p-5 AFTER pb-6, so at ≥sm the bottom padding was silently 20px (not the intended 24px).
+2. THE REAL ONE: the keyed module wrapper carried `lg:h-full` (added for POS's internal-scroll height chain). Every OTHER module taller than the viewport OVERFLOWED that forced height, and the overflow PAINTED OVER main's bottom padding — measured gap at full scroll: literally 0px (content flush against the footer; padding useless).
+3. Nav report: when the sidebar is scrolled (or a deep-link like #/ai lands after refresh), the active "AI Assistant" item (last item of the Insights group) rendered without any visible group label — orphaned above "ADMINISTRATION", reading as a nav misfiling. Also nothing re-scrolls the sidebar to the active item after hash navigation/reload.
+
+Fixes (src/components/app/app-shell.tsx):
+- main: `pb-8 sm:pb-12` (32px mobile / 48px desktop) — sm:pb-12 sorts after sm:p-5 so it actually wins.
+- Wrapper `lg:h-full` now POS-ONLY (`view === 'pos'`): POS keeps its definite-height chain (catalog + cart internal scroll verified: pageGrows=false, fits viewport); every other module returns to normal flow so the bottom padding becomes real space. Audit confirmed only POS depends on the wrapper height (other modules' h-full are progress bars / image fills).
+- Sidebar group labels are now `sticky top-0` (navy-950/95 + backdrop blur) — the current group's label is ALWAYS visible while scrolling, in both the desktop sidebar and the mobile Sheet nav; an item can never appear orphaned above the next group.
+- New effect: on every view change (incl. hash navigation / reload / permission fallback) the active nav button scrollIntoView({block:'nearest'}) — deep-linking #/ai or #/settings now auto-reveals the active item in its group context.
+
+E2E PRODUCTION (agent-browser, live Neon data, admin login):
+- Footer: sales page at full scroll — module bottom = main content-box bottom, measured 48px gap to footer (was 0px); AI page 85px visual; POS keeps internal layout with comfortable gap; mobile 32px. VLM QA pass ("clear comfortable margin, nothing touching").
+- Nav: reload on #/ai → sidebar auto-scrolls (scrollTop 786→935-ish) revealing AI Assistant WITH the Insights label visible; reproducing the user's scroll position shows INSIGHTS stuck at top of the sidebar — never orphaned. Deep-link #/settings → Settings item + Administration label auto-revealed. Mobile Sheet nav: all 10 group labels sticky. Clicking Sales History navigates normally; zero console/page errors.
+- Measurement note: initial "-2px gap" reading on the sales table was a false positive — getBoundingClientRect on rows CLIPPED inside the DataTable's internal max-h-[70vh] overflow-auto scroller (geometric ≠ visible); DOM + settled-state VLM both confirm the real 48px gap.
+- Service worker: network-first navigations verified — users get the new shell on next reload (cache only serves offline fallback).
+- SHIPPED: commits e064b6a + 3a359d8 pushed to GitHub main; both deployed READY. Screenshots: nav-footer-verified.png, nav-sticky-label.png, nav-footer-mobile.png, nav-footer-final.png, footer-gap-sales-settled.png, footer-gap-ai-final.png, pos-regression.png.
+
+Stage Summary:
+- Every module's content now ends with real breathing room above the footer (48px desktop / 32px mobile), and the sidebar always shows the active item within its labelled group — including after reloads, deep links, and long scrolls — while POS keeps its internal-scroll layout untouched.
