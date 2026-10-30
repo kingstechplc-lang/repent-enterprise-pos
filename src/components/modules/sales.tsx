@@ -5,6 +5,7 @@
 // Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
+import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
@@ -428,7 +429,7 @@ export function SaleDetailDialog({
               {sale && (
                 <>
                   <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-                  <Button variant="outline" onClick={() => window.print()}>
+                  <Button variant="outline" onClick={printReceipt}>
                     <Printer className="h-4 w-4" /> Print
                   </Button>
                   {canRefund && (
@@ -565,7 +566,7 @@ export function ReturnFormDialog({
         icon={<Undo2 className="h-5 w-5" />}
         footer={
           <>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
+            <Button variant="outline" onClick={printReceipt}><Printer className="h-4 w-4" /> Print</Button>
             <Button onClick={() => { setResult(null); onOpenChange(false); }}>Done</Button>
           </>
         }

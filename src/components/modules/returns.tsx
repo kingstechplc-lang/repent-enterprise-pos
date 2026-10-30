@@ -5,6 +5,7 @@
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, qs, errorMessage } from '@/lib/api-client';
+import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money,
@@ -74,7 +75,7 @@ function ReturnDetailDialog({ row, open, onOpenChange }: { row: ReturnRow | null
       icon={<Undo2 className="h-5 w-5" />}
       footer={
         <>
-          <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
+          <Button variant="outline" onClick={printReceipt}><Printer className="h-4 w-4" /> Print</Button>
           <Button onClick={() => onOpenChange(false)}>Close</Button>
         </>
       }

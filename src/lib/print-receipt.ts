@@ -1,0 +1,82 @@
+/**
+ * Print only the on-screen receipt (element with id="receipt-print").
+ *
+ * Why not pure CSS? The legacy approach (hide everything with
+ * `visibility: hidden`, then absolutely/fixed-position the receipt at the
+ * page origin) cannot fragment: Chromium clips and repeats
+ * absolutely-positioned content that is taller than one printed page, so
+ * long receipts print truncated with the tail missing. This helper instead
+ * clones the receipt into a clean body-level host laid out in normal flow,
+ * which paginates correctly across pages. The on-screen UI is untouched,
+ * and Ctrl+P keeps falling back to the legacy CSS rules.
+ *
+ * Used by the back-office reprint flows (sale detail, refund receipt,
+ * returns). The POS checkout keeps the global 80 mm thermal rules.
+ */
+const HOST_ID = 'receipt-print-host';
+const STYLE_ID = 'receipt-print-host-style';
+
+export function printReceipt(): void {
+  if (typeof window === 'undefined') return;
+  const src = document.getElementById('receipt-print');
+  if (!src) {
+    window.print();
+    return;
+  }
+
+  // Inject the host stylesheet once. Specificity (id + id) and !important
+  // let it override every legacy #receipt-print print rule, including the
+  // global thermal ones in globals.css.
+  if (!document.getElementById(STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = `
+      #${HOST_ID} { display: none; }
+      @media print {
+        html, body { overflow: visible !important; position: static !important; height: auto !important; }
+        body.receipt-printing > *:not(#${HOST_ID}) { display: none !important; }
+        #${HOST_ID} { display: block !important; }
+        #${HOST_ID} > #receipt-print {
+          position: static !important;
+          left: auto !important;
+          top: auto !important;
+          width: 100% !important;
+          max-width: none !important;
+          max-height: none !important;
+          overflow: visible !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: none !important;
+          box-shadow: none !important;
+          border-radius: 0 !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // Clone the receipt into the body-level host so it prints in normal flow.
+  let host = document.getElementById(HOST_ID);
+  if (!host) {
+    host = document.createElement('div');
+    host.id = HOST_ID;
+    document.body.appendChild(host);
+  }
+  host.replaceChildren(src.cloneNode(true));
+  document.body.classList.add('receipt-printing');
+
+  let done = false;
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    document.body.classList.remove('receipt-printing');
+    host.replaceChildren();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  // Last-resort fallback for embedded webviews that never fire afterprint.
+  // A lingering class/host is invisible on screen (all rules are print-only)
+  // and self-heals on the next print, so a generous delay is safe.
+  window.setTimeout(cleanup, 30_000);
+}
