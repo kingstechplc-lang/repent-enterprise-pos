@@ -269,13 +269,14 @@ export function SaleDetailDialog({
           />
           <PrintStyles />
 
-          <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[1.2fr_1fr]" style={{ scrollbarWidth: 'thin' }}>
+          <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 md:grid md:grid-cols-[1.2fr_1fr]" style={{ scrollbarWidth: 'thin' }}>
             {loading && !sale ? (
               <p className="text-sm text-muted-foreground py-8 text-center">Loading receipt…</p>
             ) : sale ? (
               <>
-                {/* ============ Left column — printable receipt ============ */}
-                <div id="receipt-print" className="receipt-print bg-white p-5 sm:p-6 text-sm">
+                {/* ============ Left column — receipt paper floating on gray backdrop ============ */}
+                <div className="p-4 sm:p-5">
+                <div id="receipt-print" className="receipt-print rounded-lg border bg-white p-5 shadow-sm sm:p-6 text-sm">
                   <div className="text-center">
                     <p className="text-sm font-bold uppercase tracking-widest">{org?.name ?? 'Repent Enterprise'}</p>
                     {sale.storefrontName && <p className="text-xs text-muted-foreground mt-0.5">{sale.storefrontName}</p>}
@@ -380,6 +381,7 @@ export function SaleDetailDialog({
                   <p className="text-center text-xs italic text-muted-foreground">Thank you for shopping with us!</p>
                   <p className="mt-1 text-center text-[10px] text-muted-foreground">{org?.receiptFooter ?? 'Developed and Powered by KINGTECH PLC'}</p>
                   <p className="mt-2 text-center text-muted-foreground">• • •</p>
+                </div>
                 </div>
 
                 {/* ============ Right column — transaction metadata ============ */}
