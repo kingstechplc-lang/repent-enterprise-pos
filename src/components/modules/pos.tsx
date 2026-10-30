@@ -764,7 +764,12 @@ function PaymentDialog({
   const [activeIdx, setActiveIdx] = useState(0);
   const { toast } = useToast();
 
-  const available = methods.filter((m) => online || m.allowOffline);
+  // Canonical tile order (Cash, Mobile Money, Card, Bank) like the reference POS;
+  // any custom methods keep their configured order after the core four.
+  const CANONICAL: Record<string, number> = { CASH: 0, MOMO: 1, CARD: 2, BANK: 3 };
+  const available = methods
+    .filter((m) => online || m.allowOffline)
+    .sort((a, b) => (CANONICAL[a.type] ?? 99) - (CANONICAL[b.type] ?? 99));
   const paid = rows.reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
   const remaining = total - paid;
   const active = rows[activeIdx];
@@ -906,7 +911,7 @@ function PaymentDialog({
               <MoneyInput
                 value={active.tendered ?? active.amount}
                 onChange={setCashReceived}
-                className="h-12 text-2xl font-bold tabular-nums"
+                className="h-12 border-2 border-emerald-600 text-2xl font-bold tabular-nums focus-visible:border-emerald-700"
               />
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
