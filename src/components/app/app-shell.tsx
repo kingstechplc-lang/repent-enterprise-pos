@@ -284,11 +284,13 @@ export function AppShell() {
         <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-8 sm:pb-12" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
             {/* Keyed wrapper — replays a soft entrance animation on every view switch.
-                lg:h-full gives the wrapper a DEFINITE height so modules that manage
-                their own internal scrolling (POS: catalog grid + cart) can resolve
-                their height chain — without it, percentage heights collapse to
-                content height and the cart grows the page instead of scrolling. */}
-            <div key={view} className="animate-in fade-in slide-in-from-bottom-2 duration-300 lg:h-full">
+                lg:h-full is applied ONLY to the POS module: it needs the wrapper to
+                have a DEFINITE height so its internal scrolling (catalog grid +
+                cart) can resolve the height chain. For every other module the
+                wrapper must stay auto-height — a forced h-full makes taller
+                modules OVERFLOW their box, and the overflow paints over main's
+                bottom padding, leaving content visually stuck to the footer. */}
+            <div key={view} className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${view === 'pos' ? 'lg:h-full' : ''}`}>
               <ActiveModule />
             </div>
           </Suspense>
