@@ -250,7 +250,12 @@ function AssistantChat() {
           {loadingMessages ? (
             <Loading rows={3} />
           ) : messages.length === 0 && !sending ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-8 px-2">
+            // min-h-full (not h-full): with justify-center, content taller than the
+            // pane overflows symmetrically and the TOP half becomes unreachable
+            // (clipped, unscrollable) — the heading + first chips vanished on short
+            // viewports. min-h-full keeps the centring when it fits and top-anchors
+            // (fully scrollable) when it doesn't.
+            <div className="min-h-full flex flex-col items-center justify-center text-center py-8 px-2">
               <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center shadow-md mb-3">
                 <Sparkles className="h-7 w-7 text-gold-400" />
               </div>
