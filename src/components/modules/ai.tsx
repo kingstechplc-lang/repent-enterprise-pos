@@ -224,8 +224,10 @@ function AssistantChat() {
         </CardContent>
       </Card>
 
-      {/* Chat pane */}
-      <Card className="relative flex flex-col overflow-hidden min-h-0">
+      {/* Chat pane — gap-0/py-0: the shadcn Card defaults (gap-6 py-6) would eat
+          ~96px of the now viewport-constrained height and squeeze the message
+          list to a sliver; each section already carries its own padding. */}
+      <Card className="relative flex flex-col overflow-hidden min-h-0 gap-0 py-0">
         <div className="shrink-0 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/50 px-4 sm:px-5 py-3 flex items-center gap-3">
           <div className="h-9 w-9 shrink-0 rounded-lg bg-gold-500 flex items-center justify-center"><Bot className="h-5 w-5 text-navy-950" /></div>
           <div className="min-w-0 flex-1">
