@@ -131,8 +131,11 @@ function AssistantChat() {
     }
   };
 
-  // Keep the newest message in view.
+  // Keep the newest message in view — but never scroll the EMPTY state: it now
+  // scrolls internally (viewport-constrained card), and jumping to its bottom
+  // would hide the heading + first chips on load.
   useEffect(() => {
+    if (messages.length === 0 && !sending) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, sending]);
