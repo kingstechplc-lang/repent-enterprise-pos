@@ -200,6 +200,9 @@
 
 /* Thermal receipt printing (58–80mm) — prints only the receipt area */
 @media print {
+  /* body is lg:overflow-hidden on desktop (the shell owns scrolling); printing
+     must always see the full document or long receipts/sheets get clipped. */
+  html, body { overflow: visible !important; }
   body * { visibility: hidden !important; }
   #receipt-print, #receipt-print * { visibility: visible !important; }
   #receipt-print {

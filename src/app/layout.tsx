@@ -39,8 +39,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      {/* lg:overflow-hidden — on desktop the app shell owns ALL scrolling (h-screen
+          + internal panes); a scrollable document there is always a bug (abs-positioned
+          escapes like sr-only labels extend it, then wheel scroll-chaining or
+          scrollIntoView slides the whole shell — header included — off-screen).
+          Mobile (<lg) keeps natural document scrolling. Print paths force overflow
+          back to visible via globals.css / print-receipt.ts. */}
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground lg:overflow-hidden`}
       >
         <ThemeProvider>
           {children}

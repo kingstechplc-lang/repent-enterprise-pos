@@ -62,12 +62,26 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   // Keep the ACTIVE nav item visible whenever the view changes — including
   // hash navigation / reloads (e.g. landing directly on #/ai) and permission
   // fallbacks, where the item would otherwise sit highlighted but out of
-  // view. Combined with sticky group labels, the item always shows in its
-  // group context (never looks orphaned above the next group).
+  // view. We scroll ONLY the sidebar's own scroll container (manual 'nearest'
+  // math) — the native el.scrollIntoView() would also scroll EVERY ancestor,
+  // including the window: if the document is ever 1px scrollable, that pushes
+  // the whole shell (header included) off-screen. Never move the window here.
   useEffect(() => {
-    navRef.current
-      ?.querySelector('button[aria-current="page"]')
-      ?.scrollIntoView({ block: 'nearest' });
+    const nav = navRef.current;
+    const btn = nav?.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+    if (!nav || !btn) return;
+    let scroller: HTMLElement | null = null;
+    let p: HTMLElement | null = nav.parentElement;
+    while (p && p !== document.body) {
+      const oy = getComputedStyle(p).overflowY;
+      if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') { scroller = p; break; }
+      p = p.parentElement;
+    }
+    if (!scroller) return;
+    const cr = scroller.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    if (br.top < cr.top) scroller.scrollTop -= cr.top - br.top;
+    else if (br.bottom > cr.bottom) scroller.scrollTop += br.bottom - cr.bottom;
   }, [view]);
 
   return (
@@ -284,13 +298,13 @@ export function AppShell() {
         <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-8 sm:pb-12" style={{ scrollbarWidth: 'thin' }}>
           <Suspense fallback={<Loading rows={6} />}>
             {/* Keyed wrapper — replays a soft entrance animation on every view switch.
-                lg:h-full is applied ONLY to the POS module: it needs the wrapper to
-                have a DEFINITE height so its internal scrolling (catalog grid +
-                cart) can resolve the height chain. For every other module the
-                wrapper must stay auto-height — a forced h-full makes taller
-                modules OVERFLOW their box, and the overflow paints over main's
-                bottom padding, leaving content visually stuck to the footer. */}
-            <div key={view} className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${view === 'pos' ? 'lg:h-full' : ''}`}>
+                lg:h-full is applied ONLY to modules that need a DEFINITE height for
+                internal scrolling: POS (catalog grid + cart panes) and the AI Assistant
+                chat (message list + pinned composer). For every other module the
+                wrapper must stay auto-height — a forced h-full makes taller modules
+                OVERFLOW their box, and the overflow paints over main's bottom padding,
+                leaving content visually stuck to the footer. */}
+            <div key={view} className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${view === 'pos' || view === 'ai' ? 'lg:h-full' : ''}`}>
               <ActiveModule />
             </div>
           </Suspense>

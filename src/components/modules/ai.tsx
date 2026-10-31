@@ -166,9 +166,14 @@ function AssistantChat() {
   const activeTitle = conversations.find((c) => c.id === activeId)?.title ?? 'New conversation';
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+    // `relative` — the composer's sr-only <Label> is position:absolute; without a
+    // positioned ancestor its containing block is the viewport, so it lands at its
+    // static position in MAIN's scrolled content — document-y below the app shell —
+    // and silently makes the whole page scrollable (pushes the header off-screen
+    // once anything scrolls the window). Containing it here pins it inside the card.
+    <div className="relative grid gap-4 lg:grid-cols-[280px_1fr] lg:h-full lg:grid-rows-[minmax(0,1fr)]">
       {/* Conversations sidebar */}
-      <Card className="hidden lg:flex flex-col max-h-[calc(100vh-18rem)] min-h-[480px]">
+      <Card className="hidden lg:flex flex-col min-h-0">
         <CardContent className="p-3 flex flex-col gap-2 min-h-0 flex-1">
           <Button onClick={newChat} className="w-full bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 font-semibold hover:from-gold-400 hover:to-gold-500">
             <Plus className="h-4 w-4 mr-1" />New conversation
@@ -220,7 +225,7 @@ function AssistantChat() {
       </Card>
 
       {/* Chat pane */}
-      <Card className="flex flex-col overflow-hidden">
+      <Card className="relative flex flex-col overflow-hidden min-h-0">
         <div className="shrink-0 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/50 px-4 sm:px-5 py-3 flex items-center gap-3">
           <div className="h-9 w-9 shrink-0 rounded-lg bg-gold-500 flex items-center justify-center"><Bot className="h-5 w-5 text-navy-950" /></div>
           <div className="min-w-0 flex-1">
@@ -818,9 +823,14 @@ function ForecastSection() {
 export default function AiModule() {
   const { user } = useApp();
   return (
-    <div>
+    // `relative` contains any absolutely-positioned descendant (sr-only labels in
+    // the studio/composer forms) so it can never land outside the app shell and
+    // make the document scrollable. The lg:h-full + flex chain lets the Assistant
+    // tab fill the viewport (composer pinned, only the message list scrolls) while
+    // the Forecast/Studio tabs keep natural flow and scroll in <main> as before.
+    <div className="relative lg:h-full lg:flex lg:flex-col">
       {/* Hero */}
-      <div className="rounded-xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border border-gold-500/50 p-5 mb-4 text-white shadow-md">
+      <div className="shrink-0 rounded-xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border border-gold-500/50 p-5 mb-4 text-white shadow-md">
         <div className="flex items-start gap-4">
           <div className="h-12 w-12 shrink-0 rounded-xl bg-gold-500 flex items-center justify-center shadow-md">
             <Sparkles className="h-6 w-6 text-navy-950" />
@@ -841,14 +851,17 @@ export default function AiModule() {
         </div>
       </div>
 
-      <Tabs defaultValue="assistant">
+      <Tabs defaultValue="assistant" className="lg:flex-1 lg:min-h-0">
         {/* Scrollable on small screens — three labelled tabs exceed 390px. */}
-        <TabsList className="mb-4 max-w-full overflow-x-auto">
+        <TabsList className="shrink-0 mb-4 max-w-full overflow-x-auto">
           <TabsTrigger value="assistant"><MessageSquare className="h-4 w-4 mr-1.5" />Assistant</TabsTrigger>
           <TabsTrigger value="forecast"><LineChart className="h-4 w-4 mr-1.5" />Forecasting &amp; Insights</TabsTrigger>
           <TabsTrigger value="studio"><Wand2 className="h-4 w-4 mr-1.5" />Creative Studio</TabsTrigger>
         </TabsList>
-        <TabsContent value="assistant"><AssistantChat /></TabsContent>
+        {/* min-h-0 (assistant only): lets the chat grid shrink to the tab area so the
+            composer stays pinned; the other tabs keep min-height:auto so their tall
+            content overflows into <main> and scrolls there as before. */}
+        <TabsContent value="assistant" className="min-h-0"><AssistantChat /></TabsContent>
         <TabsContent value="forecast"><ForecastSection /></TabsContent>
         <TabsContent value="studio"><CreativeStudio /></TabsContent>
       </Tabs>
