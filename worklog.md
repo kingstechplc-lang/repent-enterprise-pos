@@ -644,3 +644,29 @@ E2E PRODUCTION (agent-browser, 1366×696 = user's exact viewport, admin login, l
 
 Stage Summary:
 - The AI Assistant page can no longer slide its shell off-screen: the desktop document is structurally unscrollable, the header and footer are permanently pinned, and the chat is a proper viewport-filling chat (pinned composer, scrolling message list). The chat backend is honestly unconfigured on production pending the owner's OPENAI_API_KEY — with clear operator messaging and no more junk-data littering.
+
+Task 24 part 3 (2026-10-31): AI Assistant working area — cramped chat & history panels, and forecast/studio content stuck to the footer
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User reported (screenshot: AI CHAT AREA-HISTORY.png) that on AI Assistant the conversation-history panel and the chat section felt "compacted — less working area". This followed part 2's viewport-fit work: the chat was now viewport-constrained, so every pixel of chrome above it came straight out of the message list.
+
+Root causes (measured live on production 58606d9's predecessor, 1440×900):
+1. A 144px gradient hero (+16px margin) sat above the tabs — the ONLY hero in the app; every other module uses the slim PageHeader. Hero + tabs + 24px gaps + 61px chat-pane header + 70px composer stacked ~220px of bars over a 382px message list (42% of viewport) — also the visual "stacked duplicate nav bars" the user flagged in the nav screenshot.
+2. TabsList carried mb-4 ON TOP of the Tabs root's own gap-2 → 24px list-to-content gap.
+3. The Forecast/Studio tabs: tall natural-flow content under the module's forced lg:h-full box OVERFLOWED it and painted over main's bottom padding — measured at 1280×720: main scrollable 1156px and the last forecast card FLUSH on the footer (gap 0). The Task-24-part-1 fix (h-full POS-only) had been re-scoped to POS+AI in part 2 for the chat fit, unknowingly re-introducing the stuck-to-footer overflow for AI's two scrolling tabs.
+
+Fixes (src/components/modules/ai.tsx only):
+- Hero replaced with the standard slim PageHeader (title + one-line description, 50px measured incl. mb-4) — ~96px of chrome reclaimed; decorative badges dropped (the chat header subtitle already carries the grounding message).
+- Chat pane header slimmed: py-3→py-2.5, bot icon h-9→h-8 (61→57px).
+- TabsList mb-4 removed (Tabs root gap-2 suffices).
+- Forecast/Studio TabsContent: lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin] — tall content now scrolls INSIDE the tab pane on desktop; PageHeader + tabs stay pinned; the forced-height box can never overflow into the footer zone. Mobile (<lg) untouched: natural flow, main scrolls.
+
+E2E PRODUCTION (agent-browser, deployment 58606d9 READY, live Neon, admin session):
+- Desktop 1440×900: hero gone; message list 382→496px (+30%, 55% of viewport); history panel 514→624px; chat card bottom → 48px above footer; mainScrollable=0, docScrollable=0. VLM QA: "layout fix was successful — clean, spacious, well-organized; only two header levels above the chat; footer not crushing content".
+- Forecast tab @1280×720 (previously broken): pane scrolls internally (1094px contained), scrolled to bottom → 48px gap to footer (was 0); mainScrollable=0, docScrollable=0.
+- Studio tab: internal scroll, 48px gap.
+- Chat golden path: quick-prompt send exercised → honest 503 AI_NOT_CONFIGURED (production still awaits the owner's OPENAI_API_KEY, see part 2), input text restored, no junk conversation created, no stuck spinner.
+- Mobile 390×844: PageHeader stacks (118px), tabs scroll horizontally (52px, "Creative Studio" reachable), chat card + conversation picker intact, no horizontal overflow, natural document scroll preserved, zero console/page errors.
+- Lint clean. Screenshots: task24p3-ai-desktop-1440.png, task24p3-ai-mobile-390.png.
+
+Stage Summary:
+- The AI Assistant now gives its chat and history panels the room they were promised: ~110px more working area on a 900px viewport, one slim page header instead of a stacked hero, and every tab — chat, forecast, studio — keeps a guaranteed 48px of breathing room above the footer at any viewport height.
