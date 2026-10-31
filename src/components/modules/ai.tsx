@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { apiGet, apiPost, apiPatch, apiDelete, errorMessage } from '@/lib/api-client';
 import { useApp } from '../app/store';
-import { Loading, EmptyState, formatDate, ConfirmDialog, Badge2, StatCard, formatMoney } from '../app/shared';
+import { Loading, EmptyState, formatDate, ConfirmDialog, Badge2, StatCard, formatMoney, PageHeader } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -232,8 +232,8 @@ function AssistantChat() {
           ~96px of the now viewport-constrained height and squeeze the message
           list to a sliver; each section already carries its own padding. */}
       <Card className="relative flex flex-col overflow-hidden min-h-0 gap-0 py-0">
-        <div className="shrink-0 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/50 px-4 sm:px-5 py-3 flex items-center gap-3">
-          <div className="h-9 w-9 shrink-0 rounded-lg bg-gold-500 flex items-center justify-center"><Bot className="h-5 w-5 text-navy-950" /></div>
+        <div className="shrink-0 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/50 px-4 sm:px-5 py-2.5 flex items-center gap-3">
+          <div className="h-8 w-8 shrink-0 rounded-lg bg-gold-500 flex items-center justify-center"><Bot className="h-4.5 w-4.5 text-navy-950" /></div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-white truncate">{activeTitle}</p>
             <p className="text-xs text-white/70">Grounded in your live sales, inventory &amp; customer data</p>
@@ -832,49 +832,41 @@ function ForecastSection() {
 // ============================== Module ==============================
 
 export default function AiModule() {
-  const { user } = useApp();
   return (
     // `relative` contains any absolutely-positioned descendant (sr-only labels in
     // the studio/composer forms) so it can never land outside the app shell and
-    // make the document scrollable. The lg:h-full + flex chain lets the Assistant
-    // tab fill the viewport (composer pinned, only the message list scrolls) while
-    // the Forecast/Studio tabs keep natural flow and scroll in <main> as before.
+    // make the document scrollable. The lg:h-full + flex chain makes every tab
+    // viewport-contained on desktop: the Assistant chat pins its composer and
+    // scrolls only the message list, while Forecast/Studio scroll inside their
+    // tab pane — tall content must never overflow this forced-height box or it
+    // paints over <main>'s bottom padding and sticks to the footer.
+    // Slim PageHeader (like every other module) instead of a tall gradient hero —
+    // the hero + tabs + chat header stacked into ~220px of bars before any chat
+    // content, squeezing the message list and history panel to a sliver.
     <div className="relative lg:h-full lg:flex lg:flex-col">
-      {/* Hero */}
-      <div className="shrink-0 rounded-xl bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border border-gold-500/50 p-5 mb-4 text-white shadow-md">
-        <div className="flex items-start gap-4">
-          <div className="h-12 w-12 shrink-0 rounded-xl bg-gold-500 flex items-center justify-center shadow-md">
-            <Sparkles className="h-6 w-6 text-navy-950" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">AI Assistant, Forecasting &amp; Creative Studio</h1>
-            <p className="text-sm text-white/75 mt-0.5">
-              Your business copilot — it reads live sales, stock, expiry and customer records before every answer — plus a 30-day sales forecast with AI-written insights and a text-to-image studio for promo artwork.
-            </p>
-            <div className="flex flex-wrap gap-1.5 mt-2.5">
-              <Badge2 tone="gold">Grounded in live data</Badge2>
-              <Badge2 tone="green">Sales forecasting</Badge2>
-              <Badge2 tone="sky">Saved history</Badge2>
-              <Badge2 tone="slate">Image studio</Badge2>
-              {user?.branchId && <Badge2 tone="slate">Scoped to your branch</Badge2>}
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="AI Assistant, Forecasting & Creative Studio"
+        description="Your business copilot — grounded in your live sales, stock and customer records — plus a 30-day forecast and a promo-art studio."
+      />
 
       <Tabs defaultValue="assistant" className="lg:flex-1 lg:min-h-0">
-        {/* Scrollable on small screens — three labelled tabs exceed 390px. */}
-        <TabsList className="shrink-0 mb-4 max-w-full overflow-x-auto">
+        {/* Scrollable on small screens — three labelled tabs exceed 390px.
+            No mb here: the Tabs root already gaps list↔content (gap-2). */}
+        <TabsList className="shrink-0 max-w-full overflow-x-auto">
           <TabsTrigger value="assistant"><MessageSquare className="h-4 w-4 mr-1.5" />Assistant</TabsTrigger>
           <TabsTrigger value="forecast"><LineChart className="h-4 w-4 mr-1.5" />Forecasting &amp; Insights</TabsTrigger>
           <TabsTrigger value="studio"><Wand2 className="h-4 w-4 mr-1.5" />Creative Studio</TabsTrigger>
         </TabsList>
-        {/* min-h-0 (assistant only): lets the chat grid shrink to the tab area so the
-            composer stays pinned; the other tabs keep min-height:auto so their tall
-            content overflows into <main> and scrolls there as before. */}
+        {/* Assistant: min-h-0 lets the chat grid shrink to the tab area so the
+            composer stays pinned. Forecast/Studio: their tall natural-flow content
+            must scroll INSIDE the tab pane on desktop — without the internal
+            scroller it overflows the module's forced lg:h-full box and paints
+            over <main>'s bottom padding, ending up flush against the footer
+            (user-reported "stuck to footer"). Mobile keeps natural flow and
+            scrolls in <main> as before. */}
         <TabsContent value="assistant" className="min-h-0"><AssistantChat /></TabsContent>
-        <TabsContent value="forecast"><ForecastSection /></TabsContent>
-        <TabsContent value="studio"><CreativeStudio /></TabsContent>
+        <TabsContent value="forecast" className="lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"><ForecastSection /></TabsContent>
+        <TabsContent value="studio" className="lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"><CreativeStudio /></TabsContent>
       </Tabs>
     </div>
   );
