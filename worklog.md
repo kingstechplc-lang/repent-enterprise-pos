@@ -611,3 +611,36 @@ E2E PRODUCTION (agent-browser, live Neon data, admin login):
 
 Stage Summary:
 - Every module's content now ends with real breathing room above the footer (48px desktop / 32px mobile), and the sidebar always shows the active item within its labelled group — including after reloads, deep links, and long scrolls — while POS keeps its internal-scroll layout untouched.
+
+Task 24 part 2 (2026-10-31): AI Assistant "duplicate nav bar / page pushed up / wide empty gap beneath" — root-caused, fixed, plus AI provider truth
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User reported (screenshot: AI ASSISTANT NAV ISSUE.png) that on the AI Assistant page there appeared to be a duplicate nav bar that "pushed up the page and side menu leaving a wide empty gap beneath". Forensics on the screenshot (pixel-band analysis + VLM on crops) matched a very specific broken state: app header GONE, sidebar starting mid-list at the gold "AI Assistant" item, app footer floating ~190px above the viewport bottom with uniform empty background below it.
+
+Root cause (a chain, measured live on production 1366×696):
+1. The chat composer's sr-only <Label htmlFor="ai-input"> is position:absolute with NO positioned ancestor → containing block = viewport → it lands at its static position inside main's SCROLLED content, document-y ≈ 837 — BELOW the h-screen shell — silently making the DOCUMENT scrollable (docH 838 > vh 696) even though the shell is lg:h-screen lg:overflow-hidden (overflow:hidden does not clip abs descendants whose containing block is outside it).
+2. Any wheel over the content then scroll-CHAINS to the window once main hits bottom: the whole shell slides up; the sticky header is trapped inside the overflow-hidden shell so it goes off-screen; the footer floats mid-viewport; the body background shows below the shell's end as the "wide empty gap". With the real header gone, the AI hero + chat-card navy strip read as the "duplicate nav bar". (The Task-24-part-1 nav autoscroll using native scrollIntoView could also scroll the window for the same reason.)
+3. Secondary: the AI chat was an auto-height card (~640px) in a 598px main — the composer sat below the fold, which is what invited the user to scroll into the chaining trap in the first place.
+
+Fixes:
+- ai.tsx: `relative` on the chat grid + chat Card + module root — abs-positioned descendants (sr-only labels) are contained, can never extend the document (docH now == vh on every view, verified across 12 modules).
+- layout.tsx: body `lg:overflow-hidden` — on desktop the shell owns ALL scrolling; a scrollable desktop document is always a bug. Mobile (<lg) keeps natural document scrolling. Print paths force overflow back to visible (globals.css @media print + print-receipt.ts host style, both verified present).
+- app-shell.tsx: nav autoscroll now scrolls ONLY the sidebar's own scroll container (manual nearest-math walking to the first scrollable ancestor) — the window can never be moved by it. Verified: scrollTo / wheel-chaining / scrollIntoView all leave scrollY=0.
+- AI Assistant chat now FILLS the viewport on desktop (wrapper lg:h-full extended to 'ai'; module root lg:h-full flex-col; Tabs lg:flex-1 min-h-0; assistant TabsContent min-h-0; grid lg:h-full + lg:grid-rows-[minmax(0,1fr)]; cards min-h-0; chat Card gap-0 py-0 — shadcn defaults gap-6/py-6 ate 96px and squeezed the message list to a 68px sliver). Composer pinned, only the message list scrolls; forecast/studio tabs keep natural main-flow scrolling.
+- Empty state: `min-h-full` instead of h-full (justify-center clipped the unreachable top half on short viewports) and the newest-message autoscroll no longer fires on the empty state (it used to dump users at the chips with the heading scrolled out of view).
+
+AI provider truth (production chat was 502/503-ing — discovered while E2E-testing the layout):
+- Production Vercel had NO AI provider env. Worse, the platform's z-ai gateway (internal-api.z.ai) publicly resolves to RFC1918 PRIVATE IPs — unreachable from Vercel by design; sandbox credentials are rejected by the public api.z.ai (401). Tested, confirmed, documented.
+- ZAI_CONFIG_JSON was trialled on Vercel and REMOVED (it only converted the honest 503 into a misleading 502).
+- Route hardening: aiProviderConfigured() now runs BEFORE creating anything — previously every failed attempt on an unconfigured host littered another empty conversation husk (the user's history had 6; all cleaned via the API, 0 remaining).
+- Client: on failure the typed question is restored to the input instead of being eaten.
+- TO GO LIVE with chat/forecast/creative-studio on production: set OPENAI_API_KEY (any OpenAI-compatible provider — OpenAI, Z.ai PAAS, OpenRouter, Groq, DeepSeek; optional OPENAI_BASE_URL / OPENAI_IMAGE_MODEL) in the Vercel project. The UI's error message states this verbatim for the operator.
+
+E2E PRODUCTION (agent-browser, 1366×696 = user's exact viewport, admin login, live Neon):
+- docH == vh on dashboard/pos/sales/products/inventory/reports/settings/storefronts/staff/promotions/ai (all 696). scrollTo(0,500), bottom-wheel-chaining, and footer scrollIntoView({block:'end'}) ALL leave scrollY=0.
+- Header 0..57 visible; footer 655..696 flush to the bottom edge (VLM: "no empty gap below it"); sidebar starts at Dashboard; active AI Assistant item auto-revealed INSIDE the sidebar only (internal scrollTop 667, window 0).
+- Chat geometry: card 297..607, messages area 164px (was 68), composer fully visible without scrolling; empty state top-anchored with heading reachable; mobile 390×844: natural document scroll preserved (body overflow visible), header/sidebar/composer/picker all correct, no horizontal breakage; zero console/page errors.
+- Chat flow: real send exercised — provider-unconfigured path returns the honest 503 toast verbatim, input text restored, 0 junk conversations created.
+- SHIPPED: commits 6f590fc + 90807d8 + 5beffa6 + fe0362a + ec3b0a9 pushed to GitHub main; each deployed READY. Screenshots: task24-ai-final-desktop.png, task24-ai-final-mobile.png.
+
+Stage Summary:
+- The AI Assistant page can no longer slide its shell off-screen: the desktop document is structurally unscrollable, the header and footer are permanently pinned, and the chat is a proper viewport-filling chat (pinned composer, scrolling message list). The chat backend is honestly unconfigured on production pending the owner's OPENAI_API_KEY — with clear operator messaging and no more junk-data littering.
