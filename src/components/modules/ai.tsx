@@ -125,6 +125,7 @@ function AssistantChat() {
       void loadConversations();
     } catch (err) {
       setMessages((ms) => ms.filter((m) => !m.id.startsWith('tmp-')));
+      setInput(message); // don't eat the user's text on failure — let them retry or copy it elsewhere
       toast({ title: 'The assistant could not reply', description: errorMessage(err), variant: 'destructive' });
     } finally {
       setSending(false);

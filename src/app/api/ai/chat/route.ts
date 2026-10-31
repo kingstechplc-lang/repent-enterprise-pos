@@ -27,6 +27,13 @@ export const POST = route({ permission: 'ai.use' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const userId = ctx.user.id;
 
+  // Provider check FIRST: without it every attempt on an unconfigured host would
+  // create a new empty conversation + persist the user's message before failing —
+  // junk data accumulating on every retry. Fail fast, create nothing.
+  if (!aiProviderConfigured()) {
+    throw new ApiError(503, 'AI_NOT_CONFIGURED', 'No AI provider is configured. Set OPENAI_API_KEY (any OpenAI-compatible provider) to enable the assistant on this host.');
+  }
+
   // Resolve or create the conversation (strictly owned by this user, this org).
   let conversation;
   if (conversationId) {
@@ -61,10 +68,6 @@ RULES:
 - Today's date is ${new Date().toISOString().slice(0, 10)} (Africa/Accra).`;
 
   const messages = toSdkMessages(systemPrompt, history);
-
-  if (!aiProviderConfigured()) {
-    throw new ApiError(503, 'AI_NOT_CONFIGURED', 'No AI provider is configured. Set OPENAI_API_KEY (any OpenAI-compatible provider) to enable the assistant on this host.');
-  }
 
   let reply: string | undefined;
   for (let attempt = 1; attempt <= 2 && !reply; attempt++) {
