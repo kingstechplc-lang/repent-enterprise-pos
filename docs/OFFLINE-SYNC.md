@@ -4,6 +4,15 @@ Repent Enterprise — POS & Retail Management System. Developed and Powered by K
 
 Repent Enterprise tills must keep selling when the internet drops. The offline design follows one principle: **the till keeps working, but nothing is ever silently invented, duplicated or dropped.**
 
+Offline capability ships in two independent layers:
+
+- **Layer 1 — browser offline queue (this document).** The PWA shell and the
+  IndexedDB sales queue inside the cashier's browser. It protects a till when
+  the *browser* cannot reach *its server*.
+- **Layer 2 — server-to-server replication (branch laptops).** The whole
+  application running locally in the branch, replicating its database with
+  the cloud hub — see the section at the end of this document.
+
 ## 1. PWA shell
 
 - **Manifest** (`public/manifest.webmanifest`): standalone display, theme `#059669`, icons 192/512 + maskable, app shortcuts to `/#/pos` and `/#/dashboard`.
@@ -63,10 +72,30 @@ The **Offline & Sync module** (Administration → Offline & Sync, permission `po
 
 ## 6. What offline does *not* do (honest limits)
 
-- Only cash sales queue offline — by design, since card/MoMo need online verification and no payment gateway is configured in this deployment.
-- Product/pricing catalogues are loaded when online; the offline till sells from its last bootstrap, and the server re-prices every line at sync time.
+These limits apply to **Layer 1** (the browser queue). They are deliberately revisited per item for Layer 2 local deployments, where many of them disappear.
+
+- Only cash sales queue offline — by design, since card/MoMo need online verification and no payment gateway is configured in this deployment. *(On a Layer 2 local install this limit does not apply: the browser can always reach its local server, so non-cash payments record exactly as they do at head office.)*
+- Product/pricing catalogues are loaded when online; the offline till sells from its last bootstrap, and the server re-prices every line at sync time. *(A Layer 2 local install holds the full replicated catalogue in its own database — as fresh as the last sync cycle, typically 20 seconds.)*
 - The queue is per-device (per browser profile). A shared till shares one queue; logout clears finished items.
-- Offline sales do not print server receipt codes until synced (the queue shows the client UUID meanwhile).
+- Offline sales do not print server receipt codes until synced (the queue shows the client UUID meanwhile). *(On a Layer 2 local install receipts print immediately with the branch tag, e.g. `RCP-TEMA-000123` — the sale is posted to the local server, which is reachable regardless of internet.)*
+
+## 7. Layer 2 — server-to-server replication (branch laptops)
+
+A branch can run the **entire application locally** (`APP_MODE=local`) on a
+laptop with its own PostgreSQL database, replicating with the cloud hub
+(https://repent-enterprise-pos.vercel.app): users, products, stock, customers,
+accounts — the whole database — are available with no internet at all, and a
+daemon inside the local server pushes/pulls changes every 20 seconds while
+online. The design, guarantees and failure modes are documented in
+[SYNC_ARCHITECTURE.md](SYNC_ARCHITECTURE.md); installation is step-by-step in
+[LOCAL_DEPLOYMENT.md](LOCAL_DEPLOYMENT.md).
+
+On such local installs the Layer 1 browser queue rarely matters: the till's
+browser can always reach its local server (it is on the shop LAN even during
+an internet outage), so sales post normally and receipts print at once. The
+queue still earns its keep as a last line of defence — it guards against the
+laptop crashing or rebooting mid-sale while a checkout request is in flight,
+and preserves the queued sale for automatic replay afterwards.
 
 ---
 

@@ -50,6 +50,10 @@ Everything is **multi-branch aware** (users see only their branch unless org-wid
 
 Environment variables on Vercel: `DATABASE_URL` (pooled Neon URL, `pgbouncer=true`), `DIRECT_URL` (direct Neon URL). Local development reads the same variables from `.env`.
 
+## Branch / offline deployments
+
+Any branch can also run the **full system locally on a laptop** (`APP_MODE=local`) against its own PostgreSQL database, replicating continuously with the cloud hub — the till keeps selling with no internet (receipts are namespaced per branch, e.g. `RCP-TEMA-000123`) and converges automatically when the link returns. Prerequisites are just Docker Desktop (or Node/Bun + PostgreSQL 16) plus a device registration from the hub's Administration → Offline & Sync → Server sync screen. Step-by-step guide: [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) — design and guarantees: [docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md).
+
 ## Quick start
 
 ```bash
@@ -83,7 +87,9 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | SPA + API design, lib layer, module registry, permissions, transactions, idempotency |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema by domain, money-as-integer convention, stock ledger, accounting design, SQLite→PostgreSQL migration record |
 | [docs/SECURITY.md](docs/SECURITY.md) | Auth, RBAC, branch isolation, audit trail, maternal-data privacy |
-| [docs/OFFLINE-SYNC.md](docs/OFFLINE-SYNC.md) | PWA, IndexedDB queue, idempotent sync, conflict handling |
+| [docs/OFFLINE-SYNC.md](docs/OFFLINE-SYNC.md) | PWA, IndexedDB queue, idempotent sync, conflict handling (Layer 1) |
+| [docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md) | Server-to-server replication design: triggers, last-write-wins applies, bootstrap, device auth |
+| [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) | Branch laptop installation (Docker or native), daily operation, backups, troubleshooting |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Running here, Vercel + Neon, general Node hosts |
 | [docs/TESTING.md](docs/TESTING.md) | Honest verification approach and the 10 end-to-end scenarios (A–J) |
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Practical guide for Repent Enterprise staff, by role |

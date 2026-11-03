@@ -62,3 +62,7 @@ server.log
 
 # Local E2E verification artifacts
 /screenshots/
+
+# Docker / local branch deployment artifacts
+docker-compose.override.yml
+backup-*.sql

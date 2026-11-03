@@ -1,0 +1,82 @@
+# ============================================================================
+# Repent Enterprise — POS & Retail Management System
+# LOCAL BRANCH DEPLOYMENT — the whole system on one laptop: this app + its own
+# PostgreSQL + continuous replication with the cloud hub.
+# Developed and Powered by KINGTECH PLC.
+#
+# Quick start (full guide in docs/LOCAL_DEPLOYMENT.md):
+#
+#   cp deploy/.env.example .env     # fill in SYNC_DEVICE_ID / SYNC_DEVICE_KEY
+#                                   # / SYNC_CODE_TAG from the hub's device
+#                                   # registration (key shown ONCE)
+#   docker compose up -d --build
+#   # then open http://localhost:3000 — first boot downloads all data from
+#   # the hub (bootstrap, a few minutes); watch it with:
+#   docker compose logs -f app
+#
+# Notes:
+# - The branch's data lives in the named volume `repent-db`, NOT inside the
+#   container — it survives reboots, updates and rebuilds.
+# - The app container's entrypoint (docker/entrypoint.sh) waits for the
+#   database, applies/updates the schema (prisma db push) and then starts the
+#   Next.js standalone server, which installs the sync triggers and begins
+#   bootstrapping from the hub automatically.
+# ============================================================================
+
+name: repent-pos
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: repent
+      POSTGRES_PASSWORD: repent
+      POSTGRES_DB: repent
+    volumes:
+      - repent-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repent -d repent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    # The database is NOT published to the host by default — only the app
+    # container talks to it, over the private compose network. To inspect it
+    # from the laptop itself (pgAdmin, DBeaver, a manual pg_dump/restore),
+    # uncomment the two lines below:
+    # ports:
+    #   - "5432:5432"
+
+  app:
+    build: .
+    restart: unless-stopped
+    # Everything except the database URLs is read from .env (APP_MODE,
+    # CLOUD_SYNC_URL, SYNC_DEVICE_ID, SYNC_DEVICE_KEY, SYNC_CODE_TAG,
+    # SYNC_INTERVAL_MS, BRANCH_ID). Copy deploy/.env.example to .env first.
+    env_file: .env
+    environment:
+      # Always point at the compose database. These override whatever .env
+      # contains, so the same .env also works for native installs
+      # (which use localhost instead of `db`).
+      DATABASE_URL: postgresql://repent:repent@db:5432/repent
+      DIRECT_URL: postgresql://repent:repent@db:5432/repent
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # No curl in the image — probe the public sync status endpoint with
+      # bun's built-in fetch. It answers 200 as soon as the server is up
+      # (it exposes no business data; the login page uses it too).
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/sync/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      # First boot waits for the database, applies the schema and starts the
+      # server — allow a generous window before failures start counting.
+      start_period: 120s
+
+volumes:
+  repent-db:
