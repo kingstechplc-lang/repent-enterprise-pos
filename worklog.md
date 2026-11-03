@@ -695,3 +695,37 @@ E2E PRODUCTION (agent-browser, live Neon, admin, deployments ce9dbfe→d446fce a
 
 Stage Summary:
 - Every table in the system is now paginated with the same powerful bar — numbered pages with ellipsis, first/last, jump-to-page, per-page sizing, and a range summary — pinned to the bottom of its table card and visible without scrolling, on desktop and mobile, whether the data is server-paginated or local.
+
+Task 26 (2026-11-03): Local branch deployments with proper offline/online data sync
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User directive — "Deploy this project locally on a laptop/desktop. Data must sync properly on offline and online production. Each branch/store would have the local configuration."
+
+Architecture (docs/SYNC_ARCHITECTURE.md is the full design record):
+- Each branch runs the SAME app against a local PostgreSQL with APP_MODE=local; a database trigger on each of 63 replicated tables captures every write (full row JSON) into SyncOutbox (local) / SyncLog (cloud). Trigger capture beats client extensions because it is atomic with the business write — rolled-back transactions can never leave phantom changes, and no code path can bypass it (raw SQL, seeds, future scripts all captured).
+- Applier: last-write-wins on updatedAt with per-change SAVEPOINTs; ledger-derived columns re-derived after every batch (InventoryBalance.quantity, StockBatch.qtyRemaining, LoyaltyAccount.pointsBalance = SUM over the append-only ledgers) so concurrent branch writes converge on truth, not on whoever synced last. Failures defer and retry (FK-ordering, circular refs); exhausted retries dead-letter with a one-click retry.
+- Hub endpoints /api/sync/push + /pull (device-key auth, sha256 + constant-time; cursor reads under REPEATABLE READ so a device can never skip a mid-pull commit); pull filters the device's own origin — no echo. Handshake + full-table bootstrap pages for brand-new laptops; overlap with the cursor pull is idempotent.
+- Document numbering is collision-free by construction: each device namespaces its counters and embeds its code tag (RCP-TEMA-000123); the hub keeps the legacy RCP-000123 format. Two offline branches can never mint the same receipt number.
+- 63 models replicate; excluded: sessions/login attempts/idempotency cache (per-installation), AI artifacts (cloud-only, heavy), sync machinery, device registry (key hashes stay hub-private).
+
+Sandbox verification (two real nodes, Postgres 17, hub :3001 + laptop :3002):
+- Fresh bootstrap: 517 rows (users, catalog, stock, accounts); login on the laptop works with cloud-issued credentials. Branch sale RCP-TMA-000001 (full bundle: lines, payments, movement, journal, counter, audit = 12 changes) → hub applied, ledgers byte-identical both sides. Hub product → laptop ≤20s. Hard-delete tombstone on hub → row gone on laptop. Hub outage: sale RCP-TMA-000002 completed offline (status OFFLINE, outbox 12 pending); hub restart → auto-push, both sales on hub, back to IDLE with empty outbox.
+- prisma migrate diff between a db-push-built DB and an old-schema DB + install-endpoint DDL = EMPTY migration — the hand-written DDL is drift-free vs Prisma (verified twice after /tmp cleaner incidents).
+
+Two production incidents found and fixed during rollout:
+1. Deploy-order: the release adds updatedAt to 53 tables; the Prisma client selects them, so shipping code before the DB gained the columns broke every query touching those models — login died on "Role.updatedAt does not exist" (include role on user lookup). Fix: scripts/apply-schema.mjs runs `prisma db push` as the FIRST build step on the hub (guard: DIRECT_URL is Neon; sandbox/local/Docker builds skip — they apply schema at runtime instead). Reproduced on a DB pinned to the old schema; push heals the 500s.
+2. Install endpoint on Neon: 190 idempotent DDL statements × ~25ms round-trip exceeded Prisma's default 5s interactive-transaction budget (P2028 at 5.7s). Fixed with a 120s budget; verified on production.
+
+UI (Offline & Sync module): Tabs — Device queue (existing browser queue + conflict register, unchanged) and Server sync. Local installs: live daemon state, queue depths, dead-letter counters, Sync now / Retry dead-lettered, plain-language explainer; app-shell "Local · TAG" badge. Cloud hub: idempotent infrastructure installer + branch device registry (create with branch + unique code tag, one-time key dialog with a ready-to-paste .env snippet built from the current origin, activate/deactivate, revoke with confirm).
+
+Deployment tooling: Dockerfile (multi-stage bun/debian, standalone), docker-compose (postgres 16 + healthchecks + bun-fetch healthcheck on /api/sync/status), entrypoint that waits for the DB and applies the schema before boot (no --accept-data-loss by design), deploy/.env.example. Docs: SYNC_ARCHITECTURE.md (design + guarantees + honest limits + runbook), LOCAL_DEPLOYMENT.md (non-engineer guide: hub one-time setup, Docker path, native path, daily operation, troubleshooting, backups, env reference), OFFLINE-SYNC.md reframed as layer 1 (browser queue) vs layer 2 (server replication), README + .env.example sections.
+
+E2E PRODUCTION (admin, live Neon, deployment ccfb4da READY):
+- Login healed post-schema-fix; sync/install 190 statements on Neon; device registry: created "Tema Branch Laptop" (TEMA), one-time key dialog correct; deactivate/revoke flows verified in the sim (and the API on production).
+- Real device pull against production: handshake 63 models; pull returned real captured changes — 3 AuditLog + 1 User; after a live POS sale (RCP-000014, batch-tracked product): 14 changes (Counter, Sale, SaleLine, SalePayment, InventoryBalance, StockBatch, StockMovement, RegisterSession, JournalEntry, 4 JournalLines, AuditLog) — a pulling laptop receives the sale bundle now.
+- Regression: Sales 14 records, Products 24, Dashboard OK; POS checkout end-to-end; mobile 390×844 no horizontal overflow, footer intact, zero console/page errors. Lint clean throughout.
+
+Process note: one subagent ran an unauthorized `git commit --amend` (caught via reflog, remote never touched — repaired by resetting to fafa512 and re-committing as 9e12a55/e74b2b2/02f2c55). Future subagent prompts: "never run git commands".
+
+Security note for the owner: the "Tema Branch Laptop" device key was displayed in this session — revoke it and create a fresh device from your own browser before putting a real laptop online.
+
+Stage summary: yes — each branch/store can run the full POS locally on a laptop with its own local configuration, and data syncs properly in both directions. While offline the till keeps selling; when the internet returns everything converges automatically (verified live, including a hub outage mid-test). Branch laptops get collision-free receipt numbers (RCP-TEMA-000123) by design.
