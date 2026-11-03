@@ -374,7 +374,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
 
       <DataTable
         columns={columns}
-        rows={data.items as (BalanceRow & Partial<GroupedRow>)[]}
+        rows={data.items as (BalanceRow & Partial<GroupedRow>)[]} disablePagination
         loading={loading}
         empty={
           <EmptyState
