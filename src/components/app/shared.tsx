@@ -124,7 +124,7 @@ export function DataTable<T extends { id: string }>({
           WITHOUT page scrolling — clamped between a usable floor and the 70vh
           ceiling. Mobile subtracts more (filters stack vertically, page chrome
           is taller) than desktop (21rem ≈ header + page header + filters + KPIs). */}
-      <div className={`overflow-auto ${maxHeight ?? 'max-h-[clamp(12rem,calc(100dvh_-_30rem),70vh)] sm:max-h-[clamp(16rem,calc(100dvh_-_21rem),70vh)]'}`} style={{ scrollbarWidth: 'thin' }}>
+      <div className={`overflow-auto ${maxHeight ?? 'max-h-[clamp(12rem,calc(100dvh_-_33rem),70vh)] sm:max-h-[clamp(16rem,calc(100dvh_-_21rem),70vh)]'}`} style={{ scrollbarWidth: 'thin' }}>
         <table className="w-full text-sm">
           <thead className="thead-brand sticky top-0 z-10">
             <tr>
