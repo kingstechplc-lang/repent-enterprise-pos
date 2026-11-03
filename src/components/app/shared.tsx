@@ -119,7 +119,11 @@ export function DataTable<T extends { id: string }>({
   if (rows.length === 0) return <>{empty ?? <EmptyState title="No records yet" description="Records will appear here once created." />}</>;
   return (
     <div className="border rounded-xl shadow-sm overflow-hidden">
-      <div className={`overflow-auto ${maxHeight ?? 'max-h-[70vh]'}`} style={{ scrollbarWidth: 'thin' }}>
+      {/* Viewport-aware default height: table + pinned footer should fit the
+          viewport under typical page chrome (header + page header + filters +
+          KPI cards ≈ 21rem) so the pagination bar is visible WITHOUT page
+          scrolling — clamped between a usable floor and the 70vh ceiling. */}
+      <div className={`overflow-auto ${maxHeight ?? 'max-h-[clamp(16rem,calc(100dvh-21rem),70vh)]'}`} style={{ scrollbarWidth: 'thin' }}>
         <table className="w-full text-sm">
           <thead className="thead-brand sticky top-0 z-10">
             <tr>
