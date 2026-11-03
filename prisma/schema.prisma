@@ -82,21 +82,23 @@ model Organization {
 }
 
 model Counter {
-  id    String       @id @default(cuid())
-  orgId String
-  key   String
-  value Int          @default(0)
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id        String       @id @default(cuid())
+  orgId     String
+  key       String
+  value     Int          @default(0)
+  updatedAt DateTime     @default(now()) @updatedAt
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@unique([orgId, key])
 }
 
 model Setting {
-  id    String       @id @default(cuid())
-  orgId String
-  key   String
-  value String // JSON string
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  id        String       @id @default(cuid())
+  orgId     String
+  key       String
+  value     String // JSON string
+  updatedAt DateTime     @default(now()) @updatedAt
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@unique([orgId, key])
 }
@@ -169,6 +171,7 @@ model Warehouse {
   contactPerson String?
   phone         String?
   isActive      Boolean         @default(true)
+  updatedAt     DateTime        @default(now()) @updatedAt
   org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch        Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
   locations     StockLocation[]
@@ -186,6 +189,7 @@ model StockLocation {
   name         String
   type         String       @default("STORAGE") // SALES_FLOOR | STORAGE | RECEIVING | QUARANTINE | PICKING | PACKING | DISPATCH | STAGING
   isActive     Boolean      @default(true)
+  updatedAt    DateTime     @default(now()) @updatedAt
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
   warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
@@ -282,13 +286,15 @@ model Role {
   isSystem    Boolean          @default(false)
   users       User[]
   permissions RolePermission[]
+  updatedAt   DateTime         @default(now()) @updatedAt
 }
 
 model RolePermission {
-  id         String @id @default(cuid())
+  id         String   @id @default(cuid())
   roleId     String
   permission String
-  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  updatedAt  DateTime @default(now()) @updatedAt
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permission])
 }
@@ -327,6 +333,7 @@ model AuditLog {
   reason     String?
   meta       String? // JSON string, never secrets
   createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @default(now()) @updatedAt
   org        Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
   branch     Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
   user       User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -346,6 +353,7 @@ model Category {
   description        String?
   isActive           Boolean      @default(true)
   sortOrder          Int          @default(0)
+  updatedAt          DateTime     @default(now()) @updatedAt
   org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   parent             Category?    @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
   children           Category[]   @relation("CategoryTree")
@@ -365,6 +373,7 @@ model TaxCategory {
   description String?
   isDefault   Boolean      @default(false)
   isActive    Boolean      @default(true)
+  updatedAt   DateTime     @default(now()) @updatedAt
   org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   products    Product[]
 
@@ -439,6 +448,7 @@ model ProductVariant {
   priceOverride  Int? // retail price override (minor units)
   costOverride   Int?
   isActive       Boolean             @default(true)
+  updatedAt      DateTime            @default(now()) @updatedAt
   product        Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   balances       InventoryBalance[]
   movements      StockMovement[]
@@ -457,6 +467,7 @@ model PriceList {
   isDefault      Boolean         @default(false)
   description    String?
   isActive       Boolean         @default(true)
+  updatedAt      DateTime        @default(now()) @updatedAt
   org            Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   rules          PriceRule[]
   customers      Customer[]
@@ -472,6 +483,7 @@ model PriceRule {
   productId   String
   minQty      Int       @default(1)
   unitPrice   Int // minor units
+  updatedAt   DateTime  @default(now()) @updatedAt
   priceList   PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
   product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -487,6 +499,7 @@ model InventoryBalance {
   locationId String
   quantity   Int             @default(0)
   reserved   Int             @default(0) // reserved for approved wholesale orders
+  updatedAt  DateTime        @default(now()) @updatedAt
   product    Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant    ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
   location   StockLocation   @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -511,6 +524,7 @@ model StockMovement {
   reason       String?
   userId       String?
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 
   product  Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
@@ -535,6 +549,7 @@ model StockBatch {
   supplierId     String?
   goodsReceiptId String?
   receivedAt     DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 
   product        Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   location       StockLocation       @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -589,6 +604,7 @@ model StockTransferLine {
   qtyDispatched Int?
   qtyReceived   Int?
   note          String?
+  updatedAt     DateTime        @default(now()) @updatedAt
   transfer      StockTransfer   @relation(fields: [transferId], references: [id], onDelete: Cascade)
   product       Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
   variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
@@ -609,6 +625,7 @@ model Stocktake {
   approvedBy String?
   createdAt  DateTime  @default(now())
   approvedAt DateTime?
+  updatedAt  DateTime  @default(now()) @updatedAt
 
   org      Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   location StockLocation   @relation(fields: [locationId], references: [id], onDelete: Restrict)
@@ -627,6 +644,7 @@ model StocktakeLine {
   countedQty  Int?
   variance    Int?
   note        String?
+  updatedAt   DateTime        @default(now()) @updatedAt
   stocktake   Stocktake       @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
   product     Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
   variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
@@ -647,6 +665,7 @@ model Supplier {
   notes            String?
   isActive         Boolean           @default(true)
   createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @default(now()) @updatedAt
   org              Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   purchaseOrders   PurchaseOrder[]
   goodsReceipts    GoodsReceipt[]
@@ -690,6 +709,7 @@ model PurchaseOrderLine {
   qtyReceived       Int                @default(0)
   unitCost          Int                @default(0)
   note              String?
+  updatedAt         DateTime           @default(now()) @updatedAt
   purchaseOrder     PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product           Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
   goodsReceiptLines GoodsReceiptLine[]
@@ -707,6 +727,7 @@ model GoodsReceipt {
   notes           String?
   status          String   @default("POSTED")
   total           Int      @default(0)
+  updatedAt       DateTime @default(now()) @updatedAt
 
   org           Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
@@ -731,6 +752,7 @@ model GoodsReceiptLine {
   expiryDate          DateTime?
   mfgDate             DateTime?
   unitCost            Int       @default(0)
+  updatedAt           DateTime  @default(now()) @updatedAt
 
   goodsReceipt      GoodsReceipt       @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
   purchaseOrderLine PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id], onDelete: SetNull)
@@ -748,6 +770,7 @@ model SupplierPayment {
   paidAt          DateTime       @default(now())
   createdBy       String?
   notes           String?
+  updatedAt       DateTime       @default(now()) @updatedAt
   supplier        Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
   creator         User?          @relation(fields: [createdBy], references: [id], onDelete: SetNull)
@@ -762,6 +785,7 @@ model Register {
   storefrontId String? // the shop this till belongs to (null = branch-shared register)
   name         String
   isActive     Boolean           @default(true)
+  updatedAt    DateTime          @default(now()) @updatedAt
   org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
   storefront   Storefront?       @relation(fields: [storefrontId], references: [id], onDelete: SetNull)
@@ -786,6 +810,7 @@ model RegisterSession {
   openedAt      DateTime       @default(now())
   closedAt      DateTime?
   closedBy      String?
+  updatedAt     DateTime       @default(now()) @updatedAt
   register      Register       @relation(fields: [registerId], references: [id], onDelete: Cascade)
   user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   closer        User?          @relation("ClosedSessions", fields: [closedBy], references: [id], onDelete: SetNull)
@@ -802,6 +827,7 @@ model CashMovement {
   expenseCategoryId String? // if PAYOUT linked to an expense
   createdBy         String?
   createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @default(now()) @updatedAt
   registerSession   RegisterSession @relation(fields: [registerSessionId], references: [id], onDelete: Cascade)
   user              User?           @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 }
@@ -816,6 +842,7 @@ model ParkedSale {
   cart         String // JSON snapshot
   status       String       @default("PARKED") // PARKED | RESUMED | CANCELLED
   createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @default(now()) @updatedAt
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -868,7 +895,7 @@ model Sale {
 }
 
 model SaleLine {
-  id          String  @id @default(cuid())
+  id          String   @id @default(cuid())
   saleId      String
   productId   String
   variantId   String?
@@ -877,11 +904,12 @@ model SaleLine {
   sku         String
   qty         Int
   unitPrice   Int
-  discount    Int     @default(0)
+  discount    Int      @default(0)
   lineTotal   Int
-  costPrice   Int     @default(0) // cost snapshot at sale time
-  taxAmount   Int     @default(0)
-  qtyReturned Int     @default(0)
+  costPrice   Int      @default(0) // cost snapshot at sale time
+  taxAmount   Int      @default(0)
+  qtyReturned Int      @default(0)
+  updatedAt   DateTime @default(now()) @updatedAt
 
   sale        Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product     Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -892,15 +920,16 @@ model SaleLine {
 
 // method: CASH | CARD | MOMO | BANK | CREDIT | LOYALTY ; status: CONFIRMED | PENDING_VERIFICATION
 model SalePayment {
-  id         String  @id @default(cuid())
+  id         String   @id @default(cuid())
   saleId     String
   method     String
   amount     Int // applied amount (excludes change)
   tendered   Int? // cash tendered (may exceed amount)
   reference  String?
-  status     String  @default("CONFIRMED")
+  status     String   @default("CONFIRMED")
   recordedBy String?
-  sale       Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  updatedAt  DateTime @default(now()) @updatedAt
+  sale       Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
 }
 
 // status: COMPLETED
@@ -919,6 +948,7 @@ model SaleReturn {
   status       String   @default("COMPLETED")
   note         String?
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 
   org      Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
   branch   Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -929,14 +959,15 @@ model SaleReturn {
 }
 
 model SaleReturnLine {
-  id           String  @id @default(cuid())
+  id           String   @id @default(cuid())
   saleReturnId String
   saleLineId   String
   qty          Int
   unitPrice    Int
-  restock      Boolean @default(true)
-  condition    String  @default("GOOD") // GOOD | DAMAGED | EXPIRED
+  restock      Boolean  @default(true)
+  condition    String   @default("GOOD") // GOOD | DAMAGED | EXPIRED
   lineTotal    Int
+  updatedAt    DateTime @default(now()) @updatedAt
 
   saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
   saleLine   SaleLine   @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
@@ -996,6 +1027,7 @@ model CustomerGroup {
   discountBp  Int          @default(0)
   description String?
   priceListId String?
+  updatedAt   DateTime     @default(now()) @updatedAt
   org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   customers   Customer[]
   priceList   PriceList?   @relation(fields: [priceListId], references: [id], onDelete: SetNull)
@@ -1011,6 +1043,7 @@ model CustomerConsent {
   source     String?
   grantedAt  DateTime?
   revokedAt  DateTime?
+  updatedAt  DateTime  @default(now()) @updatedAt
   customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, type])
@@ -1043,6 +1076,7 @@ model CustomerJourneyEvent {
   note       String?
   createdBy  String?
   createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   user       User?    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 }
@@ -1051,6 +1085,7 @@ model LoyaltyAccount {
   id            String               @id @default(cuid())
   customerId    String               @unique
   pointsBalance Int                  @default(0)
+  updatedAt     DateTime             @default(now()) @updatedAt
   customer      Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
   transactions  LoyaltyTransaction[]
 }
@@ -1065,6 +1100,7 @@ model LoyaltyTransaction {
   note      String?
   createdBy String?
   createdAt DateTime       @default(now())
+  updatedAt DateTime       @default(now()) @updatedAt
   account   LoyaltyAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
   sale      Sale?          @relation(fields: [saleId], references: [id], onDelete: SetNull)
   user      User?          @relation(fields: [createdBy], references: [id], onDelete: SetNull)
@@ -1120,18 +1156,19 @@ model WholesaleOrder {
 }
 
 model WholesaleOrderLine {
-  id            String @id @default(cuid())
+  id            String   @id @default(cuid())
   orderId       String
   productId     String
   productName   String
   sku           String
   qty           Int
   unitPrice     Int // applied price snapshot (server-resolved)
-  discount      Int    @default(0)
+  discount      Int      @default(0)
   lineTotal     Int
-  qtyPicked     Int    @default(0)
-  qtyDispatched Int    @default(0)
-  qtyReturned   Int    @default(0)
+  qtyPicked     Int      @default(0)
+  qtyDispatched Int      @default(0)
+  qtyReturned   Int      @default(0)
+  updatedAt     DateTime @default(now()) @updatedAt
 
   order   WholesaleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -1145,6 +1182,7 @@ model WholesaleOrderEvent {
   userId     String?
   note       String?
   createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @default(now()) @updatedAt
   order      WholesaleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
@@ -1162,6 +1200,7 @@ model Invoice {
   amountPaid         Int                         @default(0)
   dueDate            DateTime?
   issuedAt           DateTime                    @default(now())
+  updatedAt          DateTime                    @default(now()) @updatedAt
   org                Organization                @relation(fields: [orgId], references: [id], onDelete: Restrict)
   customer           Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   wholesaleOrder     WholesaleOrder?             @relation(fields: [wholesaleOrderId], references: [id], onDelete: SetNull)
@@ -1182,6 +1221,7 @@ model CustomerPayment {
   receivedBy  String?
   receivedAt  DateTime                    @default(now())
   notes       String?
+  updatedAt   DateTime                    @default(now()) @updatedAt
   org         Organization                @relation(fields: [orgId], references: [id], onDelete: Restrict)
   customer    Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   receiver    User?                       @relation(fields: [receivedBy], references: [id], onDelete: SetNull)
@@ -1193,6 +1233,7 @@ model CustomerPaymentAllocation {
   paymentId String
   invoiceId String
   amount    Int
+  updatedAt DateTime        @default(now()) @updatedAt
   payment   CustomerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   invoice   Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 }
@@ -1207,6 +1248,7 @@ model CreditNote {
   reason           String
   createdBy        String?
   createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @default(now()) @updatedAt
   org              Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
   customer         Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   invoice          Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
@@ -1232,6 +1274,7 @@ model Promotion {
   endsAt      DateTime?
   isActive    Boolean   @default(true)
   createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
 
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   category Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -1248,17 +1291,19 @@ model Bundle {
   description String?
   hasOwnStock Boolean           @default(false) // false = consumes component stock
   isActive    Boolean           @default(true)
+  updatedAt   DateTime          @default(now()) @updatedAt
   org         Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   components  BundleComponent[]
 }
 
 model BundleComponent {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   bundleId  String
   productId String
-  qty       Int     @default(1)
-  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  qty       Int      @default(1)
+  updatedAt DateTime @default(now()) @updatedAt
+  bundle    Bundle   @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
 }
 
 // ============================= ACCOUNTING ===================================
@@ -1273,6 +1318,7 @@ model Account {
   subtype           String?
   isActive          Boolean           @default(true)
   isSystem          Boolean           @default(false)
+  updatedAt         DateTime          @default(now()) @updatedAt
   org               Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   journalLines      JournalLine[]
   expenseCategories ExpenseCategory[]
@@ -1293,6 +1339,7 @@ model JournalEntry {
   reversedByEntryId String?
   createdBy         String?
   createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
 
   org     Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
   creator User?         @relation(fields: [createdBy], references: [id], onDelete: SetNull)
@@ -1308,6 +1355,7 @@ model JournalLine {
   debit          Int          @default(0)
   credit         Int          @default(0)
   memo           String?
+  updatedAt      DateTime     @default(now()) @updatedAt
   journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   account        Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
 }
@@ -1317,6 +1365,7 @@ model ExpenseCategory {
   orgId     String
   name      String
   accountId String?
+  updatedAt DateTime     @default(now()) @updatedAt
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   account   Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
   expenses  Expense[]
@@ -1341,6 +1390,7 @@ model Expense {
   paidAt      DateTime?
   note        String?
   createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
 
   org       Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
   branch    Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1361,6 +1411,7 @@ model PaymentMethod {
   allowOffline         Boolean      @default(false)
   requiresVerification Boolean      @default(false) // e.g. card/momo pending statement reconciliation
   sortOrder            Int          @default(0)
+  updatedAt            DateTime     @default(now()) @updatedAt
   org                  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   account              Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
 }
@@ -1378,6 +1429,7 @@ model Notification {
   link      String?
   isRead    Boolean      @default(false)
   createdAt DateTime     @default(now())
+  updatedAt DateTime     @default(now()) @updatedAt
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1404,6 +1456,7 @@ model SyncConflict {
   resolution String?
   createdAt  DateTime  @default(now())
   resolvedAt DateTime?
+  updatedAt  DateTime  @default(now()) @updatedAt
 
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch   Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1456,4 +1509,91 @@ model AiImage {
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([orgId, createdAt])
+}
+
+// ====================== SERVER-TO-SERVER REPLICATION ========================
+// Offline-first branch deployments (docs/SYNC-ARCHITECTURE.md). Each branch
+// laptop runs the full app against a LOCAL PostgreSQL database; a database
+// trigger captures every write on replicated tables into SyncOutbox (local) or
+// SyncLog (cloud hub). The local sync daemon pushes the outbox to the cloud and
+// pulls changes back with a last-write-wins (updatedAt) policy.
+
+// LOCAL: trigger-captured writes pending upload to the cloud hub.
+model SyncOutbox {
+  id        BigInt   @id @default(autoincrement())
+  model     String
+  recordId  String
+  op        String // UPSERT | DELETE
+  payload   String // full row JSON (DELETE: {"id": ...})
+  attempts  Int      @default(0)
+  lastError String?
+  createdAt DateTime @default(now())
+
+  @@index([model, recordId])
+}
+
+// CLOUD HUB: trigger-captured change log; devices pull with a seq cursor.
+model SyncLog {
+  seq       BigInt   @id @default(autoincrement())
+  model     String
+  recordId  String
+  op        String // UPSERT | DELETE
+  payload   String // full row JSON (DELETE: {"id": ...})
+  origin    String   @default("cloud") // 'cloud' | device id
+  createdAt DateTime @default(now())
+
+  @@index([model, recordId])
+}
+
+// LOCAL: per-installation sync state (singleton row, id = "global").
+model SyncState {
+  id           String    @id @default("global")
+  lastSeq      BigInt    @default(0)
+  bootstrapped Boolean   @default(false)
+  status       String    @default("IDLE") // IDLE | SYNCING | OFFLINE | ERROR
+  lastPushAt   DateTime?
+  lastPullAt   DateTime?
+  lastSyncAt   DateTime?
+  lastError    String?
+  lastErrorAt  DateTime?
+  pushCount    Int       @default(0)
+  pullCount    Int       @default(0)
+  pendingDead  Int       @default(0)
+  updatedAt    DateTime  @default(now()) @updatedAt
+}
+
+// LOCAL: changes that failed to apply (FK ordering, transient errors) -
+// retried each cycle, dead-lettered after too many attempts.
+model SyncDeferred {
+  id        BigInt   @id @default(autoincrement())
+  model     String
+  recordId  String
+  op        String // UPSERT | DELETE
+  payload   String
+  seq       BigInt   @default(0)
+  source    String   @default("PULL") // PULL | PUSH
+  attempts  Int      @default(0)
+  lastError String?
+  createdAt DateTime @default(now())
+
+  @@index([model, recordId])
+}
+
+// CLOUD HUB: registered branch devices (Administration -> Offline & Sync).
+// The device key is shown ONCE at creation; only its SHA-256 hash is stored.
+model SyncDevice {
+  id         String    @id @default(cuid())
+  orgId      String
+  branchId   String?
+  name       String
+  codeTag    String // unique document-code prefix, e.g. TMA -> RCP-TMA-000123
+  keyHash    String // sha256(device key)
+  isActive   Boolean   @default(true)
+  lastSeenAt DateTime?
+  lastSeenIp String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  @@unique([codeTag])
+  @@unique([orgId, name])
 }
