@@ -123,7 +123,7 @@ export function DataTable<T extends { id: string }>({
           viewport under typical page chrome (header + page header + filters +
           KPI cards ≈ 21rem) so the pagination bar is visible WITHOUT page
           scrolling — clamped between a usable floor and the 70vh ceiling. */}
-      <div className={`overflow-auto ${maxHeight ?? 'max-h-[clamp(16rem,calc(100dvh-21rem),70vh)]'}`} style={{ scrollbarWidth: 'thin' }}>
+      <div className={`overflow-auto ${maxHeight ?? 'max-h-[clamp(16rem,calc(100dvh_-_21rem),70vh)]'}`} style={{ scrollbarWidth: 'thin' }}>
         <table className="w-full text-sm">
           <thead className="thead-brand sticky top-0 z-10">
             <tr>
