@@ -370,8 +370,11 @@ export function useList<T>(path: string | null, params: Record<string, string | 
 
   // Search and page-size changes must land back on page 1 — staying on page 7
   // of a fresh result set shows an empty table (classic pagination trap).
-  const setQFirst = (v: string) => { setQ(v); setPage(1); };
-  const setPageSizeFirst = (n: number) => { setPageSize(n); setPage(1); };
+  // useCallback: these setters appear in modules' effect deps (search debounce);
+  // a fresh identity every render would refire those effects and snap the page
+  // back to 1 right after ANY navigation (found live on products).
+  const setQFirst = useCallback((v: string) => { setQ(v); setPage(1); }, []);
+  const setPageSizeFirst = useCallback((n: number) => { setPageSize(n); setPage(1); }, []);
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
