@@ -147,13 +147,18 @@ export function syncInfrastructureStatements(role: SyncRole): string[] {
 
 /** Applies the full sync infrastructure idempotently. Safe to run on every
  *  boot (local) or repeatedly from the admin UI (cloud). Returns the number of
- *  statements executed. */
+ *  statements executed. The long timeout matters on hosted databases: the
+ *  default 5s transaction budget is exceeded at ~25ms round-trip per statement
+ *  (Neon pooled) — the install then dies as P2028 mid-way. */
 export async function ensureSyncInfrastructure(role: SyncRole): Promise<number> {
   const stmts = syncInfrastructureStatements(role);
-  await db.$transaction(async (tx) => {
-    for (const sql of stmts) {
-      await tx.$executeRawUnsafe(sql);
-    }
-  });
+  await db.$transaction(
+    async (tx) => {
+      for (const sql of stmts) {
+        await tx.$executeRawUnsafe(sql);
+      }
+    },
+    { timeout: 120_000, maxWait: 30_000 }
+  );
   return stmts.length;
 }
