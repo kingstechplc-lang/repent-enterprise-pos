@@ -866,7 +866,7 @@ export default function SalesModule() {
         onRowClick={(r) => setDetailId(r.id)}
         empty={<EmptyState title="No sales found" description="No receipts match these filters yet. Sales appear here the moment they are completed at the POS." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <SaleDetailDialog
         saleId={detailId}

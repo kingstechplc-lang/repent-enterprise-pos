@@ -265,7 +265,7 @@ export default function WholesaleCustomersModule() {
         onRowClick={(c) => void openDetail(c.id)}
         empty={<EmptyState title="No wholesale accounts yet" description="Add your first wholesale customer to start issuing quotations." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       {/* ---- create / edit ---- */}
       <FormDialog

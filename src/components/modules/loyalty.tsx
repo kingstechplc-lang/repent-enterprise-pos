@@ -236,7 +236,7 @@ export default function LoyaltyModule() {
         loading={list.loading}
         empty={<EmptyState title="No loyalty members yet" description="Members appear here once they earn or are awarded points." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       {/* Adjust dialog */}
       <FormDialog

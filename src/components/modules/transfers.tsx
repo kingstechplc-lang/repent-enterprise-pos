@@ -129,7 +129,7 @@ export default function TransfersModule() {
           )}
         />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <CreateTransferDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => list.refresh()} />
       <TransferDetailDialog transferId={selectedId} onClose={closeDetail} onChanged={() => list.refresh()} />

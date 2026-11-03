@@ -330,7 +330,7 @@ export default function CustomersModule() {
             onRowClick={openDetail}
             empty={<EmptyState title="No customers found" description={search ? 'No customers match your search.' : 'Customers will appear here once created at the POS or in this module.'} />}
           />
-          <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+          <PaginationBar {...list.pagination} />
         </TabsContent>
 
         {/* ------------------------------- GROUPS -------------------------------- */}

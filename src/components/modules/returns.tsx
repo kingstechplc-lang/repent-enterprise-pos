@@ -331,7 +331,7 @@ export default function ReturnsModule() {
         onRowClick={(r) => setDetail(r)}
         empty={<EmptyState title="No returns yet" description="Processed refunds and exchanges will be listed here. Use the search above to find a sale and start a return." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <ReturnDetailDialog row={detail} open={!!detail} onOpenChange={(o) => { if (!o) setDetail(null); }} />
       <SaleDetailDialog

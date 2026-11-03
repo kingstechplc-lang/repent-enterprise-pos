@@ -244,7 +244,7 @@ export default function ExpensesModule() {
         loading={list.loading}
         empty={<div className="text-sm text-muted-foreground py-8 text-center">No expenses match these filters yet.</div>}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       {canManage && (
         <CreateExpenseDialog

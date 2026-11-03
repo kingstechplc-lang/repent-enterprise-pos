@@ -24,7 +24,7 @@ export default function AuditModule() {
   const [actions, setActions] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(25);
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [action, setAction] = useState('ALL');
@@ -136,7 +136,7 @@ export default function AuditModule() {
               </Card>
             );
           })}
-          <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} />
+          <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
         </div>
       )}
     </div>

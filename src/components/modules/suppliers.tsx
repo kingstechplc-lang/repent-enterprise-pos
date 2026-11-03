@@ -255,7 +255,7 @@ export default function SuppliersModule() {
           <Button onClick={openCreate} variant="outline"><Plus className="h-4 w-4 mr-1" /> Add Supplier</Button>
         )} />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       {/* ---- Add / Edit supplier ---- */}
       <FormDialog

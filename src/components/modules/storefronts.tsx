@@ -10,7 +10,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, ConfirmDialog,
-  formatDate, Badge2, Money, StatCard, type Column,
+  formatDate, Badge2, Money, StatCard, PaginationBar, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -418,6 +418,7 @@ export default function StorefrontsModule() {
           : undefined}
         onRowClick={canManage ? (s) => { setEditing(s); setDialogOpen(true); } : undefined}
       />
+      <PaginationBar {...list.pagination} />
 
       <ShopFormDialog
         open={dialogOpen} onOpenChange={setDialogOpen}

@@ -51,6 +51,7 @@ export default function SyncModule() {
   const [conflictTotal, setConflictTotal] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [conflictPage, setConflictPage] = useState(1);
+  const [conflictPageSize, setConflictPageSize] = useState(10);
   const [conflictsLoading, setConflictsLoading] = useState(true);
   const [resolving, setResolving] = useState<ConflictRow | null>(null);
 
@@ -62,7 +63,7 @@ export default function SyncModule() {
   const loadConflicts = useCallback(async (p = 1) => {
     setConflictsLoading(true);
     try {
-      const d = await apiGet<{ items: ConflictRow[]; total: number; pendingCount: number }>(`/api/sync/conflicts${qs({ page: p, pageSize: 10 })}`);
+      const d = await apiGet<{ items: ConflictRow[]; total: number; pendingCount: number }>(`/api/sync/conflicts${qs({ page: p, pageSize: conflictPageSize })}`);
       setConflicts(d.items ?? []);
       setConflictTotal(d.total ?? 0);
       setPendingCount(d.pendingCount ?? 0);
@@ -71,11 +72,11 @@ export default function SyncModule() {
     } finally {
       setConflictsLoading(false);
     }
-  }, []);
+  }, [conflictPageSize]);
   useEffect(() => { void loadConflicts(conflictPage); }, [loadConflicts, conflictPage]);
 
   const summary = queueSummary(queue);
-  const totalPages = Math.max(1, Math.ceil(conflictTotal / 10));
+  const totalPages = Math.max(1, Math.ceil(conflictTotal / conflictPageSize));
 
   const syncNow = async () => {
     setSyncing(true);
@@ -226,7 +227,7 @@ export default function SyncModule() {
               </CardContent>
             </Card>
           ))}
-          <PaginationBar page={conflictPage} totalPages={totalPages} onPage={setConflictPage} total={conflictTotal} />
+          <PaginationBar page={conflictPage} totalPages={totalPages} onPage={setConflictPage} total={conflictTotal} pageSize={conflictPageSize} onPageSizeChange={(n) => { setConflictPageSize(n); setConflictPage(1); }} />
         </div>
       )}
 

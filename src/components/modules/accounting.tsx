@@ -365,7 +365,7 @@ function JournalTab({ accounts }: { accounts: AccountRow[] }) {
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No journal entries" description="No entries match these filters." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <JournalDetailDialog
         entryId={selectedId}

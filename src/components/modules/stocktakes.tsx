@@ -125,7 +125,7 @@ export default function StocktakesModule() {
           )}
         />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <CreateStocktakeDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => list.refresh()} />
       <StocktakeDetailDialog stocktakeId={selectedId} onClose={closeDetail} onChanged={() => list.refresh()} />

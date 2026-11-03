@@ -201,7 +201,7 @@ function PurchaseOrdersTab() {
           )}
         />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <CreatePODialog
         open={createOpen}
@@ -870,7 +870,7 @@ function GoodsReceiptsTab() {
         onRowClick={setSelected}
         empty={<EmptyState title="No goods receipts yet" description="Receipts appear here as soon as deliveries are booked against approved purchase orders." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <FormDialog
         open={!!selected}

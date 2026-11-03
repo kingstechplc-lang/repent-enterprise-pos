@@ -10,7 +10,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field,
-  ConfirmDialog, formatDate, Badge2, type Column,
+  ConfirmDialog, formatDate, Badge2, PaginationBar, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -397,6 +397,7 @@ function PromotionsTab() {
           {canManage && <Button className="mt-4" onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4 mr-1" /> New promotion</Button>}
         </div>}
       />
+      <PaginationBar {...list.pagination} />
 
       <PromotionFormDialog
         open={dialogOpen} onOpenChange={setDialogOpen} editing={editing} onSaved={() => list.refresh()}
@@ -685,6 +686,7 @@ function BundlesTab() {
           {canManage && <Button className="mt-4" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New bundle</Button>}
         </div>}
       />
+      <PaginationBar {...list.pagination} />
       <BundleFormDialog open={createOpen} onOpenChange={setCreateOpen} onSaved={() => list.refresh()} />
       <BundleEditDialog bundle={editing} onOpenChange={(o) => !o && setEditing(null)} onSaved={() => list.refresh()} />
       <ConfirmDialog

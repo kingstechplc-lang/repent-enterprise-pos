@@ -18,8 +18,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Search, Inbox } from 'lucide-react';
+import { Search, Inbox, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowRight } from 'lucide-react';
 
 export { formatMoney };
 
@@ -72,8 +73,15 @@ export type Column<T> = {
   sortValue?: (row: T) => string | number;
 };
 
+/** DataTable — brand table with sticky header and BUILT-IN client-side pagination.
+ *  When `rows` exceed one page (default 25, configurable via `pageSize`), the table
+ *  paginates itself: a full-power bar (numbered pages, jump, size selector, range
+ *  summary) sits in a footer pinned under the scroll area, and only `pageSize`
+ *  rows are rendered at a time. Tables that fit on one page render exactly as
+ *  before (no footer). `disablePagination` forces full-render for callers that
+ *  paginate on the server. */
 export function DataTable<T extends { id: string }>({
-  columns, rows, loading, empty, onRowClick, maxHeight,
+  columns, rows, loading, empty, onRowClick, maxHeight, pageSize = 25, disablePagination,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -81,33 +89,65 @@ export function DataTable<T extends { id: string }>({
   empty?: React.ReactNode;
   onRowClick?: (row: T) => void;
   maxHeight?: string;
+  pageSize?: number;
+  disablePagination?: boolean;
 }) {
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(pageSize);
+
+  // Reset to the first page when the DATA changes (search/filter/reload) — keyed
+  // by content, not array identity: parents often pass freshly-mapped arrays, and
+  // an identity-keyed effect would reset the page on every render. Render-time
+  // adjustment pattern (see MoneyInput) — no effect needed.
+  const resetKey = `${rows.length}:${rows[0]?.id ?? ''}:${rows[rows.length - 1]?.id ?? ''}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    setPage(1);
+  }
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / size));
+  const activePage = Math.min(page, totalPages);
+  const paginated = !disablePagination && rows.length > size;
+  const view = paginated ? rows.slice((activePage - 1) * size, activePage * size) : rows;
+
   if (loading) return <Loading />;
   if (rows.length === 0) return <>{empty ?? <EmptyState title="No records yet" description="Records will appear here once created." />}</>;
   return (
-    <div className={`border rounded-xl overflow-auto shadow-sm ${maxHeight ?? 'max-h-[70vh]'}`} style={{ scrollbarWidth: 'thin' }}>
-      <table className="w-full text-sm">
-        <thead className="thead-brand sticky top-0 z-10">
-          <tr>
-            {columns.map((c) => (
-              <th key={c.key} className={`text-left font-semibold px-3 py-2.5 whitespace-nowrap ${c.className ?? ''}`}>{c.header}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              className={`tr-hover border-t border-border/60 even:bg-muted/30 ${onRowClick ? 'cursor-pointer' : ''}`}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-            >
+    <div className="border rounded-xl shadow-sm overflow-hidden">
+      <div className={`overflow-auto ${maxHeight ?? 'max-h-[70vh]'}`} style={{ scrollbarWidth: 'thin' }}>
+        <table className="w-full text-sm">
+          <thead className="thead-brand sticky top-0 z-10">
+            <tr>
               {columns.map((c) => (
-                <td key={c.key} className={`px-3 py-2.5 align-middle ${c.className ?? ''}`}>{c.render(row)}</td>
+                <th key={c.key} className={`text-left font-semibold px-3 py-2.5 whitespace-nowrap ${c.className ?? ''}`}>{c.header}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {view.map((row) => (
+              <tr
+                key={row.id}
+                className={`tr-hover border-t border-border/60 even:bg-muted/30 ${onRowClick ? 'cursor-pointer' : ''}`}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              >
+                {columns.map((c) => (
+                  <td key={c.key} className={`px-3 py-2.5 align-middle ${c.className ?? ''}`}>{c.render(row)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {paginated && (
+        <div className="shrink-0 border-t bg-muted/40 px-3 py-2">
+          <PaginationBar
+            bare
+            page={activePage} totalPages={totalPages} onPage={setPage}
+            total={rows.length} pageSize={size} onPageSizeChange={setSize}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -328,23 +368,129 @@ export function useList<T>(path: string | null, params: Record<string, string | 
   useEffect(() => { load(page); }, [load]);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+  // Search and page-size changes must land back on page 1 — staying on page 7
+  // of a fresh result set shows an empty table (classic pagination trap).
+  const setQFirst = (v: string) => { setQ(v); setPage(1); };
+  const setPageSizeFirst = (n: number) => { setPageSize(n); setPage(1); };
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+
   return {
-    items, total, page, pageSize, q, loading, error, totalPages,
-    setPage, setPageSize, setQ, refresh: () => load(page), reload: load,
+    items, total, page, pageSize, q, loading, error, totalPages, from, to,
+    setPage, setPageSize: setPageSizeFirst, setQ: setQFirst, refresh: () => load(page), reload: load,
+    // Convenience spread for <PaginationBar {...list.pagination} /> — full-power
+    // bar (numbered pages, jump-to-page, page-size selector, range summary).
+    pagination: {
+      page, totalPages, onPage: setPage, total, pageSize,
+      onPageSizeChange: setPageSizeFirst, from, to,
+    },
   };
 }
 
-export function PaginationBar({ page, totalPages, onPage, total }: { page: number; totalPages: number; onPage: (p: number) => void; total: number }) {
-  if (totalPages <= 1) return <p className="text-xs text-muted-foreground mt-2">{total} record{total === 1 ? '' : 's'}</p>;
-  return (
-    <div className="flex items-center justify-between mt-2">
-      <p className="text-xs text-muted-foreground">{total} record{total === 1 ? '' : 's'}</p>
-      <div className="flex items-center gap-1">
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
-        <span className="text-xs px-2">{page} / {totalPages}</span>
-        <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Next</Button>
+/** Compact page-number window: 1 … c-1 c c+1 … N (edges kept, middle collapsed). */
+function pageWindow(current: number, totalPages: number): (number | '…')[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, '…', totalPages];
+  if (current >= totalPages - 3) return [1, '…', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+  return [1, '…', current - 1, current, current + 1, '…', totalPages];
+}
+
+/** Powerful pagination bar — first/prev/numbered/next/last, jump-to-page,
+ *  page-size selector and a range summary. Everything degrades gracefully:
+ *  without pageSize/onPageSizeChange it still gives numbered pages + jump;
+ *  a single page shows only the record count. */
+export function PaginationBar({ page, totalPages, onPage, total, pageSize, onPageSizeChange, from, to, label = 'records', bare }: {
+  page: number; totalPages: number; onPage: (p: number) => void; total: number;
+  pageSize?: number; onPageSizeChange?: (n: number) => void; from?: number; to?: number; label?: string; bare?: boolean;
+}) {
+  const [jump, setJump] = useState('');
+  const rangeFrom = from ?? (total === 0 ? 0 : (page - 1) * (pageSize ?? 0) + 1);
+  const rangeTo = to ?? (pageSize ? Math.min(page * pageSize, total) : total);
+  const rootCls = `flex items-center justify-between gap-x-4 gap-y-2 flex-wrap ${bare ? '' : 'mt-2'}`;
+
+  const summary = pageSize
+    ? `Showing ${rangeFrom.toLocaleString('en-GH')}–${rangeTo.toLocaleString('en-GH')} of ${total.toLocaleString('en-GH')} ${label}`
+    : `${total.toLocaleString('en-GH')} ${total === 1 ? label.replace(/s$/, '') : label}`;
+
+  if (totalPages <= 1) {
+    return (
+      <div className={rootCls}>
+        <p className="text-xs text-muted-foreground">{summary}</p>
+        {onPageSizeChange && <PageSizeSelect pageSize={pageSize!} onChange={onPageSizeChange} />}
       </div>
-    </div>
+    );
+  }
+
+  const go = (p: number) => {
+    const target = Math.min(Math.max(1, p), totalPages);
+    if (target !== page) { onPage(target); setJump(''); }
+  };
+
+  return (
+    <nav aria-label="Table pagination" className={rootCls}>
+      <div className="flex items-center gap-2 flex-wrap">
+        <p className="text-xs text-muted-foreground whitespace-nowrap">{summary}</p>
+        {onPageSizeChange && <PageSizeSelect pageSize={pageSize!} onChange={onPageSizeChange} />}
+      </div>
+      <div className="flex items-center gap-1 flex-wrap">
+        <PageBtn label="First page" disabled={page <= 1} onClick={() => go(1)}><ChevronsLeft className="h-4 w-4" /></PageBtn>
+        <PageBtn label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)}><ChevronLeft className="h-4 w-4" /></PageBtn>
+        {pageWindow(page, totalPages).map((p, i) =>
+          p === '…'
+            ? <span key={`e${i}`} className="px-1 text-xs text-muted-foreground select-none" aria-hidden>…</span>
+            : (
+              <button
+                key={p} type="button" onClick={() => go(p)} aria-label={`Page ${p}`} aria-current={p === page ? 'page' : undefined}
+                className={`h-8 min-w-8 px-2 rounded-md text-sm border transition-colors ${
+                  p === page
+                    ? 'bg-gold-500 text-navy-950 font-semibold border-gold-500 shadow-sm'
+                    : 'bg-background hover:bg-muted border-border'
+                }`}
+              >
+                {p.toLocaleString('en-GH')}
+              </button>
+            )
+        )}
+        <PageBtn label="Next page" disabled={page >= totalPages} onClick={() => go(page + 1)}><ChevronRight className="h-4 w-4" /></PageBtn>
+        <PageBtn label="Last page" disabled={page >= totalPages} onClick={() => go(totalPages)}><ChevronsRight className="h-4 w-4" /></PageBtn>
+        {/* Jump-to-page */}
+        <span className="hidden sm:flex items-center gap-1 ml-1">
+          <label className="sr-only" htmlFor={`jump-page-${page}-${totalPages}`}>Jump to page</label>
+          <Input
+            id={`jump-page-${page}-${totalPages}`}
+            inputMode="numeric" value={jump} placeholder="Page #"
+            onChange={(e) => setJump(e.target.value.replace(/[^0-9]/g, ''))}
+            onKeyDown={(e) => { if (e.key === 'Enter' && jump) go(parseInt(jump, 10)); }}
+            className="h-8 w-16 text-center text-sm"
+          />
+          <Button type="button" variant="outline" size="sm" className="h-8 px-2" disabled={!jump} onClick={() => go(parseInt(jump, 10))} aria-label="Go to page">
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </span>
+      </div>
+    </nav>
+  );
+}
+
+function PageBtn({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button type="button" variant="outline" size="sm" className="h-8 w-8 p-0" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+      {children}
+    </Button>
+  );
+}
+
+function PageSizeSelect({ pageSize, onChange }: { pageSize: number; onChange: (n: number) => void }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="text-xs text-muted-foreground whitespace-nowrap">Per page</span>
+      <Select value={String(pageSize)} onValueChange={(v) => onChange(parseInt(v, 10))}>
+        <SelectTrigger className="h-8 w-[72px] text-xs" aria-label="Rows per page"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {[10, 25, 50, 100].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </span>
   );
 }
 

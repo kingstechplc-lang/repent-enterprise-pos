@@ -9,7 +9,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, ConfirmDialog,
-  formatDate, Badge2, SearchInput, type Column,
+  formatDate, Badge2, SearchInput, PaginationBar, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -411,6 +411,7 @@ function StaffTab() {
         )}
       </div>
       <DataTable columns={columns} rows={list.items} loading={list.loading} />
+      <PaginationBar {...list.pagination} />
       <StaffFormDialog open={dialogOpen} onOpenChange={setDialogOpen} editing={editing} onSaved={() => list.refresh()} />
       <ResetPasswordDialog staff={resetting} onOpenChange={(o) => !o && setResetting(null)} onDone={() => list.refresh()} />
       <ConfirmDialog

@@ -343,7 +343,7 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
           <Button onClick={openCreate} className="bg-emerald-600 hover:bg-emerald-700 text-white"><Plus className="h-4 w-4" aria-hidden /> Add Product</Button>
         ) : undefined} />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <ProductFormDialog
         open={formOpen}

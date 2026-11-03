@@ -85,6 +85,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
   const [lowOnly, setLowOnly] = useState(false);
   const [grouped, setGrouped] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [data, setData] = useState<LevelsData>({ items: [], total: 0, locations: [] });
   const [loading, setLoading] = useState(true);
   const [branchOpts, setBranchOpts] = useState<BranchOpt[]>([]);
@@ -115,7 +116,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
         lowStock: lowOnly || undefined,
         groupBy: grouped ? 'product' : undefined,
         page,
-        pageSize: 25,
+        pageSize,
       })}`);
       setData(res);
     } catch (err) {
@@ -123,7 +124,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQ, branchId, locationId, lowOnly, grouped, page, toast]);
+  }, [debouncedQ, branchId, locationId, lowOnly, grouped, page, pageSize, toast]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -323,7 +324,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
     return cols;
   }, [grouped, canAdjust]);
 
-  const totalPages = Math.max(1, Math.ceil(data.total / 25));
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
 
   return (
     <div>
@@ -382,7 +383,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
           />
         }
       />
-      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} />
+      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
 
       {/* Adjust dialog */}
       <FormDialog
@@ -560,7 +561,7 @@ function MovementsLedger() {
       </div>
 
       <DataTable columns={columns} rows={list.items} loading={list.loading} />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
     </div>
   );
 }

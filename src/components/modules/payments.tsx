@@ -203,7 +203,7 @@ export default function PaymentsModule() {
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No register sessions" description="Sessions appear here once a register is opened at the POS terminal." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       <SessionDetailDialog
         sessionId={selectedId}

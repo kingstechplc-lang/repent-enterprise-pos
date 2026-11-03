@@ -284,7 +284,7 @@ export default function WholesaleOrdersModule() {
         onRowClick={(o) => void openDetail(o.id)}
         empty={<EmptyState title="No orders in this view" description="Quotations and wholesale orders will appear here as your team creates them." />}
       />
-      <PaginationBar page={list.page} totalPages={list.totalPages} onPage={list.setPage} total={list.total} />
+      <PaginationBar {...list.pagination} />
 
       {/* ---- create dialog ---- */}
       <FormDialog

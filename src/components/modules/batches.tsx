@@ -58,6 +58,7 @@ export default function BatchesModule() {
   const [debouncedQ, setDebouncedQ] = useState('');
   const [tab, setTab] = useState('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [data, setData] = useState<BatchesData>({ items: [], total: 0, summary: { active: 0, expiringSoon: 0, expired: 0, quarantined: 0 } });
   const [loading, setLoading] = useState(true);
 
@@ -72,7 +73,7 @@ export default function BatchesModule() {
       const res = await apiGet<BatchesData>(`/api/batches${qs({
         q: debouncedQ || undefined,
         page,
-        pageSize: 25,
+        pageSize,
         ...(tab === 'soon' ? { expiring: 'soon' } : {}),
         ...(tab === 'expired' ? { expired: 'true' } : {}),
         ...(tab === 'quarantined' ? { status: 'QUARANTINED' } : {}),
@@ -83,7 +84,7 @@ export default function BatchesModule() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQ, tab, page, toast]);
+  }, [debouncedQ, tab, page, pageSize, toast]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -243,7 +244,7 @@ export default function BatchesModule() {
       : []),
   ];
 
-  const totalPages = Math.max(1, Math.ceil(data.total / 25));
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
   const { summary } = data;
 
   const summaryCards: { key: string; title: string; value: number; icon: React.ReactNode; tone: 'slate' | 'green' | 'gold' | 'rose' }[] = [
@@ -311,7 +312,7 @@ export default function BatchesModule() {
                     />
                   }
                 />
-                <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} />
+                <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
               </>
             )}
           </TabsContent>

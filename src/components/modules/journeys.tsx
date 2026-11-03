@@ -70,6 +70,7 @@ export default function JourneysModule() {
   const [items, setItems] = useState<JourneyListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [totalPages, setTotalPages] = useState(1);
   const [report, setReport] = useState<JourneyReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,17 +86,17 @@ export default function JourneysModule() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiGet<any>(`/api/journeys${qs({ page, pageSize: 25, q: debouncedQ, stage: stageFilter === 'all' ? undefined : stageFilter })}`);
+      const data = await apiGet<any>(`/api/journeys${qs({ page, pageSize, q: debouncedQ, stage: stageFilter === 'all' ? undefined : stageFilter })}`);
       setItems(data.items ?? []);
       setTotal(data.total ?? 0);
-      setTotalPages(Math.max(1, Math.ceil((data.total ?? 0) / 25)));
+      setTotalPages(Math.max(1, Math.ceil((data.total ?? 0) / pageSize)));
       setReport(data.report ?? null);
     } catch (err) {
       toast({ title: 'Could not load journeys', description: errorMessage(err), variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedQ, stageFilter]);
+  }, [page, pageSize, debouncedQ, stageFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -409,7 +410,7 @@ export default function JourneysModule() {
         onRowClick={openDetail}
         empty={<EmptyState title="No enrolled customers" description="Customers appear here after they explicitly consent to the Mother & Baby journey." />}
       />
-      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} />
+      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
 
       {/* ------------------------------ detail dialog ------------------------------ */}
       <FormDialog

@@ -38,7 +38,7 @@ export default function NotificationsModule() {
   const [total, setTotal] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(25);
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -154,7 +154,7 @@ export default function NotificationsModule() {
               </CardContent>
             </Card>
           ))}
-          <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} />
+          <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
         </div>
       )}
 
