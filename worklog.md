@@ -670,3 +670,28 @@ E2E PRODUCTION (agent-browser, deployment 58606d9 READY, live Neon, admin sessio
 
 Stage Summary:
 - The AI Assistant now gives its chat and history panels the room they were promised: ~110px more working area on a 900px viewport, one slim page header instead of a stacked hero, and every tab — chat, forecast, studio — keeps a guaranteed 48px of breathing room above the footer at any viewport height.
+
+Task 25 (2026-10-31): Powerful table pagination everywhere
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User directive — "Ensure tables are paginated. It must be powerful for navigations."
+
+Audit findings: the old PaginationBar was Prev/"n / m"/Next only (no numbered pages, no jump, no size control, no range summary); staff/storefronts/promotions+bundles used useList but rendered NO bar at all (page-1 dead ends); journeys/batches/inventory-stock/audit/notifications/sync hardcoded their page size (25/25/25/25/25/10) — some even hardcoded it twice (fetch AND totalPages math); local-data tables (branches, warehouses, chart of accounts, groups, dialog tables) had no pagination of any kind.
+
+Core (src/components/app/shared.tsx):
+- PaginationBar rebuilt, full power: First/Prev/numbered-pages-with-ellipsis/Next/Last (gold active page, aria labels), jump-to-page input (Enter or arrow), per-page selector (10/25/50/100 — server caps at 200), "Showing X–Y of Z records" summary. Degrades gracefully (no pageSize → still numbered+jump; single page → summary only). `bare` variant for in-card footers.
+- DataTable: BUILT-IN client-side auto-pagination — rows > pageSize (default 25) slice locally with the full-power bar in a footer pinned under the scroll area; content-keyed reset-to-page-1 (length+first/last id, render-time adjustment — identity keys would reset every render since parents pass mapped arrays). `disablePagination` for server-paginated callers; `pagination={...}` prop renders a SERVER bar in that same pinned footer.
+- useList: setQ/setPageSize now land on page 1 (searching from page 7 no longer shows an empty table); STABLE identities (useCallback) — fresh identities refired modules' debounce effects (products keys on [search,setQ,setPage]) and snapped navigation back to page 1 (caught live on production); returns from/to + a `pagination` spread.
+- Viewport-aware default table height: clamp(12rem, 100dvh−33rem, 70vh) mobile / clamp(16rem, 100dvh−21rem, 70vh) desktop — table + pinned bar fit under page chrome, bar visible WITHOUT page scrolling. (Two lessons: CSS calc needs spaces around the minus → Tailwind underscores `calc(100dvh_-_21rem)`; and Vercel serves the previous build's HTML for a short window right after READY — always hard-reload before verifying.)
+
+Modules (wiring): 18 useList lists spread {...list.pagination}; staff/storefronts/promotions/bundles gained their missing bars; batches/journeys/inventory-stock gained pageSize state + selector (+ fixed their hidden hardcoded divisions); audit/notifications/sync (card lists, not tables) got the upgraded bar with size selector. All 22 server-paginated DataTables migrated to in-card pinned footers (pagination prop + disablePagination — including the inventory cast-expression site that escaped the first sweep) and their module-level bars removed; dead imports cleaned. Local tables (branches, warehouses, accounts, groups, dialogs) auto-paginate the moment they exceed a page — zero wiring.
+
+E2E PRODUCTION (agent-browser, live Neon, admin, deployments ce9dbfe→d446fce all READY):
+- Sales 13 records: summary + selector. Products 24: per-page 10 → pages [1,2,3]; page 2 → "Showing 11–20"; page 3 → 21–24; First/Last buttons; jump input → page 2; search from page 2 → resets to page 1 with 7 filtered results (trap fixed); no double pagination (module footer 1, internal 0).
+- Audit 163 records: 7 numbered pages; size 10 → 17 pages, window [1 2 3 4 5 … 17]; jump to 9 → [1 … 8 9 10 … 17] "Showing 81–90"; size 100 → single page "Showing 1–100".
+- Inventory 73 records: full bar in-card, pinned, visible on load (barBottom 887 < 900 desktop; 823 < 844 mobile — responsive clamp verified); per-page 100 → 73 rows, ZERO internal footers (double-pagination regression fixed twice: the prop sweep + the cast-expression escape).
+- Staff/storefronts/promotions/batches/journeys/notifications bars present; promotions empty list → EmptyState, no footer (correct).
+- Mobile 390×844: bar wraps to two rows, no horizontal overflow, visible on load. Zero console/page errors. Lint clean throughout (7 commits).
+- Screenshots: task25-pagination-desktop.png, task25-pagination-mobile.png.
+
+Stage Summary:
+- Every table in the system is now paginated with the same powerful bar — numbered pages with ellipsis, first/last, jump-to-page, per-page sizing, and a range summary — pinned to the bottom of its table card and visible without scrolling, on desktop and mobile, whether the data is server-paginated or local.
