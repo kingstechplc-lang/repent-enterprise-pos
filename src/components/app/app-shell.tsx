@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
-import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag } from 'lucide-react';
+import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal } from 'lucide-react';
+import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from './theme-toggle';
 
 // Module registry — each module is a self-contained view.
@@ -121,6 +122,17 @@ export function AppShell() {
   const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, storefronts, activeStorefrontId, setActiveStorefront, view, setView, online, logout } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  // One-time probe: on branch-laptop installs (APP_MODE=local) badge the header
+  // so staff can tell they are working against the local replica. Cloud hub → no badge.
+  const [localTill, setLocalTill] = useState<{ codeTag: string | null } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ mode: string; codeTag: string | null }>('/api/sync/status')
+      .then((d) => { if (!cancelled && d?.mode === 'local') setLocalTill({ codeTag: d.codeTag ?? null }); })
+      .catch(() => { /* cloud hub or unreachable — no badge */ });
+    return () => { cancelled = true; };
+  }, []);
 
   // Reset the main pane scroll position when switching views (app-like navigation).
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view]);
@@ -250,6 +262,16 @@ export function AppShell() {
           )}
 
           <ThemeToggle />
+
+          {localTill && (
+            <span
+              className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border border-sky-200 bg-sky-50 text-sky-700"
+              title="This till runs on a local database that syncs with the head-office server"
+            >
+              <LaptopMinimal className="h-3.5 w-3.5" aria-hidden />
+              <span className="hidden sm:inline">Local{localTill.codeTag ? ` · ${localTill.codeTag}` : ''}</span>
+            </span>
+          )}
 
           <span
             className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border ${

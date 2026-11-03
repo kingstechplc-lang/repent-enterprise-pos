@@ -1,14 +1,16 @@
 'use client';
 // Repent Enterprise — login screen + first-run setup wizard.
 // Developed and Powered by KINGSTECH PLC.
-import React, { useState } from 'react';
-import { apiPost, errorMessage } from '@/lib/api-client';
+import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp } from './store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Store, ShieldCheck, Loader2 } from 'lucide-react';
+import { Store, ShieldCheck, Loader2, AlertTriangle } from 'lucide-react';
+
+type SyncBanner = { kind: 'bootstrap' } | { kind: 'error'; message: string | null };
 
 export function LoginScreen() {
   const { needsSetup, refreshSession } = useApp();
@@ -16,6 +18,22 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncBanner, setSyncBanner] = useState<SyncBanner | null>(null);
+
+  // One-time probe (public endpoint): on a branch laptop still downloading its
+  // first snapshot — or whose replication hit an error — explain the state
+  // before the user tries to sign in. No polling; the page reloads on retry.
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ mode: string; configured: boolean; bootstrapped: boolean; status: string; lastError: string | null }>('/api/sync/status')
+      .then((d) => {
+        if (cancelled) return;
+        if (d.mode === 'local' && d.configured && !d.bootstrapped) setSyncBanner({ kind: 'bootstrap' });
+        else if (d.mode === 'local' && d.status === 'ERROR') setSyncBanner({ kind: 'error', message: d.lastError });
+      })
+      .catch(() => { /* cloud hub or unreachable — no banner */ });
+    return () => { cancelled = true; };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,6 +59,18 @@ export function LoginScreen() {
           <h1 className="text-2xl font-semibold tracking-tight text-white">Repent Enterprise</h1>
           <p className="text-sm text-navy-200">POS &amp; Retail Management System</p>
         </div>
+        {syncBanner?.kind === 'bootstrap' && (
+          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 flex gap-2" role="status">
+            <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>This till is downloading the latest data from headquarters. Sign-in will work once the initial sync completes — usually a few minutes.</span>
+          </div>
+        )}
+        {syncBanner?.kind === 'error' && (
+          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 flex gap-2" role="alert">
+            <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span className="break-words">Local sync problem: {syncBanner.message ?? 'unknown error'}. The till still works offline; ask your administrator to check.</span>
+          </div>
+        )}
         <Card className="border-navy-700/60 shadow-xl shadow-navy-950/40">
           <CardHeader>
             <CardTitle className="text-lg">{needsSetup ? 'First-run Setup' : 'Sign in'}</CardTitle>
