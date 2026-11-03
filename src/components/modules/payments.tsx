@@ -198,7 +198,7 @@ export default function PaymentsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No register sessions" description="Sessions appear here once a register is opened at the POS terminal." />}

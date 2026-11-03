@@ -861,7 +861,7 @@ export default function SalesModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setDetailId(r.id)}
         empty={<EmptyState title="No sales found" description="No receipts match these filters yet. Sales appear here the moment they are completed at the POS." />}

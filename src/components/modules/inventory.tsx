@@ -560,7 +560,7 @@ function MovementsLedger() {
         </div>
       </div>
 
-      <DataTable columns={columns} rows={list.items} loading={list.loading} />
+      <DataTable columns={columns} rows={list.items} disablePagination loading={list.loading} />
       <PaginationBar {...list.pagination} />
     </div>
   );

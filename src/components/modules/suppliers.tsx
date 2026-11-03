@@ -248,7 +248,7 @@ export default function SuppliersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(s) => void openDetail(s.id)}
         empty={<EmptyState title="No suppliers yet" description="Add your first supplier to start raising purchase orders." action={canManage && (

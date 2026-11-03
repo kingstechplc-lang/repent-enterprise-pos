@@ -405,7 +405,7 @@ export default function JourneysModule() {
 
       <DataTable
         columns={columns}
-        rows={items}
+        rows={items} disablePagination
         loading={loading}
         onRowClick={openDetail}
         empty={<EmptyState title="No enrolled customers" description="Customers appear here after they explicitly consent to the Mother & Baby journey." />}

@@ -190,7 +190,7 @@ function PurchaseOrdersTab() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState
@@ -865,7 +865,7 @@ function GoodsReceiptsTab() {
       </div>
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={setSelected}
         empty={<EmptyState title="No goods receipts yet" description="Receipts appear here as soon as deliveries are booked against approved purchase orders." />}

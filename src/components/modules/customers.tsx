@@ -325,7 +325,7 @@ export default function CustomersModule() {
 
           <DataTable
             columns={columns}
-            rows={list.items}
+            rows={list.items} disablePagination
             loading={list.loading}
             onRowClick={openDetail}
             empty={<EmptyState title="No customers found" description={search ? 'No customers match your search.' : 'Customers will appear here once created at the POS or in this module.'} />}

@@ -360,7 +360,7 @@ function JournalTab({ accounts }: { accounts: AccountRow[] }) {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No journal entries" description="No entries match these filters." />}

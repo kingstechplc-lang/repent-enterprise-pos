@@ -411,7 +411,7 @@ export default function StorefrontsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         empty={list.error
           ? <p className="text-sm text-rose-700 p-4">{list.error}</p>

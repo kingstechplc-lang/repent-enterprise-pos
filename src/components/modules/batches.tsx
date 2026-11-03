@@ -294,7 +294,7 @@ export default function BatchesModule() {
               <>
                 <DataTable
                   columns={columns}
-                  rows={data.items}
+                  rows={data.items} disablePagination
                   loading={loading}
                   empty={
                     <EmptyState

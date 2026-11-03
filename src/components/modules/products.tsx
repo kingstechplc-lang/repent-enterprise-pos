@@ -336,7 +336,7 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setDetailId(r.id)}
         empty={<EmptyState title="No products found" description="Adjust your search or filters, or add a new product to the catalog." action={canCreate ? (

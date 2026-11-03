@@ -326,7 +326,7 @@ export default function ReturnsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(r) => setDetail(r)}
         empty={<EmptyState title="No returns yet" description="Processed refunds and exchanges will be listed here. Use the search above to find a sale and start a return." />}

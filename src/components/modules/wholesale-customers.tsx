@@ -260,7 +260,7 @@ export default function WholesaleCustomersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(c) => void openDetail(c.id)}
         empty={<EmptyState title="No wholesale accounts yet" description="Add your first wholesale customer to start issuing quotations." />}

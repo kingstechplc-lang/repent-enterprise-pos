@@ -389,7 +389,7 @@ function PromotionsTab() {
       </div>
 
       <DataTable
-        columns={columns} rows={list.items} loading={list.loading}
+        columns={columns} rows={list.items} disablePagination loading={list.loading}
         empty={<div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg bg-muted/20">
           <Gift className="h-10 w-10 text-muted-foreground/50 mb-3" />
           <p className="font-medium">No promotions yet</p>
@@ -678,7 +678,7 @@ function BundlesTab() {
         {canManage && <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New bundle</Button>}
       </div>
       <DataTable
-        columns={columns} rows={list.items} loading={list.loading}
+        columns={columns} rows={list.items} disablePagination loading={list.loading}
         empty={<div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg bg-muted/20">
           <PackageSearch className="h-10 w-10 text-muted-foreground/50 mb-3" />
           <p className="font-medium">No bundles yet</p>

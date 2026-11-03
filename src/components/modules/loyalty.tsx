@@ -232,7 +232,7 @@ export default function LoyaltyModule() {
       </div>
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         empty={<EmptyState title="No loyalty members yet" description="Members appear here once they earn or are awarded points." />}
       />

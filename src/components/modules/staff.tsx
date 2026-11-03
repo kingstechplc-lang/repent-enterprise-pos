@@ -410,7 +410,7 @@ function StaffTab() {
           </Button>
         )}
       </div>
-      <DataTable columns={columns} rows={list.items} loading={list.loading} />
+      <DataTable columns={columns} rows={list.items} disablePagination loading={list.loading} />
       <PaginationBar {...list.pagination} />
       <StaffFormDialog open={dialogOpen} onOpenChange={setDialogOpen} editing={editing} onSaved={() => list.refresh()} />
       <ResetPasswordDialog staff={resetting} onOpenChange={(o) => !o && setResetting(null)} onDone={() => list.refresh()} />

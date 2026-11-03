@@ -240,7 +240,7 @@ export default function ExpensesModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         empty={<div className="text-sm text-muted-foreground py-8 text-center">No expenses match these filters yet.</div>}
       />

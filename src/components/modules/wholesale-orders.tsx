@@ -279,7 +279,7 @@ export default function WholesaleOrdersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items}
+        rows={list.items} disablePagination
         loading={list.loading}
         onRowClick={(o) => void openDetail(o.id)}
         empty={<EmptyState title="No orders in this view" description="Quotations and wholesale orders will appear here as your team creates them." />}
