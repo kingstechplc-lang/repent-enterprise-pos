@@ -10,7 +10,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field,
-  ConfirmDialog, formatDate, Badge2, PaginationBar, type Column,
+  ConfirmDialog, formatDate, Badge2, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -389,7 +389,7 @@ function PromotionsTab() {
       </div>
 
       <DataTable
-        columns={columns} rows={list.items} disablePagination loading={list.loading}
+        columns={columns} rows={list.items} disablePagination pagination={list.pagination} loading={list.loading}
         empty={<div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg bg-muted/20">
           <Gift className="h-10 w-10 text-muted-foreground/50 mb-3" />
           <p className="font-medium">No promotions yet</p>
@@ -397,7 +397,6 @@ function PromotionsTab() {
           {canManage && <Button className="mt-4" onClick={() => { setEditing(null); setDialogOpen(true); }}><Plus className="h-4 w-4 mr-1" /> New promotion</Button>}
         </div>}
       />
-      <PaginationBar {...list.pagination} />
 
       <PromotionFormDialog
         open={dialogOpen} onOpenChange={setDialogOpen} editing={editing} onSaved={() => list.refresh()}
@@ -678,7 +677,7 @@ function BundlesTab() {
         {canManage && <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New bundle</Button>}
       </div>
       <DataTable
-        columns={columns} rows={list.items} disablePagination loading={list.loading}
+        columns={columns} rows={list.items} disablePagination pagination={list.pagination} loading={list.loading}
         empty={<div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg bg-muted/20">
           <PackageSearch className="h-10 w-10 text-muted-foreground/50 mb-3" />
           <p className="font-medium">No bundles yet</p>
@@ -686,7 +685,6 @@ function BundlesTab() {
           {canManage && <Button className="mt-4" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New bundle</Button>}
         </div>}
       />
-      <PaginationBar {...list.pagination} />
       <BundleFormDialog open={createOpen} onOpenChange={setCreateOpen} onSaved={() => list.refresh()} />
       <BundleEditDialog bundle={editing} onOpenChange={(o) => !o && setEditing(null)} onSaved={() => list.refresh()} />
       <ConfirmDialog

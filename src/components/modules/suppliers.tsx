@@ -6,7 +6,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  ConfirmDialog, formatDate, Badge2, SearchInput, PaginationBar, EmptyState, type Column,
+  ConfirmDialog, formatDate, Badge2, SearchInput, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -248,14 +248,13 @@ export default function SuppliersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(s) => void openDetail(s.id)}
         empty={<EmptyState title="No suppliers yet" description="Add your first supplier to start raising purchase orders." action={canManage && (
           <Button onClick={openCreate} variant="outline"><Plus className="h-4 w-4 mr-1" /> Add Supplier</Button>
         )} />}
       />
-      <PaginationBar {...list.pagination} />
 
       {/* ---- Add / Edit supplier ---- */}
       <FormDialog

@@ -8,7 +8,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  formatDate, formatQty, Badge2, SearchInput, PaginationBar, EmptyState, type Column,
+  formatDate, formatQty, Badge2, SearchInput, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -279,12 +279,11 @@ export default function WholesaleOrdersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(o) => void openDetail(o.id)}
         empty={<EmptyState title="No orders in this view" description="Quotations and wholesale orders will appear here as your team creates them." />}
       />
-      <PaginationBar {...list.pagination} />
 
       {/* ---- create dialog ---- */}
       <FormDialog

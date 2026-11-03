@@ -10,7 +10,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, ConfirmDialog,
-  formatDate, Badge2, Money, StatCard, PaginationBar, type Column,
+  formatDate, Badge2, Money, StatCard, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -411,14 +411,13 @@ export default function StorefrontsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         empty={list.error
           ? <p className="text-sm text-rose-700 p-4">{list.error}</p>
           : undefined}
         onRowClick={canManage ? (s) => { setEditing(s); setDialogOpen(true); } : undefined}
       />
-      <PaginationBar {...list.pagination} />
 
       <ShopFormDialog
         open={dialogOpen} onOpenChange={setDialogOpen}

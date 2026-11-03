@@ -7,7 +7,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, Badge2,
-  SearchInput, PaginationBar, EmptyState, StatCard, type Column,
+  SearchInput, EmptyState, StatCard, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -232,11 +232,10 @@ export default function LoyaltyModule() {
       </div>
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         empty={<EmptyState title="No loyalty members yet" description="Members appear here once they earn or are awarded points." />}
       />
-      <PaginationBar {...list.pagination} />
 
       {/* Adjust dialog */}
       <FormDialog

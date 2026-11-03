@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
-  PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, StatCard, PaginationBar,
+  PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, StatCard,
   formatDate, formatQty, EmptyState, type Column,
 } from '../app/shared';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -294,7 +294,7 @@ export default function BatchesModule() {
               <>
                 <DataTable
                   columns={columns}
-                  rows={data.items} disablePagination
+                  rows={data.items} disablePagination pagination={{ page, totalPages, onPage: setPage, total: data.total, pageSize, onPageSizeChange: (n: number) => { setPageSize(n); setPage(1); } }}
                   loading={loading}
                   empty={
                     <EmptyState
@@ -312,7 +312,6 @@ export default function BatchesModule() {
                     />
                   }
                 />
-                <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
               </>
             )}
           </TabsContent>

@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
-  PageHeader, DataTable, Money, Badge2, SearchInput, FormDialog, Field, StatCard, PaginationBar,
+  PageHeader, DataTable, Money, Badge2, SearchInput, FormDialog, Field, StatCard,
   formatDate, formatQty, useList, EmptyState, type Column,
 } from '../app/shared';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -374,7 +374,7 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
 
       <DataTable
         columns={columns}
-        rows={data.items as (BalanceRow & Partial<GroupedRow>)[]} disablePagination
+        rows={data.items as (BalanceRow & Partial<GroupedRow>)[]} disablePagination pagination={{ page, totalPages, onPage: setPage, total: data.total, pageSize, onPageSizeChange: (n: number) => { setPageSize(n); setPage(1); } }}
         loading={loading}
         empty={
           <EmptyState
@@ -383,7 +383,6 @@ function StockLevels({ canAdjust }: { canAdjust: boolean }) {
           />
         }
       />
-      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={data.total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
 
       {/* Adjust dialog */}
       <FormDialog
@@ -560,8 +559,7 @@ function MovementsLedger() {
         </div>
       </div>
 
-      <DataTable columns={columns} rows={list.items} disablePagination loading={list.loading} />
-      <PaginationBar {...list.pagination} />
+      <DataTable columns={columns} rows={list.items} disablePagination pagination={list.pagination} loading={list.loading} />
     </div>
   );
 }

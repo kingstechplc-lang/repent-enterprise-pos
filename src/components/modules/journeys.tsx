@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
-  PageHeader, DataTable, FormDialog, Field, Badge2, SearchInput, PaginationBar,
+  PageHeader, DataTable, FormDialog, Field, Badge2, SearchInput,
   EmptyState, Loading, formatDate, StatCard, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
@@ -405,12 +405,11 @@ export default function JourneysModule() {
 
       <DataTable
         columns={columns}
-        rows={items} disablePagination
+        rows={items} disablePagination pagination={{ page, totalPages, onPage: setPage, total, pageSize, onPageSizeChange: (n: number) => { setPageSize(n); setPage(1); } }}
         loading={loading}
         onRowClick={openDetail}
         empty={<EmptyState title="No enrolled customers" description="Customers appear here after they explicitly consent to the Mother & Baby journey." />}
       />
-      <PaginationBar page={page} totalPages={totalPages} onPage={setPage} total={total} pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setPage(1); }} />
 
       {/* ------------------------------ detail dialog ------------------------------ */}
       <FormDialog

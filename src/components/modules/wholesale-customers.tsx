@@ -8,7 +8,7 @@ import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  formatDate, Badge2, SearchInput, PaginationBar, EmptyState, type Column,
+  formatDate, Badge2, SearchInput, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -260,12 +260,11 @@ export default function WholesaleCustomersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(c) => void openDetail(c.id)}
         empty={<EmptyState title="No wholesale accounts yet" description="Add your first wholesale customer to start issuing quotations." />}
       />
-      <PaginationBar {...list.pagination} />
 
       {/* ---- create / edit ---- */}
       <FormDialog

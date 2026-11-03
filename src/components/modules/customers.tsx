@@ -7,7 +7,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, ApiClientError } from '@/lib/a
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  ConfirmDialog, formatDate, Badge2, SearchInput, PaginationBar, EmptyState, type Column,
+  ConfirmDialog, formatDate, Badge2, SearchInput, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -325,12 +325,11 @@ export default function CustomersModule() {
 
           <DataTable
             columns={columns}
-            rows={list.items} disablePagination
+            rows={list.items} disablePagination pagination={list.pagination}
             loading={list.loading}
             onRowClick={openDetail}
             empty={<EmptyState title="No customers found" description={search ? 'No customers match your search.' : 'Customers will appear here once created at the POS or in this module.'} />}
           />
-          <PaginationBar {...list.pagination} />
         </TabsContent>
 
         {/* ------------------------------- GROUPS -------------------------------- */}

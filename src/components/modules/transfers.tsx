@@ -7,7 +7,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, StatusBadge,
-  formatDate, Badge2, SearchInput, PaginationBar, EmptyState, formatQty, type Column,
+  formatDate, Badge2, SearchInput, EmptyState, formatQty, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -118,7 +118,7 @@ export default function TransfersModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState
@@ -129,7 +129,6 @@ export default function TransfersModule() {
           )}
         />}
       />
-      <PaginationBar {...list.pagination} />
 
       <CreateTransferDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => list.refresh()} />
       <TransferDetailDialog transferId={selectedId} onClose={closeDetail} onChanged={() => list.refresh()} />

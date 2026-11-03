@@ -7,7 +7,7 @@ import { apiGet, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Badge2,
-  PaginationBar, formatDate, Loading, EmptyState, type Column,
+  formatDate, Loading, EmptyState, type Column,
 } from '../app/shared';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -198,12 +198,11 @@ export default function PaymentsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No register sessions" description="Sessions appear here once a register is opened at the POS terminal." />}
       />
-      <PaginationBar {...list.pagination} />
 
       <SessionDetailDialog
         sessionId={selectedId}

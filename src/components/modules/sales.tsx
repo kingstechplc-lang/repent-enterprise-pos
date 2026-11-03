@@ -9,7 +9,7 @@ import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
-  StatusBadge, formatDate, formatQty, EmptyState, useList, PaginationBar, type Column,
+  StatusBadge, formatDate, formatQty, EmptyState, useList, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -861,12 +861,11 @@ export default function SalesModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setDetailId(r.id)}
         empty={<EmptyState title="No sales found" description="No receipts match these filters yet. Sales appear here the moment they are completed at the POS." />}
       />
-      <PaginationBar {...list.pagination} />
 
       <SaleDetailDialog
         saleId={detailId}

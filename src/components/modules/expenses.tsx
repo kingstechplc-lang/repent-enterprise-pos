@@ -7,7 +7,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  ConfirmDialog, formatDate, Badge2, SearchInput, PaginationBar, StatCard, formatMoney, type Column,
+  ConfirmDialog, formatDate, Badge2, SearchInput, StatCard, formatMoney, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -240,11 +240,10 @@ export default function ExpensesModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         empty={<div className="text-sm text-muted-foreground py-8 text-center">No expenses match these filters yet.</div>}
       />
-      <PaginationBar {...list.pagination} />
 
       {canManage && (
         <CreateExpenseDialog

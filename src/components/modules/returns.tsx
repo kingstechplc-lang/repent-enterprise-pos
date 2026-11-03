@@ -9,7 +9,7 @@ import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money,
-  formatDate, formatQty, EmptyState, useList, PaginationBar, type Column,
+  formatDate, formatQty, EmptyState, useList, type Column,
 } from '../app/shared';
 import { SaleDetailDialog } from './sales';
 import { Button } from '@/components/ui/button';
@@ -326,12 +326,11 @@ export default function ReturnsModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setDetail(r)}
         empty={<EmptyState title="No returns yet" description="Processed refunds and exchanges will be listed here. Use the search above to find a sale and start a return." />}
       />
-      <PaginationBar {...list.pagination} />
 
       <ReturnDetailDialog row={detail} open={!!detail} onOpenChange={(o) => { if (!o) setDetail(null); }} />
       <SaleDetailDialog

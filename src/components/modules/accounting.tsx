@@ -7,7 +7,7 @@ import { apiGet, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, Badge2,
-  SearchInput, PaginationBar, formatDate, formatMoney, Loading, EmptyState, type Column,
+  SearchInput, formatDate, formatMoney, Loading, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -360,12 +360,11 @@ function JournalTab({ accounts }: { accounts: AccountRow[] }) {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState title="No journal entries" description="No entries match these filters." />}
       />
-      <PaginationBar {...list.pagination} />
 
       <JournalDetailDialog
         entryId={selectedId}

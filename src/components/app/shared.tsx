@@ -73,15 +73,18 @@ export type Column<T> = {
   sortValue?: (row: T) => string | number;
 };
 
-/** DataTable — brand table with sticky header and BUILT-IN client-side pagination.
- *  When `rows` exceed one page (default 25, configurable via `pageSize`), the table
- *  paginates itself: a full-power bar (numbered pages, jump, size selector, range
- *  summary) sits in a footer pinned under the scroll area, and only `pageSize`
- *  rows are rendered at a time. Tables that fit on one page render exactly as
- *  before (no footer). `disablePagination` forces full-render for callers that
- *  paginate on the server. */
+/** DataTable — brand table with sticky header, built-in client-side pagination AND
+ *  an optional pinned footer bar for SERVER-paginated lists.
+ *  - Local data: when `rows` exceed one page (default 25, `pageSize`), the table
+ *    paginates itself — the full-power bar sits in a footer pinned under the
+ *    scroll area and only `pageSize` rows render at a time.
+ *  - Server-paginated lists: pass `pagination={list.pagination}` (and
+ *    `disablePagination`) to render the server bar in the SAME pinned footer —
+ *    below-the-fold module bars were unreachable on tall pages (found on
+ *    inventory: 70vh scroll area pushed the bar off-screen).
+ *  Tables that fit on one page and pass no `pagination` render exactly as before. */
 export function DataTable<T extends { id: string }>({
-  columns, rows, loading, empty, onRowClick, maxHeight, pageSize = 25, disablePagination,
+  columns, rows, loading, empty, onRowClick, maxHeight, pageSize = 25, disablePagination, pagination,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -91,6 +94,7 @@ export function DataTable<T extends { id: string }>({
   maxHeight?: string;
   pageSize?: number;
   disablePagination?: boolean;
+  pagination?: { page: number; totalPages: number; onPage: (p: number) => void; total: number; pageSize?: number; onPageSizeChange?: (n: number) => void; from?: number; to?: number; label?: string };
 }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(pageSize);
@@ -139,7 +143,11 @@ export function DataTable<T extends { id: string }>({
           </tbody>
         </table>
       </div>
-      {paginated && (
+      {pagination ? (
+        <div className="shrink-0 border-t bg-muted/40 px-3 py-2">
+          <PaginationBar bare {...pagination} />
+        </div>
+      ) : paginated && (
         <div className="shrink-0 border-t bg-muted/40 px-3 py-2">
           <PaginationBar
             bare

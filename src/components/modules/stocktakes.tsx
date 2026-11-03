@@ -7,7 +7,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, StatusBadge,
-  formatDate, Badge2, SearchInput, PaginationBar, EmptyState, formatQty, ConfirmDialog, type Column,
+  formatDate, Badge2, SearchInput, EmptyState, formatQty, ConfirmDialog, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -114,7 +114,7 @@ export default function StocktakesModule() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState
@@ -125,7 +125,6 @@ export default function StocktakesModule() {
           )}
         />}
       />
-      <PaginationBar {...list.pagination} />
 
       <CreateStocktakeDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => list.refresh()} />
       <StocktakeDetailDialog stocktakeId={selectedId} onClose={closeDetail} onChanged={() => list.refresh()} />

@@ -9,7 +9,7 @@ import { parseMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
   Badge2, Column, ConfirmDialog, DataTable, EmptyState, Field, FormDialog, Loading, Money,
-  PageHeader, PaginationBar, SearchInput, formatDate, formatQty, useList,
+  PageHeader, SearchInput, formatDate, formatQty, useList,
 } from '@/components/app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -336,14 +336,13 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setDetailId(r.id)}
         empty={<EmptyState title="No products found" description="Adjust your search or filters, or add a new product to the catalog." action={canCreate ? (
           <Button onClick={openCreate} className="bg-emerald-600 hover:bg-emerald-700 text-white"><Plus className="h-4 w-4" aria-hidden /> Add Product</Button>
         ) : undefined} />}
       />
-      <PaginationBar {...list.pagination} />
 
       <ProductFormDialog
         open={formOpen}

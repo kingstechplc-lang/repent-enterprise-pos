@@ -6,7 +6,7 @@ import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, StatusBadge,
-  ConfirmDialog, formatDate, Badge2, SearchInput, PaginationBar, EmptyState, type Column,
+  ConfirmDialog, formatDate, Badge2, SearchInput, EmptyState, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -190,7 +190,7 @@ function PurchaseOrdersTab() {
 
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={(r) => setSelectedId(r.id)}
         empty={<EmptyState
@@ -201,7 +201,6 @@ function PurchaseOrdersTab() {
           )}
         />}
       />
-      <PaginationBar {...list.pagination} />
 
       <CreatePODialog
         open={createOpen}
@@ -865,12 +864,11 @@ function GoodsReceiptsTab() {
       </div>
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination
+        rows={list.items} disablePagination pagination={list.pagination}
         loading={list.loading}
         onRowClick={setSelected}
         empty={<EmptyState title="No goods receipts yet" description="Receipts appear here as soon as deliveries are booked against approved purchase orders." />}
       />
-      <PaginationBar {...list.pagination} />
 
       <FormDialog
         open={!!selected}
