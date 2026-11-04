@@ -1,7 +1,7 @@
 // Repent Enterprise — notifications: org-wide notices, newest first, with unread
 // count. Mark-read works per-id or all-at-once. Manual announcements are a
 // settings-manage capability. No delete — history is retained.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, audit, pagination, listResponse } from '@/lib/api';

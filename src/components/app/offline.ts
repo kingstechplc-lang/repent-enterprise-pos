@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — offline engine: IndexedDB transaction queue, idempotent sync
 // with exponential backoff + jitter, connectivity tracking.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 //
 // OFFLINE POLICY (documented):
 // - Only cash sales may be created offline (card/momo/bank require online verification).

@@ -1,6 +1,6 @@
 # Database
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
 
 The data layer is **Prisma 6** over **PostgreSQL (Neon)** (datasource `env("DATABASE_URL")` pooled + `env("DIRECT_URL")` direct), with **66 models** in `prisma/schema.prisma`. The system was originally built on SQLite and migrated to PostgreSQL without model changes — see the migration record in §7.
 
@@ -84,4 +84,4 @@ The migration was verified end-to-end against the live database: authentication,
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*

@@ -1,7 +1,7 @@
 // Repent Enterprise — bundle detail: update name/price/isActive.
 // Component composition is fixed at creation (deactivate + recreate to change it);
 // stock-owning bundles remain unsupported. No DELETE — deactivate instead.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

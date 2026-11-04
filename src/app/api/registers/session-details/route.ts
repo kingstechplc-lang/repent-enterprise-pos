@@ -1,6 +1,6 @@
 // Repent Enterprise — register session detail for cash-up review.
 // Returns the full session totals, its cash movements (pay-ins / pay-outs) and
-// the first/last sale times of the shift. Developed and Powered by KINGSTECH PLC.
+// the first/last sale times of the shift. Developed and Powered by KINGTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 

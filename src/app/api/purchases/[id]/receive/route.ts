@@ -1,6 +1,6 @@
 // Repent Enterprise — goods receiving against an approved purchase order.
 // Atomic: GR + lines + stock movements (PURCHASE, batch-aware) + journal + PO status.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

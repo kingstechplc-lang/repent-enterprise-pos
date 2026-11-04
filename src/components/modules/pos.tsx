@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — POS terminal: fast checkout, split payments, receipts,
 // parked sales, register management, offline cash sales.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
@@ -10,6 +10,7 @@ import { useApp } from '../app/store';
 import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
 import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
 import { printReceipt } from '@/lib/print-receipt';
+import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { kickCashDrawer, loadPrinterConfig, printReceiptRaw, usePrinterConfig } from '@/lib/peripherals/printer';
 import { beepErr, beepOk, useBarcodeScanner } from '@/lib/peripherals/scanner';
 import { Button } from '@/components/ui/button';
@@ -1120,7 +1121,11 @@ function ReceiptDialog({ sale, currencySymbol, onClose }: { sale: ReceiptData; c
             {sale.pointsEarned > 0 && <div className="flex justify-between"><span>Loyalty earned</span><span>{sale.pointsEarned} pts</span></div>}
           </div>
           <div className="border-t border-dashed my-2" />
-          {sale.org.receiptFooter && <div className="text-center whitespace-pre-line text-[10px]">{sale.org.receiptFooter}</div>}
+          {customFooterLines(sale.org.receiptFooter).map((l) => (
+            <div key={l} className="text-center text-[10px]">{l}</div>
+          ))}
+          {/* Permanent credit — always on every receipt, never editable */}
+          <div className="pt-0.5 text-center text-[10px] font-medium">{BRAND_CREDIT}</div>
         </div>
         </div>
 

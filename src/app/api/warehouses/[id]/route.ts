@@ -1,6 +1,6 @@
 // Repent Enterprise — warehouse update. Warehouses with stock can never be
 // deleted — deactivation only, and even that is blocked while any stock remains
-// in their locations. Developed and Powered by KINGSTECH PLC.
+// in their locations. Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

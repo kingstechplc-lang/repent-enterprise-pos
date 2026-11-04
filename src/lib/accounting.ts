@@ -1,6 +1,6 @@
 // Repent Enterprise — double-entry accounting service.
 // Every posted journal balances: total debits === total credits. Entries are
-// immutable; corrections use reversal entries. Developed and Powered by KINGSTECH PLC.
+// immutable; corrections use reversal entries. Developed and Powered by KINGTECH PLC.
 import { Prisma } from '@prisma/client';
 import { ApiError } from '@/lib/api';
 import { ACC } from '@/lib/types';

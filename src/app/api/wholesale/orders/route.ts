@@ -1,6 +1,6 @@
 // Repent Enterprise — wholesale orders & quotations: paginated pipeline list + creation
 // with SERVER-SIDE price resolution (resolveWholesaleUnitPrice — client prices are
-// never trusted). Developed and Powered by KINGSTECH PLC.
+// never trusted). Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — customers directory: profiles, groups, purchase history,
 // loyalty and the consent ledger (JOURNEY / MARKETING / REMINDERS).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, ApiClientError } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

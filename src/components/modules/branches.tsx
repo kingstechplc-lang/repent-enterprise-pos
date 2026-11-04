@@ -3,7 +3,7 @@
 // creation (auto-provisions a sales floor + first register) and guarded
 // activation/deactivation. Deactivation is blocked while the branch holds stock
 // or has an open register session — the server enforces it and explains why.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

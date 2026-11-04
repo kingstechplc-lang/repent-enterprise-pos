@@ -4,7 +4,7 @@
 // The adapter boundary is implemented; no live calls are made until credentials
 // are provided and verified. Accounting export needs no credentials — CSV
 // exports already ship via the Reports module.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 

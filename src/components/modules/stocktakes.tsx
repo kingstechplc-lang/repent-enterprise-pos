@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — stocktakes: create count sheets (FULL/PARTIAL, blind or
 // open), record counts offline-style with a save button, submit for review and
-// approve variances (which adjust stock). Developed and Powered by KINGSTECH PLC.
+// approve variances (which adjust stock). Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

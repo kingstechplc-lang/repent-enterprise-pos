@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — dashboard (real persisted data only, empty states when none).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, qs } from '@/lib/api-client';
 import { useApp } from '../app/store';

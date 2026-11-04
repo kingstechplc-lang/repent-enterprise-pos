@@ -1,5 +1,5 @@
 // Repent Enterprise — authentication: scrypt password hashing, DB-backed sessions,
-// login rate limiting. Developed and Powered by KINGSTECH PLC.
+// login rate limiting. Developed and Powered by KINGTECH PLC.
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db';

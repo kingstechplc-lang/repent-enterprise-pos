@@ -1,5 +1,5 @@
 // Repent Enterprise — stock balances (per location, or grouped by product with
-// valuation). All money is integer minor units. Developed and Powered by KINGSTECH PLC.
+// valuation). All money is integer minor units. Developed and Powered by KINGTECH PLC.
 import { route, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
 import { Prisma } from '@prisma/client';

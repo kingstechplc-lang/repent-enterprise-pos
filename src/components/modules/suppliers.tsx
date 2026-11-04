@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — supplier management: directory, trade balances, payments.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
@@ -273,7 +273,7 @@ export default function SuppliersModule() {
       >
         <div className="space-y-3">
           <Field label="Supplier name" required hint="Trading name as it appears on invoices.">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. KINGSTECH Trading Ltd" autoFocus />
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Accra Wholesale Ltd" autoFocus />
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Contact person">

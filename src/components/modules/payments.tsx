@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — registers & cash-up: register session history with
 // reconciliation detail (expected vs counted cash, pay-ins/pay-outs, variance
-// review). Developed and Powered by KINGSTECH PLC.
+// review). Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp } from '../app/store';

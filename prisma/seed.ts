@@ -2,7 +2,7 @@
 // Run: bun prisma/seed.ts   (or: bun run db:seed)
 // Creates org structure, roles, chart of accounts, categories, sample catalog
 // with REAL opening stock movements (traceable ledger), and demo staff accounts.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { PrismaClient } from '@prisma/client';
 import { randomBytes, scryptSync } from 'crypto';
 
@@ -40,7 +40,7 @@ async function main() {
       currency: 'GHS',
       currencySymbol: 'GH₵',
       taxInclusive: true,
-      receiptFooter: 'Thank you for shopping with Repent Enterprise!\nGoods may be returned within 7 days with receipt.\nDeveloped and Powered by KINGSTECH PLC',
+      receiptFooter: 'Thank you for shopping with Repent Enterprise!\nGoods may be returned within 7 days with receipt.',
       timezone: 'Africa/Accra',
       setupDone: true,
     },

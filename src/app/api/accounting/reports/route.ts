@@ -1,7 +1,7 @@
 // Repent Enterprise — accounting reports: trial balance, profit & loss, general ledger.
 // All figures derive from POSTED journal lines only (reversed originals are
 // excluded; their inverse entries remain, so net effects always cancel out).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { Prisma } from '@prisma/client';

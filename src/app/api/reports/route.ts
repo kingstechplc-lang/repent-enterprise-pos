@@ -3,7 +3,7 @@
 // SaleReturn/InventoryBalance/StockBatch/Customer). Branch scoping is enforced
 // server-side; branch-restricted users only ever see their own branch.
 // Day grouping uses UTC dates — the org timezone (Africa/Accra) is UTC+0.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { Prisma } from '@prisma/client';
 import { route, resolveBranchScope, ApiError, pagination } from '@/lib/api';
 import { db } from '@/lib/db';

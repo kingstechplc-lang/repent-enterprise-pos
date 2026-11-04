@@ -2,7 +2,7 @@
 // and opt-out totals, and a paginated enrolled-customer list. Sensitive fields
 // (baby name, EDD, DOB, gender) are excluded from the list unless the caller
 // holds customer_sensitive_data.view — every such access is audited.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route, audit, pagination, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { hasPermission } from '@/lib/permissions';

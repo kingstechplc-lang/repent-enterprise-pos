@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — customer loyalty: configuration, liability stats and
 // member accounts with audited point adjustments.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

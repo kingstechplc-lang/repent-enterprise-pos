@@ -1,6 +1,6 @@
 // Repent Enterprise — product detail (variants, stock by location, recent movements)
 // and update (with SKU-lock + deactivation guards). No delete: deactivate via PATCH.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

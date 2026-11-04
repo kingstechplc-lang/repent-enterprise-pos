@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — stock transfers: list, lifecycle detail with per-line
 // quantities, and creation with live source-stock display.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

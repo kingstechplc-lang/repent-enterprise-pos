@@ -1,7 +1,7 @@
 // Repent Enterprise — audit log viewer: paginated, filterable trail of every
 // security-relevant action. meta JSON is parsed for display; secrets are never
 // logged by writers. Read-only — the log is append-only by design.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { Prisma } from '@prisma/client';
 import { route, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

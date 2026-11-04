@@ -1,5 +1,5 @@
 // Repent Enterprise — shared enum-like constants (String columns in DB, validated here).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 
 export const SALE_STATUS = ['COMPLETED', 'PARTIALLY_RETURNED', 'RETURNED', 'VOID'] as const;
 export const PAYMENT_METHOD_TYPES = ['CASH', 'CARD', 'MOMO', 'BANK', 'CREDIT', 'LOYALTY'] as const;

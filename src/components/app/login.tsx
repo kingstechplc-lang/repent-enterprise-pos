@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — login screen + first-run setup wizard.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
@@ -99,7 +99,7 @@ export function LoginScreen() {
           </CardContent>
         </Card>
         <p className="text-center text-xs text-navy-200/80 mt-6">
-          Developed and Powered by <span className="font-medium text-gold-400">KINGSTECH PLC</span>
+          Developed and Powered by <span className="font-medium text-gold-400">KINGTECH PLC</span>
         </p>
       </div>
     </div>

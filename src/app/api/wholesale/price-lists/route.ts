@@ -1,5 +1,5 @@
 // Repent Enterprise — wholesale price lists: list with rule/customer counts + creation.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

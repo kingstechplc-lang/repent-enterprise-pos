@@ -1,5 +1,5 @@
 // Repent Enterprise — customer payments: receipt recording with FIFO invoice
-// allocation, AR-clearing journals, and duplicate guard. Developed and Powered by KINGSTECH PLC.
+// allocation, AR-clearing journals, and duplicate guard. Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

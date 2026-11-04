@@ -1,5 +1,5 @@
 // Repent Enterprise — stock movement ledger (append-only history of every stock
-// change). Developed and Powered by KINGSTECH PLC.
+// change). Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -1,9 +1,10 @@
 'use client';
 // Repent Enterprise — accounting module: chart of accounts, journal register
 // (view / manual entries / reversals) and financial reports (trial balance,
-// profit & loss, general ledger). Developed and Powered by KINGSTECH PLC.
+// profit & loss, general ledger). Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost, errorMessage, qs } from '@/lib/api-client';
+import { BRAND_CREDIT } from '@/lib/branding';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Money, MoneyInput, useList, FormDialog, Field, Badge2,
@@ -868,7 +869,7 @@ function ProfitLossReport() {
             </div>
             <p className="text-xs text-muted-foreground">{data.note}</p>
           </div>
-          <p className="text-[10px] text-muted-foreground text-center mt-4">Developed and Powered by KINGSTECH PLC</p>
+          <p className="text-[10px] text-muted-foreground text-center mt-4">{BRAND_CREDIT}</p>
         </div>
       )}
     </div>

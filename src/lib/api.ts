@@ -1,6 +1,6 @@
 // Repent Enterprise — API route wrapper: authentication, permission enforcement,
 // branch scoping, zod validation, safe error handling, audit logging.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodType } from 'zod';
 import { getSessionUser, SessionUser } from '@/lib/auth';

@@ -2,7 +2,7 @@
 // Repent Enterprise — notifications: org-wide notices with unread highlighting,
 // type filter, per-item and mark-all read. Announcements can be posted by
 // settings managers. History is retained (no delete).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

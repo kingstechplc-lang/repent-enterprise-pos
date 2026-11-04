@@ -1,5 +1,5 @@
 // Repent Enterprise — stocktakes: paginated list + create (DRAFT count sheet
-// pre-filled from current balances). Developed and Powered by KINGSTECH PLC.
+// pre-filled from current balances). Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

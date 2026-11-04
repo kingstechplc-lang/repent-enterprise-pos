@@ -1,5 +1,5 @@
 // Repent Enterprise — centralized permission catalog and default role templates.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 // Deny-by-default: every API route declares its permission; super admins bypass.
 
 export const PERMISSIONS: Record<string, string> = {

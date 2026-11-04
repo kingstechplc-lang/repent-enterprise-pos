@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — Batches & Expiry module: batch-level stock with expiry
 // tracking, quarantine/release, and batch write-offs.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

@@ -3,7 +3,7 @@
 // methods and tax categories. All mutations validated + audited.
 // Tax changes carry an advisory warning in the UI (verify Ghana VAT with a tax
 // advisor) — the system never invents statutory rates.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

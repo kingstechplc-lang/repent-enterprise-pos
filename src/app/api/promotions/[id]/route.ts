@@ -1,7 +1,7 @@
 // Repent Enterprise — promotion detail: field updates + activate/deactivate.
 // Promotions are never referenced directly by sale rows (discounts are snapshotted
 // onto lines), so hard deletion is unnecessary — deactivate instead. No DELETE.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

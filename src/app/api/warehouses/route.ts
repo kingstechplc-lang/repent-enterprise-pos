@@ -1,5 +1,5 @@
 // Repent Enterprise — warehouses: list with locations + create.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

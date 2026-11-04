@@ -2,11 +2,12 @@
 // Repent Enterprise — Sales History module: receipt register with filters,
 // full receipt detail dialog, printable receipts, and the return processing
 // dialog (shared with the Returns module).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
+import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
@@ -383,7 +384,11 @@ export function SaleDetailDialog({
                   )}
                   <div className="my-3 border-t border-dashed" />
                   <p className="text-center text-xs italic text-muted-foreground">Thank you for shopping with us!</p>
-                  <p className="mt-1 text-center text-[10px] text-muted-foreground">{org?.receiptFooter ?? 'Developed and Powered by KINGTECH PLC'}</p>
+                  {customFooterLines(org?.receiptFooter).map((l) => (
+                    <p key={l} className="text-center text-[10px] text-muted-foreground">{l}</p>
+                  ))}
+                  {/* Permanent credit — always on every receipt, never editable */}
+                  <p className="mt-1 text-center text-[10px] font-medium text-muted-foreground">{BRAND_CREDIT}</p>
                   <p className="mt-2 text-center text-muted-foreground">• • •</p>
                 </div>
                 </div>
@@ -473,7 +478,7 @@ export function ReturnFormDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const { user } = useApp();
+  const { user, org } = useApp();
   const { toast } = useToast();
   const canApproveRefunds = can(user, 'sales.refund.approve');
   const [sale, setSale] = useState<SaleDetail | null>(null);
@@ -619,7 +624,11 @@ export function ReturnFormDialog({
           <Separator className="my-3" />
           <p className="text-xs text-muted-foreground">Reason: {result.reason}</p>
           <Separator className="my-3" />
-          <p className="text-center text-[11px] text-muted-foreground">Developed and Powered by KINGSTECH PLC</p>
+          {customFooterLines(org?.receiptFooter).map((l) => (
+            <p key={l} className="text-center text-[10px] text-muted-foreground">{l}</p>
+          ))}
+          {/* Permanent credit — always on every receipt, never editable */}
+          <p className="text-center text-[11px] font-medium text-muted-foreground">{BRAND_CREDIT}</p>
         </div>
       </FormDialog>
     );

@@ -1,6 +1,6 @@
 // Repent Enterprise — branches: list (used by filter selects across the app) +
 // branch creation with an auto-provisioned sales floor and first register.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, resolveBranchScope } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -2,7 +2,7 @@
 // password resets. You cannot deactivate yourself; org-wide accounts and the
 // SUPER_ADMIN role remain super-admin-only. Passwords are scrypt-hashed and
 // never logged.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { hashPassword } from '@/lib/auth';

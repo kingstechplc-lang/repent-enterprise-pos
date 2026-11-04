@@ -2,7 +2,7 @@
 // Repent Enterprise — Mother & Baby customer journey (privacy-sensitive module).
 // Enrollment is explicit-consent-only; sensitive fields are permission-gated;
 // stages are retail service stages and carry no medical meaning.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

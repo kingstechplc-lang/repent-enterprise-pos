@@ -1,6 +1,6 @@
 # Integrations
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
 
 ## 1. Design: adapter boundary, honestly reported
 
@@ -56,4 +56,4 @@ This honesty-first design means the books only ever contain events that actually
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*

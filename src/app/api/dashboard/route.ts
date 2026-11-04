@@ -1,5 +1,5 @@
 // Repent Enterprise — dashboard: real DB-derived metrics only (no fabricated figures).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route, resolveBranchScope } from '@/lib/api';
 import { db } from '@/lib/db';
 import { resolveStorefront } from '@/lib/storefront';

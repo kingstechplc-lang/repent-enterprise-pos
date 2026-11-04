@@ -1,6 +1,6 @@
 // Repent Enterprise — sale detail: lines with returnable qty, payments with
 // verification status, return history, customer/branch/cashier/register info.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 

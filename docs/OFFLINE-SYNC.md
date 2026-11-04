@@ -1,6 +1,6 @@
 # Offline & Sync
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
 
 Repent Enterprise tills must keep selling when the internet drops. The offline design follows one principle: **the till keeps working, but nothing is ever silently invented, duplicated or dropped.**
 
@@ -99,4 +99,4 @@ and preserves the queued sale for automatic replay afterwards.
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*

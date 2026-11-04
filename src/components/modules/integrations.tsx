@@ -5,7 +5,7 @@
 // be connected; no live calls are made until credentials are provided and
 // verified. Accounting export needs no credentials — CSV exports ship with the
 // Reports module.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, errorMessage } from '@/lib/api-client';
 import { useApp } from '../app/store';

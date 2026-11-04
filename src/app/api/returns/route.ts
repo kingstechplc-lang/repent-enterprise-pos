@@ -1,6 +1,6 @@
 // Repent Enterprise — returns & exchanges: paginated list + atomic return
 // processing (refund validation, stock restock/damage, register cash, loyalty
-// reversal, double-entry journal, credit notes). Developed and Powered by KINGSTECH PLC.
+// reversal, double-entry journal, credit notes). Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

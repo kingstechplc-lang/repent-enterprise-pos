@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — app theme toggle (light / dark) via next-themes.
 // Icons switch through CSS (dark: variant) — no hydration-state needed.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { useTheme } from 'next-themes';
 import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';

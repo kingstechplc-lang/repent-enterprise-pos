@@ -2,7 +2,7 @@
 // Repent Enterprise — wholesale customer accounts: directory with credit data,
 // create/edit dialog (credit fields gated by wholesale.credit.manage), account
 // detail with outstanding invoices and payment recording. Developed and Powered
-// by KINGSTECH PLC.
+// by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

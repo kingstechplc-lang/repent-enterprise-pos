@@ -1,5 +1,5 @@
 'use client';
-// Repent Enterprise — global client store (Zustand). Developed and Powered by KINGSTECH PLC.
+// Repent Enterprise — global client store (Zustand). Developed and Powered by KINGTECH PLC.
 import { create } from 'zustand';
 import { apiGet, apiPost } from '@/lib/api-client';
 

@@ -1,7 +1,7 @@
 // Repent Enterprise — resolve a sync conflict: record the resolution note, who
 // resolved it and when. The queued offline sale is NOT auto-retried — the note
 // documents how the discrepancy was handled (e.g. stock corrected, sale re-keyed).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

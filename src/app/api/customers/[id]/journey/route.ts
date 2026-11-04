@@ -2,7 +2,7 @@
 // Sensitive fields (expectedDeliveryDate, babyName, babyDob, babyGender) are
 // visible only to users with customer_sensitive_data.view and every full
 // access is audited. Journey stages are retail service stages — no medical
-// claims. Developed and Powered by KINGSTECH PLC.
+// claims. Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -1,7 +1,7 @@
 // Repent Enterprise — expense workflow actions: approve / reject / pay.
 // Maker-checker: the approver must differ from the submitter (super admins are
 // exempt). Payment posts the Dr expense / Cr cash-bank-momo journal exactly once.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

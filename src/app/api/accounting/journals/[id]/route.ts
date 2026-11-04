@@ -1,7 +1,7 @@
 // Repent Enterprise — journal entry detail (full lines) + reversal.
 // Posted entries are immutable; corrections are made exclusively through
 // reverseJournal which marks the original REVERSED and posts an inverse entry.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

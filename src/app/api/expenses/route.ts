@@ -2,7 +2,7 @@
 // Expenses follow a SUBMITTED → APPROVED → PAID workflow (or REJECTED). The
 // payment journal is posted only when the expense is paid. Org-wide expenses
 // carry branchId = null and remain visible to branch-restricted users.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

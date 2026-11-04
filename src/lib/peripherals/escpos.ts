@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import { thermalLogoFor } from './thermal-logo';
+import { BRAND_CREDIT, customFooterLines } from '../branding';
 
 const CP437: Record<string, number> = {
   '¢': 0x9b, '₵': 0x9b, '£': 0x9c, '¥': 0x9d,
@@ -301,7 +302,10 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
   if (sale.pointsEarned > 0) e.row('Loyalty earned', `${sale.pointsEarned} pts`, cols);
 
   e.hr('=', cols);
-  if (sale.org.receiptFooter) e.align('center').wrap(sale.org.receiptFooter, cols).align('left');
+  // Custom message lines (credit deduped out), then the PERMANENT credit —
+  // owner directive: it is always on every receipt and cannot be removed.
+  for (const l of customFooterLines(sale.org.receiptFooter)) e.align('center').wrap(l, cols);
+  e.align('center').wrap(BRAND_CREDIT, cols).align('left');
   e.feed(1);
 
   // Scannable proof: a barcode of the receipt code (returns / lookup) plus a
@@ -394,6 +398,7 @@ export function buildTestSlipBytes(opts: TestSlipOptions): Uint8Array {
   e.feed(1);
   e.align('left').line('Scan either code with your barcode');
   e.line('scanner to test the scanner too.');
+  e.feed(1).align('center').wrap(BRAND_CREDIT, cols).align('left');
   if (opts.autoCut !== false) e.cut(); else e.feed(4);
   return e.bytes();
 }

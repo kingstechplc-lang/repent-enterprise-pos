@@ -2,9 +2,10 @@
 // Repent Enterprise — organization settings: profile & receipt, tax categories
 // (with Ghana VAT advisory warning), payment methods, loyalty, offline policy
 // and wholesale controls. Each section saves independently and is audited.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, errorMessage } from '@/lib/api-client';
+import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { PageHeader, Loading, EmptyState, MoneyInput, Field } from '../app/shared';
 import {
   bridgeHealth, browserTestSlip, kickCashDrawer, rawTestSlip,
@@ -21,7 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle } from 'lucide-react';
+import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle, Lock } from 'lucide-react';
 
 type SettingsBundle = {
   org: {
@@ -108,7 +109,10 @@ function OrganizationCard({ org, saving, onSave }: {
 }) {
   const [name, setName] = useState(org.name);
   const [taxInclusive, setTaxInclusive] = useState(org.taxInclusive);
-  const [receiptFooter, setReceiptFooter] = useState(org.receiptFooter ?? '');
+  // Custom message only — the KINGTECH credit line is permanent (printed from
+  // code) and must never live in the editable field again. Stripping it here
+  // also heals early installs that seeded it inside this value.
+  const [receiptFooter, setReceiptFooter] = useState(customFooterLines(org.receiptFooter).join('\n'));
   const [address, setAddress] = useState(org.address ?? '');
   const [phone, setPhone] = useState(org.phone ?? '');
   const [email, setEmail] = useState(org.email ?? '');
@@ -131,9 +135,16 @@ function OrganizationCard({ org, saving, onSave }: {
             <Input value={address} onChange={(e) => setAddress(e.target.value)} className="bg-background" />
           </Field>
         </div>
-        <Field label="Receipt footer" hint="Printed at the bottom of every receipt.">
+        <Field label="Custom receipt message" hint="Your own lines (thank-you note, return policy…) printed at the bottom of every receipt.">
           <Textarea rows={3} value={receiptFooter} onChange={(e) => setReceiptFooter(e.target.value)} maxLength={300} />
         </Field>
+        <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
+          <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-xs font-medium">Always printed on every receipt — cannot be edited or removed</p>
+            <p className="text-xs text-muted-foreground">{BRAND_CREDIT}</p>
+          </div>
+        </div>
         <div className="flex items-center justify-between rounded-lg border p-3">
           <div>
             <Label htmlFor="tax-inclusive">Prices include tax</Label>

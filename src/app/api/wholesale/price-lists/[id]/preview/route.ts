@@ -1,5 +1,5 @@
 // Repent Enterprise — live wholesale price resolution preview for the price-list
-// editor (uses the authoritative server-side resolver). Developed and Powered by KINGSTECH PLC.
+// editor (uses the authoritative server-side resolver). Developed and Powered by KINGTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { resolveWholesaleUnitPrice } from '@/lib/pricing';

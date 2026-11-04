@@ -1,5 +1,5 @@
 // Repent Enterprise — customer groups: list with customer counts, create.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

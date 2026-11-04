@@ -1,5 +1,5 @@
 // Repent Enterprise — wholesale invoices: receivables register with aging buckets.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { route, ApiError, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
 import { INVOICE_STATUS } from '@/lib/types';

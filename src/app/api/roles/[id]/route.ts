@@ -3,7 +3,7 @@
 // be tuned; the SUPER_ADMIN role is editable only by a super administrator.
 // Roles are never deleted — deactivate usage by reassigning staff instead
 // (foreign keys from users and audit history depend on them).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

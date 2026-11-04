@@ -1,7 +1,7 @@
 // Repent Enterprise — branch detail: edit details, activate/deactivate.
 // Deactivation is guarded: a branch with stock on hand in any of its locations,
 // or with an open register session, cannot be deactivated (409 with guidance).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

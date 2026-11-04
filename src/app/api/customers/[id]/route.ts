@@ -1,6 +1,6 @@
 // Repent Enterprise — customer detail: profile, consents, journey (privacy-
 // filtered), loyalty account, purchase history. PATCH with credit-limit
-// permission separation. Developed and Powered by KINGSTECH PLC.
+// permission separation. Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

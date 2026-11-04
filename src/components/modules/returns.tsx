@@ -2,10 +2,11 @@
 // Repent Enterprise — Returns & Exchanges module: refund register, return
 // detail with printable refund receipts, and a "find sale for return" flow
 // that opens the shared sale detail / return dialog.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, qs, errorMessage } from '@/lib/api-client';
+import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
 import {
@@ -135,7 +136,11 @@ function ReturnDetailDialog({ row, open, onOpenChange }: { row: ReturnRow | null
         <Separator className="my-3" />
         <p className="text-xs text-muted-foreground">Reason: {row.reason}</p>
         <Separator className="my-3" />
-        <p className="text-center text-[11px] text-muted-foreground">Developed and Powered by KINGSTECH PLC</p>
+        {customFooterLines(org?.receiptFooter).map((l) => (
+          <p key={l} className="text-center text-[10px] text-muted-foreground">{l}</p>
+        ))}
+        {/* Permanent credit — always on every receipt, never editable */}
+        <p className="text-center text-[11px] font-medium text-muted-foreground">{BRAND_CREDIT}</p>
       </div>
     </FormDialog>
   );

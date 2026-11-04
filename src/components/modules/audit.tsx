@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — audit log viewer: the append-only trail of every
 // security-relevant action, with filters and expandable metadata.
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, errorMessage, qs } from '@/lib/api-client';
 import { PageHeader, Loading, EmptyState, formatDate, Badge2, PaginationBar, SearchInput } from '../app/shared';

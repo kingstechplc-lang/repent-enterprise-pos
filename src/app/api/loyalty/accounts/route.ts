@@ -1,6 +1,6 @@
 // Repent Enterprise — loyalty accounts: paginated member list with tiers and
 // manual point adjustments (audited + journaled against loyalty liability).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

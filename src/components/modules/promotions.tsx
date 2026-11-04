@@ -4,7 +4,7 @@
 // whole catalog, a category or a single product, with optional branch, quantity
 // minimum and validity window. Bundles: component kits priced as one unit;
 // component stock is depleted at sale time (no separate bundle stock).
-// Developed and Powered by KINGSTECH PLC.
+// Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

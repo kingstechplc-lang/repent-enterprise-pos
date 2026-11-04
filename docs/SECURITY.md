@@ -1,6 +1,6 @@
 # Security
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
 
 This document describes the security model as implemented in the code: authentication, authorisation, tenant/branch isolation, audit trail, privacy of maternal data, and account hygiene.
 
@@ -75,4 +75,4 @@ Implemented as honest gaps rather than pretend features: (1) serve exclusively o
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*

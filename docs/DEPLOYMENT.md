@@ -1,6 +1,6 @@
 # Deployment
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
 
 ## 1. Running in the build sandbox / preview environment
 
@@ -82,4 +82,4 @@ Unset integration variables leave the corresponding adapter honestly `NOT_CONFIG
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
