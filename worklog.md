@@ -749,3 +749,24 @@ Verification:
 - Honest limit: the test browser runs in a separate network namespace from the sandbox bridge — the page→localhost:9130 fetch was verified through its error handling only (bridge + PNA verified directly with curl). On a real till they share localhost. Physical printing/cutting and the Chrome USB picker need real hardware.
 
 Stage summary: yes — thermal printers, barcode/QR scanners, cash drawers and label printing are supported and configured per till, working the same on the cloud deployment and on branch-local laptops. Default needs zero setup (browser print + keyboard-wedge scanning); USB and network printers unlock automatic receipts, native barcodes/QR and drawer kicks.
+
+Task 28 (2026-11-04): Dark theme — side menu gets its own distinct background color
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User directive — "On dark theme mode, ensure the side menu has a different background color as it's seen in light mode."
+
+Problem: the side menu was a hardcoded navy-900→950 gradient. In LIGHT mode that reads as a clearly separate deep-navy panel against the #F2F5FB white canvas. In DARK mode the canvas is #0A0F20 and cards #111A31 — the old gradient sat so close to them that the menu melted into the page and lost the distinct-panel look it has in light mode.
+
+Fix (dark: variants only — light theme untouched):
+- Desktop aside, mobile drawer Sheet and the sticky group labels now lift the panel two steps lighter in dark mode: gradient navy-700→800 (#1F3A6A→#152A4C) vs the #0A0F20 canvas, hairline edge border-navy-600/60, sticky label backdrops dark:bg-navy-700/95 to match the panel's top zone.
+- Design token --sidebar (dark) synced to #1F3A6A; comments updated in globals.css and app-shell.tsx.
+
+Iteration (honest record): first pass used navy-800→900. Computed styles verified live, but VLM QA called the delta "modest" with a soft edge that "risks blending on dimmer monitors" — not the emphatic distinctness the directive demands. Strengthened to navy-700→800 + navy-600 hairline in b31d167; re-verified.
+
+Verification (production, deployments 1b5d2b5 + b31d167 both READY, live Neon, admin):
+- Computed-style proof in dark mode: aside background-image linear-gradient rgb(31,58,106)→rgb(21,42,76); sticky label navy-700/95; border oklab 0.426/0.6; body #0A0F20. Mobile sheet panel identical (same gradient + navy-600/60 left edge) — matched via [data-state=open] enumeration after the first eval hit the overlay instead of the panel.
+- VLM QA desktop dark: Pass — "clearly distinguishable", "reads as a distinct panel… does not blend", edge visible full height, no unreadable text (group labels, nav items, gold active pill, KINGTECH credit all legible). Minor pre-existing note: long nav list clips at the fold (the sidebar scrolls — thin scrollbar); not a defect.
+- VLM QA mobile 390×844 dark drawer: Pass — drawer clearly lighter navy than scrim and page, no clipping/overflow, gold active pill and brand header correct.
+- Light-mode regression: gradient back to exactly rgb(15,29,58)→rgb(8,18,42) on #F2F5FB — bit-identical to the pre-change light rendering.
+- Zero page errors, zero console messages across all checks. Lint clean throughout.
+
+Stage summary: yes — in dark theme the side menu now has its own clearly different background color (a lifted brand-navy panel against the near-black canvas), mirroring the distinct look it has always had in light mode; light mode is pixel-identical to before.
