@@ -17,7 +17,7 @@ The application ships **30 modules** organised into 10 navigation groups (sideba
 | Nav group | Modules | What it covers |
 |---|---|---|
 | **Overview** | Dashboard | KPIs, sales trends, low stock, today's activity |
-| **Sales** | POS Terminal · Sales History · Returns & Exchanges · Registers & Cash-up | Barcode/search selling, split payments, printable 80 mm receipts, parked sales, refunds with approval thresholds, register open/close with expected-cash reconciliation |
+| **Sales** | POS Terminal · Sales History · Returns & Exchanges · Registers & Cash-up | Barcode/search selling (scanner-ready), split payments, thermal receipts (browser, USB or network printer), parked sales, refunds with approval thresholds, register open/close with expected-cash reconciliation |
 | **Inventory** | Products & Categories · Inventory & Stock · Batches & Expiry · Stocktaking · Stock Transfers | Two-level catalogue with book/mother-&-baby attributes, immutable stock ledger, FEFO batch allocation, expiry watchlists, cycle/full counts, inter-branch transfers with approve→dispatch→receive |
 | **Warehouse** | Warehouses & Locations · Purchases & Receiving · Suppliers | Stock locations, purchase orders with approval separation, goods receipting (batches, overage guard), supplier ledger & payments |
 | **Wholesale** | Wholesale Orders · Wholesale Customers · Price Lists & Breaks | Quote→order→pick→pack→dispatch→deliver→invoice→payment lifecycle, server-side price resolution with quantity breaks, credit limits, FIFO payment allocation |
@@ -28,6 +28,8 @@ The application ships **30 modules** organised into 10 navigation groups (sideba
 | **Administration** | Branches · Staff & Access Control · Notifications · Offline & Sync · Audit Logs · Integrations · Settings | Branch management, users & roles (75 fine-grained permissions, 7 default roles), audit trail, offline queue & sync-conflict review, integration status, org settings |
 
 Everything is **multi-branch aware** (users see only their branch unless org-wide), **double-entry accounted** (every sale, return, receipt, payment and write-off posts a balanced journal), and **offline capable** (cash sales queue in IndexedDB and sync idempotently — see [docs/OFFLINE-SYNC.md](docs/OFFLINE-SYNC.md)).
+
+**POS hardware works on every deployment**: thermal receipt printers (browser print, direct USB, or network printers via the local device bridge), barcode/QR scanners with zero setup, cash-drawer kicks and CODE128+QR shelf labels — configured per till in Settings → Devices ([docs/PERIPHERALS.md](docs/PERIPHERALS.md)).
 
 ## Tech stack
 
@@ -90,6 +92,7 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 | [docs/OFFLINE-SYNC.md](docs/OFFLINE-SYNC.md) | PWA, IndexedDB queue, idempotent sync, conflict handling (Layer 1) |
 | [docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md) | Server-to-server replication design: triggers, last-write-wins applies, bootstrap, device auth |
 | [docs/LOCAL_DEPLOYMENT.md](docs/LOCAL_DEPLOYMENT.md) | Branch laptop installation (Docker or native), daily operation, backups, troubleshooting |
+| [docs/PERIPHERALS.md](docs/PERIPHERALS.md) | POS hardware: thermal printers (browser/USB/bridge), barcode & QR scanners, cash drawer, shelf labels — cloud and local |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Running here, Vercel + Neon, general Node hosts |
 | [docs/TESTING.md](docs/TESTING.md) | Honest verification approach and the 10 end-to-end scenarios (A–J) |
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Practical guide for Repent Enterprise staff, by role |

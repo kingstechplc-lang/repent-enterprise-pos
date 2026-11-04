@@ -6,6 +6,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, errorMessage } from '@/lib/api-client';
 import { PageHeader, Loading, EmptyState, MoneyInput, Field } from '../app/shared';
+import {
+  bridgeHealth, browserTestSlip, kickCashDrawer, rawTestSlip,
+  usePrinterConfig, type PrintMethod, type PrinterConfig,
+} from '@/lib/peripherals/printer';
+import {
+  attachScannerListener, beepOk, loadScannerConfig, saveScannerConfig, type ScanStats,
+} from '@/lib/peripherals/scanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,7 +21,7 @@ import { Switch } from '@/components/ui/switch';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle } from 'lucide-react';
+import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle } from 'lucide-react';
 
 type SettingsBundle = {
   org: {
@@ -74,9 +81,11 @@ export default function SettingsModule() {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Organization profile, tax, payments, loyalty and offline policy." />
+      <PageHeader title="Settings" description="Organization profile, devices, tax, payments, loyalty and offline policy." />
       <div className="space-y-4">
         <OrganizationCard org={data.org} saving={saving === 'org'} onSave={(org) => patch('org', { org }, 'Organization profile updated.')} />
+        <DevicesPrinterCard orgName={data.org.name} />
+        <DevicesScannerCard />
         <TaxCard taxes={data.taxCategories} saving={saving === 'tax'}
           onSaveTax={(t) => patch('tax', { taxCategory: t }, `Tax category "${t.id ? '' : ''}" updated.`)} onReload={load} />
         <PaymentsCard methods={data.paymentMethods} saving={!!saving}
@@ -137,6 +146,228 @@ function OrganizationCard({ org, saving, onSave }: {
             <Save className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save organization'}
           </Button>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------- Devices: receipt printer & cash drawer ----------------
+
+const PRINT_METHODS: { value: PrintMethod; title: string; icon: React.ReactNode; desc: string }[] = [
+  {
+    value: 'browser', title: 'Browser print', icon: <Printer className="h-4 w-4" />,
+    desc: 'Works everywhere — cloud or local. The system print dialog opens; pick your thermal printer once.',
+  },
+  {
+    value: 'webusb', title: 'USB printer', icon: <Usb className="h-4 w-4" />,
+    desc: 'Direct cable printing from Chrome/Edge. Receipts, labels and drawer kicks send automatically — no dialog.',
+  },
+  {
+    value: 'bridge', title: 'Local bridge', icon: <Network className="h-4 w-4" />,
+    desc: 'Network (Ethernet/WiFi) thermal printers via the Repent Device Bridge running on this till.',
+  },
+];
+
+function DevicesPrinterCard({ orgName }: { orgName: string }) {
+  const [cfg, setCfg] = usePrinterConfig();
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const update = (patchCfg: Partial<PrinterConfig>) => setCfg({ ...cfg, ...patchCfg });
+
+  const run = async (key: string, fn: () => Promise<{ ok: boolean; message: string }>) => {
+    setBusy(key);
+    setStatus(null);
+    try {
+      setStatus(await fn());
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const testPrint = () => {
+    if (cfg.method === 'browser') {
+      browserTestSlip(cfg, orgName);
+      setStatus({ ok: true, message: 'Test slip sent to the print dialog — choose your thermal printer (or “Save as PDF” to preview).' });
+    } else {
+      void run('test', () => rawTestSlip(cfg));
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium flex items-center gap-2">
+          <Printer className="h-4 w-4" />Receipt Printer &amp; Cash Drawer
+          <span className="ml-auto text-[11px] font-normal text-muted-foreground">this terminal</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-2 sm:grid-cols-3">
+          {PRINT_METHODS.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              aria-pressed={cfg.method === m.value}
+              onClick={() => { update({ method: m.value }); setStatus(null); }}
+              className={`text-left p-3 rounded-lg border transition-colors ${
+                cfg.method === m.value
+                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
+                  : 'bg-card hover:border-emerald-300'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-medium">{m.icon}{m.title}</span>
+              <span className="mt-1 block text-xs text-muted-foreground leading-snug">{m.desc}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">Paper</span>
+            {([80, 58] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={cfg.paper === w}
+                onClick={() => update({ paper: w })}
+                className={`px-2.5 py-1 text-xs rounded-full border ${
+                  cfg.paper === w ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-card'
+                }`}
+              >
+                {w} mm
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={cfg.autoPrint} onCheckedChange={(v) => update({ autoPrint: v })} aria-label="Print automatically when a sale completes" />
+            <span>Print automatically on every sale</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={cfg.autoCut} onCheckedChange={(v) => update({ autoCut: v })} aria-label="Auto-cut receipts" />
+            <span>Auto-cut receipt</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={cfg.openDrawerOnCash} onCheckedChange={(v) => update({ openDrawerOnCash: v })} aria-label="Open cash drawer on cash sales" />
+            <span>Open drawer on cash sales</span>
+          </label>
+        </div>
+
+        {cfg.method === 'webusb' && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+            Press “Test print” once and pick your USB thermal printer — Chrome remembers it for this site and prints automatically afterwards. USB printing needs Chrome or Edge over HTTPS (or on this till’s local address).
+          </div>
+        )}
+
+        {cfg.method === 'bridge' && (
+          <div className="grid gap-3 sm:grid-cols-4 rounded-lg border p-3">
+            <Field label="Bridge URL" hint="On this till">
+              <Input value={cfg.bridgeUrl} onChange={(e) => update({ bridgeUrl: e.target.value.trim() || 'http://localhost:9130' })} placeholder="http://localhost:9130" className="bg-background" />
+            </Field>
+            <Field label="Printer IP / host" hint="Network printer">
+              <Input value={cfg.bridgeHost} onChange={(e) => update({ bridgeHost: e.target.value.trim() })} placeholder="e.g. 192.168.1.50 (empty = printer on this till)" className="bg-background" />
+            </Field>
+            <Field label="Port">
+              <Input inputMode="numeric" value={String(cfg.bridgePort)} onChange={(e) => update({ bridgePort: parseInt(e.target.value, 10) || 9100 })} className="bg-background" />
+            </Field>
+            <div className="flex items-end">
+              <Button variant="outline" size="sm" disabled={busy === 'health'} onClick={() => void run('health', async () => { const h = await bridgeHealth(); return { ok: h.ok, message: h.detail }; })}>
+                <Network className="h-4 w-4 mr-1.5" />{busy === 'health' ? 'Checking…' : 'Check bridge'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={busy === 'test'} onClick={testPrint}>
+            <Printer className="h-4 w-4 mr-1.5" />{busy === 'test' ? 'Sending…' : 'Test print'}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy === 'drawer'} onClick={() => void run('drawer', () => kickCashDrawer(cfg))}>
+            <Banknote className="h-4 w-4 mr-1.5" />{busy === 'drawer' ? 'Kicking…' : 'Open cash drawer'}
+          </Button>
+          {status && (
+            <span className={`flex items-center gap-1.5 text-xs min-w-0 ${status.ok ? 'text-emerald-700' : 'text-rose-600'}`} role="status">
+              {status.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0" />}
+              <span className="truncate">{status.message}</span>
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Applies to this till only (each terminal has its own devices). Raw USB/bridge printing also enables automatic receipts, shelf labels and cash-drawer kicks — see docs/PERIPHERALS.md.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------- Devices: barcode / QR scanner ----------------
+
+function DevicesScannerCard() {
+  const [cfg, setCfg] = useState(loadScannerConfig);
+  const [last, setLast] = useState<{ code: string; stats: ScanStats; at: Date } | null>(null);
+
+  // The test pad listens with a permissive length so ANY scanner can prove
+  // itself during setup, even before the minimum-length is tuned.
+  useEffect(() => {
+    const listener = attachScannerListener((code, stats) => {
+      setLast({ code, stats, at: new Date() });
+      beepOk();
+    }, { minLength: 2 });
+    return () => listener.detach();
+  }, []);
+
+  const update = (patch: Partial<typeof cfg>) => {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    saveScannerConfig(next);
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium flex items-center gap-2">
+          <ScanBarcode className="h-4 w-4" />Barcode / QR Scanner
+          <span className="ml-auto text-[11px] font-normal text-muted-foreground">this terminal</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={cfg.enabled} onCheckedChange={(v) => update({ enabled: v })} aria-label="Scanner enabled" />
+            <span>Scanner capture on</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <Switch checked={cfg.suffixEnter} onCheckedChange={(v) => update({ suffixEnter: v })} aria-label="Scanner sends Enter after the code" />
+            <span>Scanner sends Enter</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Minimum code length</span>
+            <Input
+              inputMode="numeric" value={String(cfg.minLength)} aria-label="Minimum scan code length"
+              onChange={(e) => update({ minLength: Math.max(2, Math.min(64, parseInt(e.target.value, 10) || 4)) })}
+              className="w-16 bg-background text-center"
+            />
+          </label>
+        </div>
+
+        <div className="rounded-lg border-2 border-dashed p-4 text-center" data-testid="scanner-test-pad">
+          {last ? (
+            <div className="space-y-1">
+              <p className="font-mono text-sm font-semibold break-all" data-testid="scanner-test-code">{last.code}</p>
+              <p className="text-xs text-muted-foreground">
+                {last.stats.chars} characters in {last.stats.durationMs} ms — average gap {last.stats.avgGapMs} ms, max {last.stats.maxGapMs} ms
+              </p>
+              <p className="text-[11px] text-emerald-700">Captured at {last.at.toLocaleTimeString('en-GB')} — your scanner works. Scans like this will add products at the POS.</p>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Scan any barcode or QR code now — the reader must be in USB “keyboard” mode (factory default). Captures appear here; typing is ignored by design.
+            </p>
+          )}
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Fast bursts (gaps under 60 ms — only scanners do this) are treated as scans anywhere in the POS; normal typing and search behave exactly as before. Applies to this till only.
+        </p>
       </CardContent>
     </Card>
   );

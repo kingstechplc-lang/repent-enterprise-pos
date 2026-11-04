@@ -8,6 +8,9 @@ import { formatMoney, parseMoney, CURRENCY_SYMBOL } from '@/lib/money';
 import { useApp } from '../app/store';
 import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
 import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
+import { printReceipt } from '@/lib/print-receipt';
+import { kickCashDrawer, loadPrinterConfig, printReceiptRaw, usePrinterConfig } from '@/lib/peripherals/printer';
+import { beepErr, beepOk, useBarcodeScanner } from '@/lib/peripherals/scanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -166,6 +169,34 @@ export default function POSModule() {
   const setDiscount = (key: string, discount: number) =>
     setCart((c) => c.map((l) => (l.key === key ? { ...l, discount: Math.max(0, Math.min(discount, l.unitPrice * l.qty)) } : l)));
 
+  // ---- Barcode / QR scanner (Settings → Devices) ----
+  // Fast keyboard bursts (a wedge scanner; gaps < 60 ms) anywhere on the POS
+  // resolve to a product and land straight in the cart — works offline and on
+  // every deployment because it is plain keyboard capture. Slow typing keeps
+  // the normal search behaviour.
+  const onScan = useCallback((code: string) => {
+    if (!boot) return;
+    const c = code.trim().toLowerCase();
+    if (!c) return;
+    const hits = boot.products.filter((p) => (p.barcode ?? '').toLowerCase() === c || p.sku.toLowerCase() === c);
+    if (hits.length === 1) {
+      addToCart(hits[0]);
+      setSearch('');
+      beepOk();
+    } else if (hits.length > 1) {
+      setSearch(code);
+      beepErr();
+      toast({ title: 'Multiple products match', description: `${hits.length} products share this code — pick the right one from the list.` });
+    } else {
+      setSearch('');
+      beepErr();
+      toast({ title: 'No product found', description: `No product matches code “${code}”. Check the product's barcode in Products.`, variant: 'destructive' });
+    }
+  }, [boot, addToCart, toast]);
+
+  const scanEnabled = !!boot && !!activeRegisterSession && !payOpen && !receipt && !parkOpen && !regOpen && !confirmClear && !resumeTarget;
+  useBarcodeScanner(onScan, scanEnabled);
+
   // ---- Search & filter ----
   // Category id -> its subtree (itself + all descendants). Chips match the
   // whole tree because products are filed under LEAF categories — strict id
@@ -285,6 +316,24 @@ export default function POSModule() {
       if (online) {
         const res = await apiPost<{ replayed: boolean; sale: any }>('/api/pos/checkout', payload);
         setReceipt(res.sale);
+        // Peripheral auto-actions (Settings → Devices): raw receipt print and
+        // cash-drawer kick for USB/bridge printers; browser method prints the
+        // on-screen receipt through the system dialog.
+        const dev = loadPrinterConfig();
+        if (dev.autoPrint) {
+          if (dev.method === 'browser') {
+            window.setTimeout(() => printReceipt(), 500);
+          } else {
+            void printReceiptRaw(res.sale, dev, boot.org.currencySymbol).then((out) => {
+              if (!out.ok) toast({ title: 'Receipt printer', description: out.message, variant: 'destructive' });
+            });
+          }
+        }
+        if (dev.method !== 'browser' && dev.openDrawerOnCash && payments.some((p) => p.method === 'CASH')) {
+          void kickCashDrawer(dev).then((out) => {
+            if (!out.ok) toast({ title: 'Cash drawer', description: out.message, variant: 'destructive' });
+          });
+        }
         // Optimistic local stock decrement
         setBoot((b) => b ? { ...b, products: b.products.map((p) => {
           const line = cart.find((l) => l.productId === p.id);
@@ -629,7 +678,7 @@ export default function POSModule() {
       )}
 
       {/* Receipt dialog */}
-      {receipt && <ReceiptDialog sale={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog sale={receipt} currencySymbol={boot.org.currencySymbol} onClose={() => setReceipt(null)} />}
 
       {/* Park dialog */}
       <Dialog open={parkOpen} onOpenChange={setParkOpen}>
@@ -1004,7 +1053,22 @@ function PaymentDialog({
 }
 
 // ======================= Receipt dialog =======================
-function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => void }) {
+function ReceiptDialog({ sale, currencySymbol, onClose }: { sale: ReceiptData; currencySymbol?: string; onClose: () => void }) {
+  const [pcfg] = usePrinterConfig();
+  const [printing, setPrinting] = useState(false);
+  const { toast } = useToast();
+
+  const onPrint = async () => {
+    if (pcfg.method === 'browser') { printReceipt(); return; }
+    setPrinting(true);
+    try {
+      const out = await printReceiptRaw(sale, pcfg, currencySymbol);
+      if (!out.ok) toast({ title: 'Receipt printer', description: out.message, variant: 'destructive' });
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="flex max-h-[92vh] w-full max-w-sm flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
@@ -1060,7 +1124,18 @@ function ReceiptDialog({ sale, onClose }: { sale: ReceiptData; onClose: () => vo
 
         <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
           <DialogFooter>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print receipt</Button>
+            {pcfg.method !== 'browser' && (
+              <Button
+                variant="outline" disabled={printing}
+                onClick={() => { void kickCashDrawer(pcfg).then((out) => { if (!out.ok) toast({ title: 'Cash drawer', description: out.message, variant: 'destructive' }); }); }}
+                title="Open the cash drawer through the printer"
+              >
+                <Banknote className="h-4 w-4 mr-2" />Drawer
+              </Button>
+            )}
+            <Button variant="outline" disabled={printing} onClick={() => { void onPrint(); }}>
+              <Printer className="h-4 w-4 mr-2" />{printing ? 'Sending…' : pcfg.method === 'browser' ? 'Print receipt' : 'Print thermal copy'}
+            </Button>
             <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={onClose}>Done</Button>
           </DialogFooter>
         </div>

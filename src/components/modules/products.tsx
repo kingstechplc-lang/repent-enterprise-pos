@@ -3,9 +3,9 @@
 // Two tabs: Products (list, create/edit, variants, detail with stock + movements)
 // and Categories (two-level tree with create/edit/deactivate guards).
 // Developed and Powered by KINGSTECH PLC.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
-import { parseMoney } from '@/lib/money';
+import { CURRENCY_SYMBOL, formatMoney, parseMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
   Badge2, Column, ConfirmDialog, DataTable, EmptyState, Field, FormDialog, Loading, Money,
@@ -20,9 +20,11 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useToast } from '@/hooks/use-toast';
+import { browserPrintHtml, printLabelsRaw, usePrinterConfig } from '@/lib/peripherals/printer';
+import { escapeHtml } from '@/lib/peripherals/escape-html';
 import {
   AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, Layers, Package,
-  Pencil, Plus, Power, PowerOff, Tag, X,
+  Pencil, Plus, Power, PowerOff, Printer, Tag, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -239,6 +241,7 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
 
   const openCreate = () => { setEditId(null); setFormOpen(true); };
   const openEdit = (p: { id: string }) => { setEditId(p.id); setFormOpen(true); };
+  const [labelTarget, setLabelTarget] = useState<ProductRow | null>(null);
 
   const columns: Column<ProductRow>[] = useMemo(() => {
     const cols: Column<ProductRow>[] = [
@@ -276,14 +279,22 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
     );
     if (canUpdate) {
       cols.push({
-        key: 'actions', header: '', className: 'w-12',
+        key: 'actions', header: '', className: 'w-24',
         render: (r) => (
-          <Button
-            variant="ghost" size="icon" aria-label={`Edit ${r.name}`}
-            onClick={(e) => { e.stopPropagation(); openEdit(r); }}
-          >
-            <Pencil className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center justify-end gap-0.5">
+            <Button
+              variant="ghost" size="icon" aria-label={`Print labels for ${r.name}`} title="Print labels"
+              onClick={(e) => { e.stopPropagation(); setLabelTarget(r); }}
+            >
+              <Tag className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost" size="icon" aria-label={`Edit ${r.name}`}
+              onClick={(e) => { e.stopPropagation(); openEdit(r); }}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          </div>
         ),
       });
     }
@@ -367,6 +378,8 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
         onClose={() => setVariantFor(null)}
         onSaved={() => { list.refresh(); }}
       />
+
+      <LabelDialog product={labelTarget} onOpenChange={(o) => { if (!o) setLabelTarget(null); }} />
     </div>
   );
 }
@@ -1371,6 +1384,172 @@ function CategoryFormDialog({ open, onOpenChange, editCat, presetParent, parents
         <Field label="Description">
           <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" maxLength={500} />
         </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// ============================== label printing ==============================
+
+/**
+ * Shelf-label printing for a product (Settings → Devices aware).
+ * - Raw thermal (USB / bridge): native ESC/POS labels — barcode + QR printed
+ *   by the printer itself, cut between copies.
+ * - Browser: an A4 sheet of 24 labels (grid) or a continuous thermal strip,
+ *   via the system print dialog — works on every deployment.
+ * The live preview renders the exact barcode (CODE128 via JsBarcode) and QR
+ * (qrcode) that will be printed.
+ */
+function LabelDialog({ product, onOpenChange }: { product: ProductRow | null; onOpenChange: (o: boolean) => void }) {
+  const { toast } = useToast();
+  const [pcfg] = usePrinterConfig();
+  const [qty, setQty] = useState('1');
+  const [withQr, setWithQr] = useState(true);
+  const [withPrice, setWithPrice] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const bcRef = useRef<SVGSVGElement>(null);
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+
+  const code = (product?.barcode || product?.sku || '').trim();
+  const copies = Math.max(1, Math.min(200, parseInt(qty, 10) || 1));
+
+  useEffect(() => {
+    setQty('1');
+    setQrUrl(null);
+    if (!product || !code) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const JsBarcode = (await import('jsbarcode')).default;
+        if (bcRef.current) {
+          bcRef.current.innerHTML = '';
+          JsBarcode(bcRef.current, code, { format: 'CODE128', width: 1.6, height: 46, displayValue: true, fontSize: 13, margin: 2, lineColor: '#000' });
+        }
+      } catch { /* barcode preview unavailable */ }
+      try {
+        const QRCode = await import('qrcode');
+        const url = await QRCode.toDataURL(code, { margin: 1, width: 200 });
+        if (!cancelled) setQrUrl(url);
+      } catch { /* QR preview unavailable */ }
+    })();
+    return () => { cancelled = true; };
+  }, [product?.id, code]);
+
+  if (!product) return null;
+
+  /** One label cell as print-ready HTML (barcode SVG + QR cloned from the live preview). */
+  const cellHtml = (): string => {
+    const bcSvg = bcRef.current?.outerHTML ?? `<div style="font-family:monospace">${escapeHtml(code)}</div>`;
+    const qrImg = withQr && qrUrl ? `<img src="${qrUrl}" alt="QR" style="width:17mm;height:17mm" />` : '';
+    return `
+      <div class="label">
+        <div class="name">${escapeHtml(product.name)}</div>
+        <div class="mid">
+          <div class="bc">${bcSvg}</div>
+          ${qrImg}
+        </div>
+        <div class="foot">
+          ${withPrice ? `<span class="price">${escapeHtml(formatMoney(product.retailPrice, CURRENCY_SYMBOL))}</span>` : ''}
+          <span class="sku">${escapeHtml(product.sku)}${product.unit && product.unit !== 'pcs' ? ` · ${escapeHtml(product.unit)}` : ''}</span>
+        </div>
+      </div>`;
+  };
+
+  const printA4 = () => {
+    browserPrintHtml(`
+      <style>
+        .sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; }
+        .label { border: 0.3mm dotted #999; height: 31.5mm; padding: 1.5mm; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; font-family: Arial, sans-serif; }
+        .name { font-size: 9.5px; font-weight: 700; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .mid { display: flex; align-items: center; justify-content: center; gap: 2mm; }
+        .mid svg { max-width: 44mm; max-height: 13mm; }
+        .foot { display: flex; justify-content: space-between; align-items: baseline; font-size: 8.5px; color: #333; }
+        .price { font-size: 10.5px; font-weight: 700; color: #000; }
+        .sku { font-family: ui-monospace, monospace; }
+      </style>
+      <div class="sheet">${cellHtml().repeat(copies)}</div>
+    `);
+  };
+
+  const printStrip = () => {
+    browserPrintHtml(`
+      <style>
+        .labels { width: 100%; }
+        .label { text-align: center; padding: 3mm 0; border-bottom: 0.3mm dashed #999; page-break-inside: avoid; font-family: Arial, sans-serif; }
+        .label:last-child { border-bottom: none; }
+        .name { font-size: 11px; font-weight: 700; }
+        .mid { display: flex; align-items: center; justify-content: center; gap: 3mm; margin: 2mm 0; }
+        .price { font-size: 13px; font-weight: 700; }
+        .sku { font-size: 8.5px; color: #333; font-family: ui-monospace, monospace; }
+      </style>
+      <div class="labels">${cellHtml().repeat(copies)}</div>
+    `, { widthMm: pcfg.paper });
+  };
+
+  const printRaw = async () => {
+    setBusy(true);
+    try {
+      const out = await printLabelsRaw(
+        { name: product.name, sku: product.sku, barcode: product.barcode, priceMinor: product.retailPrice, unit: product.unit },
+        copies,
+        { paper: pcfg.paper, currencySymbol: CURRENCY_SYMBOL, withQr, withPrice, autoCut: pcfg.autoCut },
+      );
+      toast(out.ok
+        ? { title: 'Labels sent', description: out.message }
+        : { title: 'Label printer', description: out.message, variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={!!product}
+      onOpenChange={onOpenChange}
+      title={`Print labels — ${product.name}`}
+      description={`${product.sku}${product.barcode ? ` · barcode ${product.barcode}` : ' · no barcode set, the SKU will be printed'}. Configure the printer in Settings → Devices.`}
+      icon={<Tag className="h-5 w-5" />}
+      footer={
+        <>
+          {pcfg.method !== 'browser' && (
+            <Button disabled={busy} onClick={() => { void printRaw(); }} className="bg-emerald-600 hover:bg-emerald-700">
+              <Printer className="h-4 w-4 mr-1.5" />{busy ? 'Sending…' : `Send ${copies} to thermal printer`}
+            </Button>
+          )}
+          <Button variant="outline" onClick={printA4}><Printer className="h-4 w-4 mr-1.5" />A4 sheet ({copies})</Button>
+          <Button variant="outline" onClick={printStrip}><Printer className="h-4 w-4 mr-1.5" />Browser thermal strip</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-xl border bg-white p-4 flex flex-col items-center gap-2 text-slate-900" data-testid="label-preview">
+          <p className="text-sm font-bold text-center leading-tight line-clamp-2">{product.name}</p>
+          <div className="flex items-center gap-3">
+            <svg ref={bcRef} aria-label={`Barcode for ${code}`} role="img" />
+            {withQr && qrUrl && <img src={qrUrl} alt={`QR code for ${code}`} className="h-16 w-16" />}
+          </div>
+          <div className="flex items-baseline justify-between w-full text-xs text-slate-600">
+            {withPrice ? <span className="font-bold text-slate-900">{formatMoney(product.retailPrice, CURRENCY_SYMBOL)}</span> : <span />}
+            <span className="font-mono">{product.sku}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Copies" hint="1–200">
+            <Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="bg-background" aria-label="Label copies" />
+          </Field>
+          <label className="flex items-end gap-2 pb-1 text-xs">
+            <Switch checked={withPrice} onCheckedChange={setWithPrice} aria-label="Include price on labels" />
+            <span className="text-muted-foreground">Include price</span>
+          </label>
+          <label className="flex items-end gap-2 pb-1 text-xs">
+            <Switch checked={withQr} onCheckedChange={setWithQr} aria-label="Include QR code on labels" />
+            <span className="text-muted-foreground">Include QR</span>
+          </label>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          The barcode (CODE128) scans back as {code}. The QR encodes the same value — both are printed natively by thermal printers and render in the browser sheet.
+        </p>
       </div>
     </FormDialog>
   );
