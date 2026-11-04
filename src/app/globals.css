@@ -104,8 +104,8 @@
   --chart-3: #059669;
   --chart-4: #E11D48;
   --chart-5: #0284C7;
-  /* Sidebar token — brand navy panel; dark lifts a step lighter so the
-     panel reads distinct from the near-black canvas (see .dark below) */
+  /* Sidebar token — brand navy panel; dark lifts two steps lighter so the
+     panel reads clearly distinct from the near-black canvas (see .dark below) */
   --sidebar: #0F1D3A;
   --sidebar-foreground: #E6EBF5;
   --sidebar-primary: #C9981F;
@@ -141,9 +141,10 @@
   --chart-3: #10B981;
   --chart-4: #FB7185;
   --chart-5: #38BDF8;
-  /* Sidebar panel in dark mode: lifted navy (navy-800) so it stands apart
-     from the #0A0F20 canvas — the dark-mode twin of light's navy-vs-white split */
-  --sidebar: #152A4C;
+  /* Sidebar panel in dark mode: lifted navy (navy-700) + hairline edge so it
+     stands clearly apart from the #0A0F20 canvas — the dark-mode twin of
+     light's navy-vs-white split */
+  --sidebar: #1F3A6A;
   --sidebar-foreground: #E6EBF5;
   --sidebar-primary: #C9981F;
   --sidebar-primary-foreground: #08122A;

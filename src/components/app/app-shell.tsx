@@ -89,7 +89,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     <nav ref={navRef} aria-label="Main navigation" className="flex flex-col gap-4 py-3">
       {groups.map((g) => (
         <div key={g.label}>
-          <p className="sticky top-0 z-20 bg-navy-950/95 dark:bg-navy-900/95 px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gold-300/80 backdrop-blur-sm">{g.label}</p>
+          <p className="sticky top-0 z-20 bg-navy-950/95 dark:bg-navy-700/95 px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gold-300/80 backdrop-blur-sm">{g.label}</p>
           <ul>
             {g.items.map((item) => {
               const Icon = item.icon;
@@ -188,7 +188,7 @@ export function AppShell() {
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-72 overflow-y-auto bg-gradient-to-b from-navy-900 to-navy-950 dark:from-navy-800 dark:to-navy-900 border-navy-800 dark:border-navy-700/70">
+            <SheetContent side="left" className="p-0 w-72 overflow-y-auto bg-gradient-to-b from-navy-900 to-navy-950 dark:from-navy-700 dark:to-navy-800 border-navy-800 dark:border-navy-600/60">
               <SheetTitle className="sr-only">Main navigation</SheetTitle>
               <SheetDescription className="sr-only">Repent Enterprise POS module navigation</SheetDescription>
               <div className="px-4 pt-4 pb-3 border-b border-white/10">
@@ -306,9 +306,9 @@ export function AppShell() {
 
       <div className="flex flex-1 lg:min-h-0">
         {/* Desktop sidebar — brand navy panel, independently scrollable, never moves with main content.
-            Light theme: deep navy against the white canvas. Dark theme: lifted a step lighter
-            (navy-800→900) so the panel stays visibly distinct from the near-black content canvas. */}
-        <aside className="hidden lg:block w-60 shrink-0 border-r border-navy-800/70 dark:border-navy-700/70 bg-gradient-to-b from-navy-900 to-navy-950 dark:from-navy-800 dark:to-navy-900">
+            Light theme: deep navy against the white canvas. Dark theme: lifted two steps lighter
+            (navy-700→800 + navy-600 hairline) so the panel stays clearly distinct from the near-black canvas. */}
+        <aside className="hidden lg:block w-60 shrink-0 border-r border-navy-800/70 dark:border-navy-600/60 bg-gradient-to-b from-navy-900 to-navy-950 dark:from-navy-700 dark:to-navy-800">
           <div className="h-full overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: '#2B4D88 transparent' }}>
             <div className="h-1 bg-gradient-to-r from-gold-500 via-gold-400 to-transparent" aria-hidden />
             <SidebarNav />
