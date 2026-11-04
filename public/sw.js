@@ -33,8 +33,9 @@ self.addEventListener('fetch', (event) => {
   // Never cache API responses — real-time business data.
   if (url.pathname.startsWith('/api/')) return;
 
-  // Immutable build assets: cache-first.
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
+  // Immutable build assets: cache-first. /brand/ carries the official logo
+  // (header, login, receipts) — caching it keeps offline tills fully branded.
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/brand/') || url.pathname === '/manifest.webmanifest' || url.pathname === '/favicon.ico') {
     event.respondWith(
       caches.open(ASSET_CACHE).then(async (cache) => {
         const hit = await cache.match(event.request);

@@ -4,6 +4,7 @@
 // that opens the shared sale detail / return dialog.
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { apiGet, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
@@ -90,6 +91,7 @@ function ReturnDetailDialog({ row, open, onOpenChange }: { row: ReturnRow | null
       `}</style>
       <div id="receipt-print" className="receipt-print rounded-lg border bg-white p-4 text-sm" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
         <div className="text-center">
+          <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />
           <p className="text-sm font-bold uppercase tracking-wide">{org?.name ?? 'Repent Enterprise'}</p>
           <p className="text-xs">REFUND RECEIPT</p>
         </div>

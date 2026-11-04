@@ -13,6 +13,8 @@
 // Code page 437 — the universal thermal-printer default
 // ---------------------------------------------------------------------------
 
+import { thermalLogoFor } from './thermal-logo';
+
 const CP437: Record<string, number> = {
   '¢': 0x9b, '₵': 0x9b, '£': 0x9c, '¥': 0x9d,
   'ç': 0x87, 'Ç': 0x80, 'ü': 0x81, 'Ü': 0x9a, 'é': 0x82, 'É': 0x90,
@@ -161,6 +163,17 @@ export class EscPos {
     return this;
   }
 
+  /** GS v 0 — print a 1-bit raster bitmap (rows top→bottom, MSB first,
+      1 = burn). Used for the brand logo at the head of receipts. */
+  raster(bm: { width: number; height: number; bytes: Uint8Array }): this {
+    const rowBytes = (bm.width + 7) >> 3;
+    this.buf.push(GS, 0x76, 0x30, 0x00);
+    this.buf.push(rowBytes & 0xff, (rowBytes >> 8) & 0xff);
+    this.buf.push(bm.height & 0xff, (bm.height >> 8) & 0xff);
+    for (let i = 0; i < bm.bytes.length; i++) this.buf.push(bm.bytes[i]);
+    return this;
+  }
+
   /** GS V — paper cut (partial when the printer supports it). */
   cut(): this {
     this.feed(3);
@@ -250,6 +263,9 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
   const e = new EscPos()
     .init()
     .codepage437()
+    // Official logo (raster) at the head of every thermal receipt.
+    .raster(thermalLogoFor(opts.paper))
+    .feed(2)
     .align('center')
     .bold(true).size(1).line(sale.org.name).size(0).bold(false)
     .line(sale.storefront ? `${sale.storefront.name} - ${sale.branch.name}` : sale.branch.name)
@@ -359,6 +375,8 @@ export function buildTestSlipBytes(opts: TestSlipOptions): Uint8Array {
   const e = new EscPos()
     .init()
     .codepage437()
+    .raster(thermalLogoFor(opts.paper))
+    .feed(2)
     .align('center')
     .bold(true).size(1).line('DEVICE TEST').size(0).bold(false)
     .line(new Date().toLocaleString('en-GB'))

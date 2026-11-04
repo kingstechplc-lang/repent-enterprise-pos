@@ -20,8 +20,13 @@ export const metadata: Metadata = {
   applicationName: "Repent Enterprise POS",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+    // Official Repent Enterprise logo (emblem) — generated from the owner's
+    // uploaded artwork; see scripts/gen-thermal-logo.py + public/brand/.
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
   },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Repent Enterprise" },
 };

@@ -2,13 +2,14 @@
 // Repent Enterprise — login screen + first-run setup wizard.
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp } from './store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Store, ShieldCheck, Loader2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Loader2, AlertTriangle } from 'lucide-react';
 
 type SyncBanner = { kind: 'bootstrap' } | { kind: 'error'; message: string | null };
 
@@ -53,10 +54,10 @@ export function LoginScreen() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 p-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          <div className="h-14 w-14 rounded-xl bg-gold-500 flex items-center justify-center mb-3 shadow-lg shadow-navy-950/50">
-            <Store className="h-7 w-7 text-navy-950" aria-hidden />
+          {/* Official logo — full lockup (emblem + name + tagline) on a white tile */}
+          <div className="mb-3 rounded-2xl bg-white p-3 shadow-xl shadow-navy-950/50">
+            <Image src="/brand/logo-full-480.png" alt="Repent Enterprise" width={480} height={324} priority className="h-auto w-56" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Repent Enterprise</h1>
           <p className="text-sm text-navy-200">POS &amp; Retail Management System</p>
         </div>
         {syncBanner?.kind === 'bootstrap' && (

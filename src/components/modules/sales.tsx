@@ -4,6 +4,7 @@
 // dialog (shared with the Returns module).
 // Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
 import { useApp, can } from '../app/store';
@@ -167,6 +168,7 @@ function PrintStyles() {
 function receiptHeader(title: string, orgName: string): React.ReactNode {
   return (
     <div className="text-center">
+      <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />
       <p className="text-sm font-bold uppercase tracking-wide">{orgName}</p>
       <p className="text-xs">{title}</p>
     </div>
@@ -279,6 +281,7 @@ export function SaleDetailDialog({
                 <div className="p-4 sm:p-5">
                 <div id="receipt-print" className="receipt-print rounded-lg border bg-white p-5 shadow-sm sm:p-6 text-sm">
                   <div className="text-center">
+                    <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-2 h-14 w-auto" />
                     <p className="text-sm font-bold uppercase tracking-widest">{org?.name ?? 'Repent Enterprise'}</p>
                     {sale.storefrontName && <p className="text-xs text-muted-foreground mt-0.5">{sale.storefrontName}</p>}
                     <p className="text-xs text-muted-foreground">{sale.branch.name}{sale.branch.address ? ` · ${sale.branch.address}` : ''}</p>

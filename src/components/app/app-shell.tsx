@@ -2,6 +2,7 @@
 // Repent Enterprise — application shell: sidebar, header, module router, footer.
 // Developed and Powered by KINGSTECH PLC.
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useApp, can } from './store';
 import { NAV, findNavItem } from './nav';
 import { LoginScreen } from './login';
@@ -13,7 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
-import { Store, LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal } from 'lucide-react';
+import { LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal } from 'lucide-react';
 import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from './theme-toggle';
 
@@ -162,8 +163,9 @@ export function AppShell() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center shadow-md">
-            <Store className="h-6 w-6 text-gold-400" aria-hidden />
+          {/* Official logo — emblem mark on a white tile (reads well on light and dark) */}
+          <div className="h-12 w-12 rounded-xl bg-white border border-border shadow-sm flex items-center justify-center">
+            <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} priority className="h-9 w-auto" />
           </div>
           <p className="text-sm text-muted-foreground">Loading Repent Enterprise…</p>
         </div>
@@ -193,8 +195,8 @@ export function AppShell() {
               <SheetDescription className="sr-only">Repent Enterprise POS module navigation</SheetDescription>
               <div className="px-4 pt-4 pb-3 border-b border-white/10">
                 <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-lg bg-gold-500 flex items-center justify-center">
-                    <Store className="h-4.5 w-4.5 text-navy-950" aria-hidden />
+                  <div className="h-8 w-8 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0">
+                    <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="h-6 w-auto" />
                   </div>
                   <div className="leading-tight">
                     <p className="font-semibold text-white">Repent Enterprise</p>
@@ -207,8 +209,8 @@ export function AppShell() {
           </Sheet>
 
           <div className="flex items-center gap-2 cursor-default">
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center shadow-sm">
-              <Store className="h-4.5 w-4.5 text-gold-400" aria-hidden />
+            <div className="h-8 w-8 rounded-lg bg-white border border-border dark:border-white/20 shadow-sm flex items-center justify-center shrink-0">
+              <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} priority className="h-6 w-auto" />
             </div>
             <div className="hidden sm:block leading-tight">
               <p className="font-semibold text-sm">{org?.name ?? 'Repent Enterprise'}</p>
