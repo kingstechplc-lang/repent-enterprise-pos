@@ -770,3 +770,29 @@ Verification (production, deployments 1b5d2b5 + b31d167 both READY, live Neon, a
 - Zero page errors, zero console messages across all checks. Lint clean throughout.
 
 Stage summary: yes — in dark theme the side menu now has its own clearly different background color (a lifted brand-navy panel against the near-black canvas), mirroring the distinct look it has always had in light mode; light mode is pixel-identical to before.
+
+Task 29 (2026-11-04): Official company logo integrated across the project
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User directive — the attached image (upload/WhatsApp Image 2026-10-28 at 11.11.37 AM.jpeg) is the official Repent Enterprise logo; integrate it into the project.
+
+The artwork: shopping-bag emblem with a swaddled baby, bold RE letters, flanking wings and an open book below — purple→orange gradient — over the REPENT ENTERPRISE wordmark and the tagline "Provision | Books | Baby Care | Postnatal", all on pure white (960×640 JPEG).
+
+Asset pipeline (pixel-analysis, Pillow): non-white row/column profiling split the frame into emblem (rows 57–463) / wordmark (480–543) / tagline (560–591). Products in public/brand/ (logo-emblem-192, logo-full-480, logo-full-640 for receipt print density) + regenerated public/icons/ (192/512/maskable/apple-touch from the emblem; maskable content verified inside the 80% safe circle: content half-extent 189px < 205px radius) + public/favicon.ico (16/32/48). Native-weight intermediates were dropped — the master JPEG is git-tracked and scripts/ can regenerate everything.
+
+Integration points (every placeholder Lucide Store mark replaced):
+- App shell: desktop header, mobile drawer and boot/loading screen now show the emblem on a white tile (reads correctly on light AND dark; dark-mode tile pops against the near-black header like an app icon).
+- Login: full lockup (emblem + wordmark + tagline) on a white rounded-2xl tile with shadow; gold placeholder box and hand-typed h1 removed, subtitle retained.
+- Browser-printed receipts: POS checkout receipt, sale-detail receipt, payment refund receipt (receiptHeader helper) and returns refund receipt all open with the centered emblem; prints through every existing path (print-receipt host clone, legacy CSS, direct window.print).
+- Thermal/ESC-POS receipts: NEW raster logo via GS v 0 — scripts/gen-thermal-logo.py (committed, reproducible) writes src/lib/peripherals/thermal-logo.ts; grayscale → Lanczos → Floyd-Steinberg dither at 384×219 (58mm) and 576×329 (80mm), emitted by a new EscPos.raster() and wired into buildReceiptBytes + buildTestSlipBytes (Settings test slips get it too). Two real bugs found and fixed during byte-testing: adjacent base64 string literals missing the JS + operator, and PIL mode-'1' polarity (PIL packs 1=white; ESC/POS wants 1=burn → XOR 0xFF inversion; first attempt burned 84.8% of dots, i.e. inverted). Final: byte-exact payloads both widths, 15.1–15.2% ink coverage, GS v 0 at offset 5 after ESC @ + code page.
+- layout.tsx metadata: favicon.ico + 192 png + apple-touch; sw.js caches /brand/ and /favicon.ico cache-first so offline tills stay branded.
+
+Verification (production, deployments 989149f + 4955df7 both READY, live Neon):
+- Login screen VLM QA: Pass — full logo present, undistorted, well-composed on navy; no blocking defects (minor note: tagline is small by nature of the artwork).
+- Header light+dark and mobile drawer: logo img verified via computed styles (natural 192×110, displayed 24px in h-8 white tiles); screenshots reviewed.
+- Receipt dialog (RCP-000015): #receipt-print img present (98×56), VLM QA Pass — "looks authentic" as a branded thermal header; VLM's "change math" flag was a misread of the Task-27 test sale (GH₵200 tendered on GH₵120 → GH₵80 change is correct).
+- Assets on production: favicon.ico, icon-192/512/maskable, apple-touch, both /brand/ files and manifest all HTTP 200 with correct content types.
+- Thermal: byte-level tests in Bun (header needle, payload byte-exact, burn ratio, receipt+slip builds for both widths) all pass; VLM QA of the reconstructed 58mm bitmap: recognizable emblem, clean background — honest note: fine wing/book hairlines may thin on low-resolution print heads (physical-printer trait, needs real hardware to confirm).
+- a11y courtesy fix while in the file: SaleDetailDialog DialogContent aria-describedby={undefined} — Radix warning gone after deployment 4955df7 (first re-check hit the pre-fix chunk; fresh reload is clean).
+- Zero page errors; console clean. Lint clean throughout.
+
+Stage summary: yes — the official logo now brands the app everywhere it is seen: login, header (light and dark), mobile drawer, loading screen, browser-printed receipts of all four kinds, raw thermal receipts and test slips (both paper widths), PWA/install icons, favicon and the offline shell. Regeneration is reproducible from the committed master artwork via scripts/gen-thermal-logo.py.
