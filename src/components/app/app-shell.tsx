@@ -140,11 +140,15 @@ export function AppShell() {
 
   useEffect(() => { useApp.getState().boot(); }, []);
 
-  // Register service worker for offline app shell (PWA).
-  // Network-first navigation keeps development hot-reload working;
-  // browsers only allow SW in secure contexts (https or localhost).
+  // Register service worker for offline app shell (PWA) — PRODUCTION ONLY.
+  // Network-first navigation keeps development hot-reload working; but the
+  // cache-first policy for /_next/static/ chunks would serve STALE JS in dev
+  // (Turbopack reuses chunk URLs while their content changes on every edit),
+  // so the SW must never install on a dev server. Production chunks are
+  // content-hashed and immutable — cache-first is safe there.
+  // Browsers only allow SW in secure contexts (https or localhost).
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell unavailable; app still works online */ });
       // When a NEW service worker takes control of this page (an update was
       // shipped and it called skipWaiting + clients.claim), reload ONCE so we

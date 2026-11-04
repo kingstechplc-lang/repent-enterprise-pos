@@ -53,12 +53,20 @@ export function LoginScreen() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 p-4">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-6">
-          {/* Official logo — full lockup (emblem + name + tagline) on a white tile */}
-          <div className="mb-3 rounded-2xl bg-white p-3 shadow-xl shadow-navy-950/50">
-            <Image src="/brand/logo-full-480.png" alt="Repent Enterprise" width={480} height={324} priority className="h-auto w-56" />
+        <div className="flex flex-col items-center mb-5">
+          {/* Official logo — emblem mark in a rounded white badge, echoing the loading-screen tile */}
+          <div className="relative animate-in fade-in zoom-in-95 duration-500">
+            {/* soft gold halo behind the badge */}
+            <div aria-hidden className="absolute -inset-2.5 rounded-full bg-gold-400/25 blur-lg" />
+            <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-white ring-2 ring-gold-400/80 shadow-2xl shadow-navy-950/60">
+              <Image src="/brand/logo-emblem-640.png" alt="" width={568} height={330} priority className="w-[4.5rem] h-auto" />
+            </div>
           </div>
-          <p className="text-sm text-navy-200">POS &amp; Retail Management System</p>
+          <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <h1 className="mt-5 text-center text-[1.65rem] font-bold leading-tight tracking-tight text-white">Repent Enterprise</h1>
+            <p className="mt-1.5 text-center text-[10.5px] font-semibold uppercase tracking-[0.15em] text-gold-300">Provision · Books · Baby Care · Postnatal</p>
+            <p className="mt-2 text-center text-sm text-navy-200">POS &amp; Retail Management System</p>
+          </div>
         </div>
         {syncBanner?.kind === 'bootstrap' && (
           <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 flex gap-2" role="status">
