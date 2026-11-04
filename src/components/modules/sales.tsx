@@ -264,7 +264,7 @@ export function SaleDetailDialog({
   return (
     <>
       <Dialog open={open && !returnOpen} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[92vh] w-full sm:max-w-3xl md:max-w-4xl flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <DialogContent aria-describedby={undefined} className="flex max-h-[92vh] w-full sm:max-w-3xl md:max-w-4xl flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
           <GradientHeader
             title={`Sale ${sale?.code ?? ''}`}
             description={sale ? `${sale.branch.name} · ${formatDate(sale.createdAt)}` : undefined}
