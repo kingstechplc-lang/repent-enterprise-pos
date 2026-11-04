@@ -1081,7 +1081,7 @@ function ReceiptDialog({ sale, currencySymbol, onClose }: { sale: ReceiptData; c
           description={<>{sale.org.name} · {sale.storefront?.name ?? sale.branch.name} · Receipt <span className="font-semibold text-white">{sale.code}</span></>}
         />
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 pt-4 pb-8" style={{ scrollbarWidth: 'thin' }}>
         <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
           <div className="text-center">
             <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />
