@@ -796,3 +796,72 @@ Verification (production, deployments 989149f + 4955df7 both READY, live Neon):
 - Zero page errors; console clean. Lint clean throughout.
 
 Stage summary: yes — the official logo now brands the app everywhere it is seen: login, header (light and dark), mobile drawer, loading screen, browser-printed receipts of all four kinds, raw thermal receipts and test slips (both paper widths), PWA/install icons, favicon and the offline shell. Regeneration is reproducible from the committed master artwork via scripts/gen-thermal-logo.py.
+
+Task 30 (2026-11-05): Permanent KINGTECH receipt credit + hydration-mismatch hardening
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Task: User directive — (1) fix the hydration error where the server rendered the new logo
+but the client rendered the old Store icon; (2) "Developed and Powered by KINGTECH PLC",
+which is shown on receipts, must ALWAYS be available — it was noticed to be editable in
+Receipt Footer settings.
+
+Root causes found:
+1. Hydration mismatch = version skew: SSR HTML was the new (Task-29 logo) code while the
+   client executed the old (pre-logo) JS bundle. All production chunks are content-hashed
+   and sw.js revalidates, but the SW cache VERSION had never been bumped ('re-pos-v1'
+   across Tasks 26-29), so pre-logo shell/assets lingered in browsers; the sandbox dev
+   server had also been running across the Task-29 commits when the report was filed.
+2. The receipt credit lived INSIDE the editable Organization.receiptFooter (seeded there
+   in Task 1), so the owner could edit or clear it away — POS receipts and thermal
+   receipts printed ONLY that field (no credit at all when empty).
+3. Company-name spelling drift: early files (incl. the app footer, login, refund
+   receipts, manifest, seed) read "KINGSTECH" while the owner's directive (original brief
+   + this message) reads "KINGTECH" — the receipts were printing the misspelled name.
+
+Fixes (commits 83e453f + d32c5b7):
+- NEW src/lib/branding.ts: BRAND_CREDIT constant ('Developed and Powered by KINGTECH PLC')
+  + customFooterLines() which strips any KINGTECH/KINGSTECH line from the owner's custom
+  message (dedupe: existing installs and synced branch laptops still store the credit
+  inside receiptFooter — receipts must never print it twice).
+- The credit is now hardcoded on EVERY receipt surface: POS checkout receipt, sale-detail
+  receipt, both refund receipts (sales + returns), raw thermal/ESC-POS receipts and the
+  device test slip. Empty custom message → credit still prints. Byte-verified locally
+  (bun): exactly 1 credit line with both old-spelling and null footers; custom lines
+  intact; slip carries it too.
+- Settings → Organization: field renamed "Custom receipt message" with a lock box
+  ("Always printed on every receipt — cannot be edited or removed" + the credit); the
+  textarea initializes from customFooterLines() so the stored credit line is stripped on
+  load and heals on next save. Seed no longer embeds the credit.
+- Spelling standardized to KINGTECH PLC across 138 files (comments + all user-visible
+  surfaces: app footer, sidebar credit, login, manifest, layout metadata, sw.js offline
+  page). Real URLs (github.com/kingstechplc-lang) untouched; worklog history untouched;
+  git author name now "KINGTECH PLC" (email unchanged).
+- Hydration hardening: SW cache VERSION bumped v1→v2 (activate purges every older cache —
+  stale pre-logo entries can never be served again) and the app now reloads ONCE on
+  service-worker 'controllerchange' (guarded, first-visit exempt) so old JS never
+  hydrates against fresh server HTML.
+- POS receipt dialog scroll pane: pt-4 pb-8 so the credit line clears the fold with
+  breathing room instead of sitting flush against the dialog footer.
+
+Verification (production, deployments 83e453f + d32c5b7 both READY, live Neon, admin):
+- Fresh load + clean reload: zero page errors, zero console messages, no hydration
+  mismatch; /sw.js serves re-pos-v2.
+- App footer + login credit read "Developed and Powered by KINGTECH PLC" (DOM-verified;
+  VLM read of the login bottom strip agrees).
+- Settings org card: textarea shows the two custom lines only (stored credit healed out
+  of the editable field), lock box present; VLM QA Pass, no defects.
+- Sale-detail receipt (RCP-000015): custom lines + credit exactly once, correct spelling.
+- Real POS sales RCP-000016/017/018 (BIC Pen Blue, CASH): checkout receipt dialog shows
+  custom lines + permanent credit once; new bundle confirmed live (pt-4 pb-8 scroller,
+  scroll room 38→54px, credit reachable); zero errors. Note for the owner: RCP-000016-018
+  are verification sales.
+- Mobile 390×844: footer KINGTECH, no horizontal overflow, natural push, zero errors.
+- Test-sale note: the receipt pane scrolls only on short viewports (577px test browser);
+  on normal screens the whole receipt fits — broader dialog-scroll polish remains on the
+  backlog.
+
+Stage summary: yes — the KINGTECH credit is now a permanent, code-level part of every
+receipt (screen + browser-print + thermal + test slips), cannot be edited or removed from
+Settings, prints exactly once regardless of what the owner's custom message contains, and
+carries the owner's correct company spelling. The hydration mismatch class is hardened
+against on every deployment that follows (cache purge on SW update + one-time reload when
+a new SW takes control).
