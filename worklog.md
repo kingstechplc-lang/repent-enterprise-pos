@@ -865,3 +865,49 @@ Settings, prints exactly once regardless of what the owner's custom message cont
 carries the owner's correct company spelling. The hydration mismatch class is hardened
 against on every deployment that follows (cache purge on SW update + one-time reload when
 a new SW takes control).
+
+---
+
+## Task 31 — 2026-11-04: Premium rounded logo badge on the login screen
+
+Request: "NOW FIX THE LOGO PRESENTATION IN THE LOGIN UI. IT LOOKS BORING. IT MUST BE IN
+A ROUNDED SHAPE AS DID FOR THE LOADING SCREEN."
+
+Changes:
+- login.tsx: replaced the flat full-lockup rectangle (baked-in name + tagline image on a
+  white tile) with a circular white badge echoing the loading-screen emblem tile, but
+  elevated: h-28 w-28 rounded-full, gold ring (ring-2 ring-gold-400/80), soft gold halo
+  (blurred, aria-hidden), deep shadow. Under it, a crisp HTML lockup: "Repent Enterprise"
+  h1, official tagline "Provision · Books · Baby Care · Postnatal" in gold small-caps,
+  and the "POS & Retail Management System" descriptor. Subtle hydration-safe CSS
+  entrance animation (tailwindcss-animate fade/zoom — class-based, no JS state).
+- public/brand/logo-emblem-640.png: NEW asset — the emblem region (568×330, ~2.9x the
+  192px emblem) extracted from the official full 640px lockup via PIL row/column content
+  analysis with 14px safety margins so the wingtips can never clip. Login now uses this
+  for pixel-crisp rendering at 2x DPR; loading screen and app chrome keep emblem-192
+  (their display size is tiny).
+- app-shell.tsx: service worker registration is now PRODUCTION ONLY
+  (process.env.NODE_ENV gate). Root cause found during QA: the SW caches /_next/static/*
+  cache-first, and Turbopack dev reuses chunk URLs while content changes on every edit —
+  so a SW installed on the dev origin served stale JS forever (the test browser was
+  rendering a two-iterations-old login). Production chunks are content-hashed, so the
+  cache-first policy remains correct there. Verified the SW still registers on the
+  production origin after the gate.
+
+Verification (production, deployment 0559e2e READY, live Neon):
+- Desktop 1280×800: circular badge (computed border-radius = full circle), emblem-640
+  served, 14px corner clearance for the wingtips, tagline one line, KINGTECH credit in
+  viewport, page fits — VLM QA PASS (badge, hierarchy, layout, credit all clean).
+- Login form DOM: email/password values empty (VLM's "prefilled password" was the
+  placeholder dots + browser password manager; not app-injected).
+- Full sign-in E2E (admin): app shell boots, brand header with emblem, zero page errors,
+  no hydration mismatch.
+- Mobile 390×844 production: badge clean, tagline one line, credit visible, fits with no
+  scroll and no horizontal overflow — VLM QA PASS.
+- Lint clean. Dev-only notes: /api/setup/status 500 locally is the known no-DB sandbox
+  limitation; the 577px-tall test viewport pushes the credit 6px below the fold (real
+  screens ≥700px fit easily) — not a defect.
+
+Stage summary: the login screen now carries the same rounded-badge logo language as the
+loading screen — a gold-ringed circular emblem badge with a soft halo, crisp HTML brand
+lockup beneath it, and a high-res emblem asset so the mark stays sharp on every screen.
