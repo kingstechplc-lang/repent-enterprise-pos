@@ -57,9 +57,9 @@ export function LoginScreen() {
           {/* Official logo — emblem mark in a rounded white badge, echoing the loading-screen tile */}
           <div className="relative animate-in fade-in zoom-in-95 duration-500">
             {/* soft gold halo behind the badge */}
-            <div aria-hidden className="absolute -inset-2.5 rounded-full bg-gold-400/25 blur-lg" />
-            <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-white ring-2 ring-gold-400/80 shadow-2xl shadow-navy-950/60">
-              <Image src="/brand/logo-emblem-640.png" alt="" width={568} height={330} priority className="w-[4.5rem] h-auto" />
+            <div aria-hidden className="absolute -inset-3 rounded-full bg-gold-400/25 blur-lg" />
+            <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-white ring-4 ring-gold-400/90 shadow-2xl shadow-navy-950/60">
+              <Image src="/brand/logo-emblem-640.png" alt="" width={568} height={330} priority className="w-28 h-auto" />
             </div>
           </div>
           <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">

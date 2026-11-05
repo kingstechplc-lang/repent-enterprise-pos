@@ -10,8 +10,10 @@
 // Bump VERSION on every change to cached assets or SW behaviour — the activate
 // handler deletes every cache from older versions. v2: purges pre-logo caches
 // (a stale v1 asset cache left some browsers hydrating old JS against new SSR
-// HTML — the hydration-mismatch report of 2026-11-05).
-const VERSION = 're-pos-v2';
+// HTML — the hydration-mismatch report of 2026-11-05). v3: optimized logos
+// (/_next/image) are now cached too — the emblem previously vanished from the
+// login/loading screens whenever a till lost connectivity.
+const VERSION = 're-pos-v3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -36,6 +38,35 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache API responses — real-time business data.
   if (url.pathname.startsWith('/api/')) return;
+
+  // Optimized images (next/image serves /brand/* through /_next/image?url=…).
+  // The login badge, loading tile, header and receipt logos ALL use these
+  // URLs — not /brand/ directly — so without this block the logo disappears
+  // when the till is offline. Stale-while-revalidate: serve from cache
+  // instantly, refresh in the background when online (so an updated logo
+  // file heals into tills automatically, no VERSION bump required).
+  if (url.pathname === '/_next/image') {
+    event.respondWith((async () => {
+      const cache = await caches.open(ASSET_CACHE);
+      const hit = await cache.match(event.request);
+      const refresh = fetch(event.request)
+        .then(async (res) => {
+          if (res.ok) {
+            try { await cache.put(event.request, res.clone()); } catch { /* cache quota — keep serving */ }
+          }
+          return res;
+        })
+        .catch(() => null);
+      if (hit) {
+        event.waitUntil(refresh);
+        return hit;
+      }
+      const live = await refresh;
+      if (live) return live;
+      return new Response('', { status: 504, statusText: 'Offline and not yet cached' });
+    })());
+    return;
+  }
 
   // Immutable build assets: cache-first. /brand/ carries the official logo
   // (header, login, receipts) — caching it keeps offline tills fully branded.
