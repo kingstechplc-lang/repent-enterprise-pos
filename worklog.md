@@ -951,3 +951,48 @@ Stage summary: the emblem now anchors the login header at more than 1.5× its pr
 size inside a bolder gold-ringed badge, and the logo is offline-safe — cached by the
 service worker in every resolution variant devices request, so tills with no network
 still boot fully branded.
+
+---
+
+## Task 33 — 2026-11-05: Powerful branded hero background on the login screen
+
+Request: "KINDLY IMPROVE ON THE LOGIN SCREEN. ADD POWERFUL BACKGROUND WATERMARK/HERO IMAGE."
+
+Changes:
+- login.tsx: layered hero background — deep navy gradient base, gold aurora glow from the
+  top, fine 24px dot texture, cinematic vignette (transparent 40% centre → 0.42 edges),
+  and TWO gold ghost watermarks of the official winged emblem: a giant one bottom-right
+  (26–38rem responsive, rotated -12°, cropped by the viewport, slow 26s ambient drift)
+  plus a smaller balancing one top-left. All layers are pure CSS/assets — hydration-safe;
+  drift is motion-safe: (reduced-motion users get a static watermark).
+- public/brand/emblem-watermark-gold.png: NEW asset derived from the official emblem —
+  luminance→alpha mapping into a bright gold gradient (249,219,128→214,168,56) with a
+  radial feather mask so the artwork dissolves into the background (no hard box edges).
+- globals.css: @keyframes float-slow (translateY -7px→11px) for the drift.
+
+Engineering notes (two traps caught and fixed):
+1. numpy astype(uint8) silently truncates 0–1 float alpha to all-zero — the first
+   generated ghost was fully transparent. Pixel-verified the asset before trusting VLM
+   (the initial VLM gold-vs-color comparison was meaningless — both previews were blank
+   navy). Lesson reaffirmed: pixel-check generated assets before VLM review.
+2. Turbopack's dev image-optimizer cache lives at .next/dev/cache/images (NOT
+   .next/cache/images) and survives an in-place server restart; a stale entry kept
+   serving the pre-feather watermark byte-identically. Purged the correct path + full
+   server restart; production was never affected (asset shipped for the first time in
+   this deployment).
+
+Verification (production, deployment f5319cd READY, live Neon):
+- Desktop: both watermarks render and fade softly (VLM QA PASS — "clearly discernible
+  yet subtle, not competing with content"; region pixel analysis: watermark zones +7 to
+  +20 goldness vs control zones); badge, hierarchy, card, credit all readable.
+- OFFLINE E2E (network down, reload): app shell, badge AND both watermarks load from
+  the SW cache (emblem-watermark-gold.png&w=640 cached under re-pos-v3-assets).
+- Sign-in E2E (admin): app boots, header emblem loaded, zero page errors.
+- Mobile 390×844 production: watermarks loaded, tagline one line, credit visible, fits
+  with no scroll, no horizontal overflow — VLM QA PASS ("premium branded, not generic").
+- Lint clean. Known local-only: /api/setup/status 500 (sandbox has no DB).
+
+Stage summary: the login screen now opens on a cinematic navy-and-gold hero — the
+official winged emblem carried as giant gold ghosts across the background, aurora glow,
+fine texture and vignette — with every element still perfectly readable, offline-safe,
+and shipped behind the permanent KINGTECH credit.
