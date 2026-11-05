@@ -190,6 +190,13 @@
 .tr-hover:hover { background-color: var(--color-navy-50); }
 .dark .tr-hover:hover { background-color: color-mix(in srgb, var(--color-navy-500) 18%, transparent); }
 
+/* Login hero watermark — slow ambient drift (used with motion-safe: so
+   prefers-reduced-motion users get a static watermark). */
+@keyframes float-slow {
+  from { transform: translateY(-7px); }
+  to   { transform: translateY(11px); }
+}
+
 /* KPI card entrance stagger — children of .stagger fade/slide in one after
    another. Pair with animate-in utilities on the children themselves. */
 .stagger > * { animation-fill-mode: backwards; }

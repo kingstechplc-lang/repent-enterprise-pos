@@ -51,8 +51,27 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 p-4">
-      <div className="w-full max-w-sm">
+    <div className="relative min-h-screen overflow-hidden bg-navy-950 flex flex-col items-center justify-center p-4">
+      {/* ── Hero background layers (pure CSS + brand assets, hydration-safe) ── */}
+      {/* Base: deep navy gradient */}
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800" />
+      {/* Gold aurora glow from the top */}
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(75%_55%_at_50%_0%,rgba(217,174,51,0.15),transparent_70%)]" />
+      {/* Fine dot texture for depth */}
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(rgba(185,204,232,0.06)_1px,transparent_1px)] [background-size:24px_24px]" />
+
+      {/* Giant ghost emblem watermark — bottom right, cropped, gently drifting */}
+      <div aria-hidden className="pointer-events-none absolute -bottom-16 -right-28 select-none motion-safe:animate-[float-slow_26s_ease-in-out_infinite_alternate]">
+        <Image src="/brand/emblem-watermark-gold.png" alt="" width={568} height={330} className="h-auto w-[26rem] -rotate-12 opacity-[0.26] sm:w-[33rem] lg:w-[38rem]" />
+      </div>
+      {/* Secondary ghost — top left, balancing the composition */}
+      <div aria-hidden className="pointer-events-none absolute -left-20 -top-14 select-none">
+        <Image src="/brand/emblem-watermark-gold.png" alt="" width={568} height={330} className="h-auto w-64 rotate-12 opacity-[0.13] sm:w-72" />
+      </div>
+      {/* Vignette — keeps the centre readable and adds cinematic depth */}
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(2,6,23,0.42)_100%)]" />
+
+      <div className="relative z-10 w-full max-w-sm">
         <div className="flex flex-col items-center mb-5">
           {/* Official logo — emblem mark in a rounded white badge, echoing the loading-screen tile */}
           <div className="relative animate-in fade-in zoom-in-95 duration-500">
