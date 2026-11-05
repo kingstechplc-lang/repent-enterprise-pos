@@ -911,3 +911,43 @@ Verification (production, deployment 0559e2e READY, live Neon):
 Stage summary: the login screen now carries the same rounded-badge logo language as the
 loading screen — a gold-ringed circular emblem badge with a soft halo, crisp HTML brand
 lockup beneath it, and a high-res emblem asset so the mark stays sharp on every screen.
+
+---
+
+## Task 32 — 2026-11-05: Enlarged login emblem + offline-safe logo loading
+
+Request: emblem looked small inside the rounded badge — enlarge it, thicken the badge
+border, and make the logo load when the network is down.
+
+Changes:
+- login.tsx: badge h-28→h-36 (112→144px), emblem w-[4.5rem]→w-28 (72→112px, +56%),
+  gold ring ring-2→ring-4 (2→4px, doubled) at /90 opacity, halo -inset-2.5→-inset-3.
+  Emblem now fills ~78% of the badge width; wingtips keep 12–16px clearance.
+- sw.js v2→v3 (ROOT CAUSE of the offline logo failure): every logo in the app (login
+  badge, loading tile, header, receipt dialogs) is served through the next/image
+  optimizer at /_next/image?url=%2Fbrand%2F…, but the SW only cached raw /brand/* and
+  /_next/static/* — so with the network down the cached app shell rendered minus the
+  logo. New /_next/image handler: stale-while-revalidate (serve from cache instantly,
+  refresh in the background when online — an updated logo file self-heals into tills).
+- Environment note: the sandbox was reset mid-task (dev server dead, dev.log and
+  screenshots/ gone, +x mode bits on tracked files). Restarted dev, restored the mode
+  noise with git restore, rebuilt screenshots/ dir.
+
+Verification (production, deployment 4bacc90 READY, live Neon):
+- SW v3 active; re-pos-v3-assets contains every logo variant the app requests:
+  emblem-640 w=640 (1x) + w=1200 (2x) for login; emblem-192 w=256 for loading/header
+  (2x variants self-populate on DPR-2 devices' first online visit).
+- OFFLINE E2E (emulated network down, reload): app shell served from SW cache, login
+  screen renders, logo loads from cache (naturalWidth > 0, 112px emblem in 144px
+  badge) — VLM QA PASS, no broken-image artifacts. This was failing before the fix.
+- Online desktop: badge 144px, emblem 112px, ring 4px gold — VLM QA PASS (generous
+  fill, comfortable wingtip clearance, ring reads as a proper border).
+- Sign-in E2E (admin): app boots, header emblem loaded, zero page errors.
+- Online mobile 390×844: badge/emblem metrics identical, tagline one line, credit
+  visible, fits with no scroll, no horizontal overflow — VLM QA PASS.
+- Lint clean. Known non-issue: /api/setup/status 500 locally (sandbox has no DB).
+
+Stage summary: the emblem now anchors the login header at more than 1.5× its previous
+size inside a bolder gold-ringed badge, and the logo is offline-safe — cached by the
+service worker in every resolution variant devices request, so tills with no network
+still boot fully branded.
