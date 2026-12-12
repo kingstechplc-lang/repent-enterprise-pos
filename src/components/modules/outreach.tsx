@@ -183,8 +183,8 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [cashFloat, setCashFloat] = useState(0);
   const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([]);
-  const keyRef = useRef(1);
+  const [lines, setLines] = useState<DraftLine[]>([{ key: 1, productId: '', productName: '', sku: '', qty: 1, stock: null, stockLoading: false }]);
+  const keyRef = useRef(2);
   const [saving, setSaving] = useState(false);
   const linesRef = useRef<DraftLine[]>([]);
   linesRef.current = lines;
@@ -220,7 +220,7 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
         .catch(() => setLocations([]));
     } else {
       setSourceLocationId(''); setDestination(''); setVehiclePlate(''); setCashFloat(0); setNotes('');
-      setLines([]); keyRef.current = 1;
+      setLines([{ key: 1, productId: '', productName: '', sku: '', qty: 1, stock: null, stockLoading: false }]); keyRef.current = 2;
     }
   }, [open, editTrip]);
 
