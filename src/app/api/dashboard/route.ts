@@ -23,7 +23,7 @@ export const GET = route({ permission: 'dashboard.view' }, async (ctx) => {
     ...(sf ? { storefrontId: sf.id } : {}),
   };
 
-  const [todayAgg, todayCount, methodAgg, recentSales, lowStock, expiring, openSessions, supplierBal, conflicts, pendingWholesale, branchTotals, storefrontTotals] = await Promise.all([
+  const [todayAgg, todayCount, methodAgg, recentSales, lowStock, expiring, openSessions, supplierBal, conflicts, pendingWholesale, activeTrips, activeTripAgg, branchTotals, storefrontTotals] = await Promise.all([
     db.sale.aggregate({ where: saleWhere, _sum: { total: true, costTotal: true } }),
     db.sale.count({ where: saleWhere }),
     db.salePayment.groupBy({
@@ -61,6 +61,12 @@ export const GET = route({ permission: 'dashboard.view' }, async (ctx) => {
            (SELECT COALESCE(SUM(amount), 0) AS paid FROM "SupplierPayment" WHERE "orgId" = ${orgId}) pay`,
     db.syncConflict.count({ where: { orgId, status: 'PENDING' } }),
     db.wholesaleOrder.count({ where: { orgId, type: 'ORDER', status: { in: ['SUBMITTED', 'APPROVED', 'PICKING', 'PACKED'] } } }),
+    // Outreach field operations: trips currently out + today's field revenue.
+    db.outreachTrip.count({ where: { orgId, status: 'ACTIVE', ...(branchScope ? { branchId: branchScope } : {}) } }),
+    db.outreachTrip.aggregate({
+      where: { orgId, status: 'ACTIVE', ...(branchScope ? { branchId: branchScope } : {}) },
+      _sum: { salesTotal: true },
+    }),
     // Comparison: within a shop context or branch with shops, compare SHOPS;
     // otherwise fall back to the classic branch comparison.
     sf
@@ -122,6 +128,10 @@ export const GET = route({ permission: 'dashboard.view' }, async (ctx) => {
     supplierOutstanding: Number((supplierBal as any[])[0]?.outstanding ?? 0),
     pendingSyncConflicts: conflicts,
     pendingWholesaleOrders: pendingWholesale,
+    outreach: {
+      activeTrips: activeTrips,
+      activeRevenue: activeTripAgg._sum.salesTotal ?? 0,
+    },
     branchComparison: (branchTotals as any[]).map((b) => ({ branch: branchMap[b.branchId] ?? b.branchId, total: b._sum.total ?? 0 })),
     shopComparison,
   };

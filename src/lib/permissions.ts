@@ -12,6 +12,9 @@ export const PERMISSIONS: Record<string, string> = {
   'users.manage': 'Create and edit staff accounts',
   'roles.manage': 'Manage roles and permissions',
   'pos.access': 'Access the POS terminal',
+  'outreach.view': 'View outreach trips and field sales',
+  'outreach.manage': 'Create and operate outreach trips (load stock, depart, field sales, returns)',
+  'outreach.reconcile': 'Close and reconcile outreach trips (cash counting)',
   'sales.create': 'Create sales',
   'sales.view': 'View sales history',
   'sales.refund': 'Process returns and refunds',
@@ -92,6 +95,7 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
     description: 'Manage branch operations, staff oversight, reconciliation and approvals',
     permissions: [
       'dashboard.view', 'branches.view', 'storefronts.view', 'storefronts.manage', 'users.view', 'pos.access', 'sales.create', 'sales.view',
+      'outreach.view', 'outreach.manage', 'outreach.reconcile',
       'sales.refund', 'sales.refund.approve', 'sales.discount.apply', 'sales.discount.approve', 'sales.void',
       'registers.manage', 'registers.reconcile',
       'products.view', 'products.create', 'products.update', 'categories.manage',
@@ -109,6 +113,7 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
     description: 'Operate register and complete sales',
     permissions: [
       'dashboard.view', 'pos.access', 'sales.create', 'sales.view', 'registers.manage',
+      'outreach.view', 'outreach.manage',
       'sales.discount.apply', 'products.view', 'customers.view',
     ],
   },
@@ -117,6 +122,7 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
     permissions: [
       'dashboard.view', 'products.view', 'products.create', 'products.update', 'categories.manage',
       'inventory.view', 'inventory.adjust', 'inventory.count',
+      'outreach.view',
       'inventory.transfer.create', 'inventory.transfer.dispatch', 'inventory.transfer.receive',
       'batches.manage', 'warehouses.view',
       'purchases.view', 'purchases.create', 'suppliers.view', 'suppliers.manage',
@@ -126,7 +132,8 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
   WAREHOUSE_MANAGER: {
     description: 'Manage warehouse receiving, put-away, picking, packing and dispatch',
     permissions: [
-      'dashboard.view', 'products.view', 'inventory.view', 'inventory.count', 'batches.manage',
+      'dashboard.view', 'products.view', 'inventory.view', 'inventory.count',
+      'outreach.view', 'batches.manage',
       'warehouses.view', 'warehouses.manage', 'warehouse.receiving.create', 'warehouse.putaway.manage',
       'warehouse.picking.manage', 'warehouse.packing.manage', 'warehouse.dispatch.manage',
       'warehouse.stocktake.manage', 'warehouse.replenishment.manage',
@@ -152,6 +159,7 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
       'dashboard.view', 'accounting.view', 'accounting.manage', 'expenses.view', 'expenses.manage', 'expenses.approve',
       'supplier.payments.manage', 'purchases.view', 'suppliers.view',
       'reports.view', 'reports.export', 'sales.view', 'registers.reconcile', 'ai.use',
+      'outreach.view', 'outreach.reconcile',
       'wholesale.customers.view', 'wholesale.invoices.view', 'wholesale.invoices.manage',
       'wholesale.credit.manage', 'audit.view', 'notifications.view',
     ],

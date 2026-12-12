@@ -22,6 +22,7 @@ import { ThemeToggle } from './theme-toggle';
 const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
   dashboard: React.lazy(() => import('@/components/modules/dashboard')),
   pos: React.lazy(() => import('@/components/modules/pos')),
+  outreach: React.lazy(() => import('@/components/modules/outreach')),
   sales: React.lazy(() => import('@/components/modules/sales')),
   returns: React.lazy(() => import('@/components/modules/returns')),
   payments: React.lazy(() => import('@/components/modules/payments')),

@@ -842,6 +842,7 @@ export default function SalesModule() {
                 <SelectItem value="ALL">All channels</SelectItem>
                 <SelectItem value="RETAIL">Retail</SelectItem>
                 <SelectItem value="WHOLESALE">Wholesale</SelectItem>
+                <SelectItem value="OUTREACH">Outreach</SelectItem>
               </SelectContent>
             </Select>
           </div>

@@ -7,7 +7,7 @@ type Tx = Prisma.TransactionClient;
 
 export type MovementType =
   | 'OPENING' | 'PURCHASE' | 'SALE' | 'RETURN_IN' | 'RETURN_OUT' | 'TRANSFER_OUT' | 'TRANSFER_IN'
-  | 'ADJUSTMENT' | 'WRITE_OFF' | 'DAMAGE' | 'STOCKTAKE' | 'REPLENISH';
+  | 'ADJUSTMENT' | 'WRITE_OFF' | 'DAMAGE' | 'STOCKTAKE' | 'REPLENISH' | 'OUTREACH_OUT' | 'OUTREACH_IN';
 
 export interface MovementParams {
   orgId: string;

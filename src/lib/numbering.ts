@@ -34,6 +34,7 @@ export const CODE_PREFIX = {
   po: ['PO', 'PO'],
   gr: ['GR', 'GR'],
   transfer: ['TRANSFER', 'TRF'],
+  outreach: ['OUTREACH', 'OTR'],
   stocktake: ['STOCKTAKE', 'CNT'],
   wholesale: ['WSO', 'WSO'],
   invoice: ['INVOICE', 'INV'],

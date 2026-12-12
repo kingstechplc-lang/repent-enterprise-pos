@@ -1,0 +1,1106 @@
+'use client';
+// Repent Enterprise — outreach & field sales: load stock onto a trip, travel
+// out to the people, sell/deliver in the field, return and reconcile.
+// Developed and Powered by KINGTECH PLC.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiGet, apiPost, apiDelete, apiPatch, errorMessage, qs } from '@/lib/api-client';
+import { useApp, can } from '../app/store';
+import {
+  PageHeader, DataTable, useList, FormDialog, Field, StatusBadge, ConfirmDialog,
+  formatDate, Badge2, SearchInput, EmptyState, formatQty, Money, MoneyInput, type Column,
+} from '../app/shared';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { OUTREACH_STATUS } from '@/lib/types';
+import {
+  Route, Plus, Trash2, Truck, ShoppingBasket, PackageCheck, CheckCircle2,
+  MapPin, RefreshCw, XCircle, Loader2,
+} from 'lucide-react';
+
+// ---------- types (mirror API responses) ----------
+
+type TripRow = {
+  id: string; code: string; status: string; destination: string; vehiclePlate: string | null;
+  staffName: string; sourceLocationName: string;
+  totalLoaded: number; totalSold: number; salesCount: number; salesTotal: number;
+  cashCollected: number; cashFloat: number;
+  departedAt: string | null; returnedAt: string | null; completedAt: string | null; createdAt: string;
+};
+
+type TripLine = {
+  id: string; productId: string; productName: string; sku: string;
+  trackStock: boolean; trackBatches: boolean;
+  qtyLoaded: number; qtySold: number; qtyRemaining: number; qtyReturned: number; qtyDamaged: number;
+  unitPrice: number; costPrice: number;
+};
+
+type TripSale = {
+  id: string; code: string; total: number; note: string | null; createdAt: string;
+  payments: { method: string; amount: number; reference: string | null }[];
+};
+
+type TripDetail = {
+  id: string; code: string; status: string; destination: string; vehiclePlate: string | null;
+  cashFloat: number; note: string | null;
+  salesCount: number; salesTotal: number;
+  cashCollected: number; momoCollected: number; bankCollected: number; cardCollected: number;
+  cashCounted: number | null; cashVariance: number | null;
+  departedAt: string | null; returnedAt: string | null; completedAt: string | null; createdAt: string;
+  branch: { id: string; name: string };
+  sourceLocation: { id: string; name: string; code: string };
+  staff: { id: string; name: string };
+  lines: TripLine[];
+  sales: TripSale[];
+};
+
+type LocationOpt = {
+  id: string; code: string; name: string; type: string;
+  branchId: string | null; branchName: string | null; warehouseName: string | null; storefrontName: string | null;
+};
+
+type ProductOpt = { id: string; name: string; sku: string; retailPrice: number };
+
+// =====================================================================
+// Module
+// =====================================================================
+
+export default function OutreachModule() {
+  const { user, activeBranchId } = useApp();
+  const canManage = can(user, 'outreach.manage');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const list = useList<TripRow>('/api/outreach', {
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    branchId: user?.branchId ? undefined : activeBranchId,
+  });
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editTrip, setEditTrip] = useState<TripDetail | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const closeDetail = useCallback(() => setSelectedId(null), []);
+
+  const columns: Column<TripRow>[] = [
+    { key: 'code', header: 'Trip #', render: (r) => (
+      <div>
+        <span className="font-medium">{r.code}</span>
+        <p className="text-xs text-muted-foreground truncate max-w-[170px]">{r.destination}</p>
+      </div>
+    ) },
+    { key: 'staff', header: 'Team', className: 'hidden sm:table-cell', render: (r) => (
+      <div>
+        <p className="truncate max-w-[130px]">{r.staffName}</p>
+        {r.vehiclePlate && <p className="text-xs text-muted-foreground">{r.vehiclePlate}</p>}
+      </div>
+    ) },
+    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'qty', header: 'Sold / Loaded', className: 'text-right', render: (r) => (
+      <span className="tabular-nums">{formatQty(r.totalSold)} / {formatQty(r.totalLoaded)}</span>
+    ) },
+    { key: 'revenue', header: 'Revenue', className: 'text-right', render: (r) => (
+      r.salesTotal > 0 ? <Money minor={r.salesTotal} /> : <span className="text-muted-foreground">—</span>
+    ) },
+    { key: 'created', header: 'Created', className: 'hidden md:table-cell', render: (r) => (
+      <div className="text-muted-foreground">
+        <p>{formatDate(r.createdAt, false)}</p>
+        {r.departedAt && <p className="text-xs">out {formatDate(r.departedAt, false)}</p>}
+      </div>
+    ) },
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        title="Outreach & Field Sales"
+        description="Take the shop to the people — load stock onto a trip, sell and deliver out there, reconcile on return."
+      />
+      <div className="flex flex-col sm:flex-row gap-2 mb-3">
+        <div className="flex-1">
+          <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by trip number or destination…" />
+        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-[170px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            {OUTREACH_STATUS.map((s) => <SelectItem key={s} value={s}>{s.toLowerCase()}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {canManage && (
+          <Button onClick={() => setCreateOpen(true)} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+            <Plus className="h-4 w-4 mr-1" /> New trip
+          </Button>
+        )}
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={list.items} disablePagination pagination={list.pagination}
+        loading={list.loading}
+        onRowClick={(r) => setSelectedId(r.id)}
+        empty={<EmptyState
+          title="No outreach trips yet"
+          description={list.q || statusFilter !== 'all' ? 'Try clearing the search or status filter.' : 'Create a trip to take stock out to customers.'}
+          action={canManage && !(list.q || statusFilter !== 'all') && (
+            <Button variant="outline" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-1" /> New trip</Button>
+          )}
+        />}
+      />
+
+      <CreateTripDialog
+        open={createOpen || !!editTrip}
+        onOpenChange={(o) => { setCreateOpen(o); if (!o) setEditTrip(null); }}
+        editTrip={editTrip}
+        onCreated={() => list.refresh()}
+      />
+      <TripDetailDialog
+        tripId={selectedId}
+        onClose={closeDetail}
+        onChanged={() => list.refresh()}
+        onEdit={(t) => { setSelectedId(null); setEditTrip(t); }}
+      />
+    </div>
+  );
+}
+
+// =====================================================================
+// Create / edit trip dialog (with live source stock)
+// =====================================================================
+
+type DraftLine = { key: number; productId: string; productName: string; sku: string; qty: number; stock: number | null; stockLoading: boolean };
+
+function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
+  open: boolean; onOpenChange: (o: boolean) => void; editTrip?: TripDetail | null; onCreated: () => void;
+}) {
+  const { toast } = useToast();
+  const { user, activeBranchId } = useApp();
+  const branchId = user?.branchId ?? activeBranchId ?? '';
+  const isEdit = !!editTrip;
+
+  const [locations, setLocations] = useState<LocationOpt[]>([]);
+  const [sourceLocationId, setSourceLocationId] = useState('');
+  const [destination, setDestination] = useState('');
+  const [vehiclePlate, setVehiclePlate] = useState('');
+  const [cashFloat, setCashFloat] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<DraftLine[]>([]);
+  const keyRef = useRef(1);
+  const [saving, setSaving] = useState(false);
+  const linesRef = useRef<DraftLine[]>([]);
+  linesRef.current = lines;
+
+  const [productQ, setProductQ] = useState('');
+  const [products, setProducts] = useState<ProductOpt[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+
+  const blankLine = (): DraftLine => ({ key: keyRef.current++, productId: '', productName: '', sku: '', qty: 1, stock: null, stockLoading: false });
+
+  useEffect(() => {
+    if (open) {
+      if (!branchId) {
+        toast({ title: 'Select a branch first', description: 'Choose which branch is sending this trip out.', variant: 'destructive' });
+        onOpenChange(false);
+        return;
+      }
+      apiGet<{ items: LocationOpt[] }>(`/api/warehouses/locations${qs({ branchId })}`)
+        .then((d) => {
+          const items = (d.items ?? []).filter((l) => l.branchId === branchId);
+          setLocations(items);
+          if (editTrip) {
+            setSourceLocationId(editTrip.sourceLocation.id);
+            setDestination(editTrip.destination);
+            setVehiclePlate(editTrip.vehiclePlate ?? '');
+            setCashFloat(editTrip.cashFloat);
+            setNotes(editTrip.note ?? '');
+            setLines(editTrip.lines.map((l) => ({ key: keyRef.current++, productId: l.productId, productName: l.productName, sku: l.sku, qty: l.qtyLoaded, stock: null, stockLoading: true })));
+          } else if (items.length === 1) {
+            setSourceLocationId(items[0].id);
+          }
+        })
+        .catch(() => setLocations([]));
+    } else {
+      setSourceLocationId(''); setDestination(''); setVehiclePlate(''); setCashFloat(0); setNotes('');
+      setLines([]); keyRef.current = 1;
+    }
+  }, [open, editTrip]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setProductsLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const d = await apiGet<{ items: ProductOpt[] }>(`/api/products${qs({ pageSize: 200, active: 'true', q: productQ })}`);
+        if (!cancelled) setProducts(d.items ?? []);
+      } catch {
+        if (!cancelled) setProducts([]);
+      } finally {
+        if (!cancelled) setProductsLoading(false);
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [open, productQ]);
+
+  const loadStock = useCallback(async (line: DraftLine): Promise<number | null> => {
+    if (!line.productId || !sourceLocationId) return null;
+    try {
+      const d = await apiGet<{ items: { product: { id: string }; quantity: number; available: number }[] }>(
+        `/api/inventory${qs({ locationId: sourceLocationId, q: line.sku, pageSize: 50 })}`
+      );
+      const row = d.items?.find((it) => it.product.id === line.productId);
+      return row ? row.available : 0;
+    } catch {
+      return null;
+    }
+  }, [sourceLocationId]);
+
+  useEffect(() => {
+    if (!open || !sourceLocationId) return;
+    let cancelled = false;
+    (async () => {
+      const current = linesRef.current;
+      const withStock = await Promise.all(current.map(async (l) => {
+        if (!l.productId) return l;
+        const stock = await loadStock(l);
+        return { ...l, stock, stockLoading: false };
+      }));
+      if (!cancelled) setLines(withStock);
+    })();
+    return () => { cancelled = true; };
+  }, [open, sourceLocationId, loadStock]);
+
+  const onPickProduct = (key: number, productId: string) => {
+    const p = products.find((x) => x.id === productId);
+    if (!p) return;
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, productId, productName: p.name, sku: p.sku, stock: null, stockLoading: true } : l)));
+    void (async () => {
+      const stock = await loadStock({ key, productId, productName: p.name, sku: p.sku, qty: 1, stock: null, stockLoading: false });
+      setLines((ls) => ls.map((l) => (l.key === key ? { ...l, stock, stockLoading: false } : l)));
+    })();
+  };
+
+  const submit = async () => {
+    if (!sourceLocationId) {
+      toast({ title: 'Loading location required', description: 'Choose the branch location the stock leaves from.', variant: 'destructive' });
+      return;
+    }
+    if (destination.trim().length < 2) {
+      toast({ title: 'Destination required', description: 'Where is the team going? (e.g. "Tepa Market Day")', variant: 'destructive' });
+      return;
+    }
+    const valid = lines.filter((l) => l.productId && l.qty > 0);
+    if (valid.length === 0) {
+      toast({ title: 'No stock loaded', description: 'Add at least one product with a quantity.', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        branchId,
+        sourceLocationId,
+        destination: destination.trim(),
+        vehiclePlate: vehiclePlate.trim() || null,
+        cashFloat: cashFloat || null,
+        note: notes.trim() || null,
+        lines: valid.map((l) => ({ productId: l.productId, qty: l.qty })),
+      };
+      if (isEdit && editTrip) {
+        await apiPatch(`/api/outreach/${editTrip.id}`, payload);
+        toast({ title: 'Trip updated', description: `${editTrip.code} is ready to depart.` });
+      } else {
+        const r = await apiPost<{ code: string }>('/api/outreach', payload);
+        toast({ title: 'Trip created', description: `${r.code} is planned. Depart when the stock is loaded.` });
+      }
+      onOpenChange(false);
+      onCreated();
+    } catch (err) {
+      toast({ title: 'Could not save the trip', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const footer = (
+    <>
+      <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+      <Button onClick={submit} disabled={saving} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+        {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+        {isEdit ? 'Save changes' : 'Create trip'}
+      </Button>
+    </>
+  );
+
+  return (
+    <FormDialog
+      open={open} onOpenChange={onOpenChange} size="xl"
+      icon={<Route className="h-5 w-5" />} tone="navy"
+      title={isEdit ? `Edit ${editTrip?.code}` : 'New outreach trip'}
+      description="Plan what stock the team takes out. Nothing leaves the branch until you depart."
+      footer={footer}
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Destination" required hint="Where the team is going — market, community, institution…">
+            <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. Tepa Market Day" maxLength={120} />
+          </Field>
+          <Field label="Loading location" required hint="Branch location the stock leaves from.">
+            <Select value={sourceLocationId || undefined} onValueChange={setSourceLocationId}>
+              <SelectTrigger className="bg-background w-full" aria-label="Loading location"><SelectValue placeholder="Choose location…" /></SelectTrigger>
+              <SelectContent>
+                {locations.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}{l.storefrontName ? ` · ${l.storefrontName}` : ''}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Vehicle / registration" hint="Optional — helps identify the trip.">
+            <Input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder="e.g. AS 1234-25" maxLength={30} />
+          </Field>
+          <Field label="Cash float (GHS)" hint="Change money handed to the team — reconciled at close.">
+            <MoneyInput value={cashFloat} onChange={setCashFloat} placeholder="0.00" />
+          </Field>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-sm font-medium">Stock to load</p>
+            <span className="text-xs text-muted-foreground">
+              {productsLoading ? 'searching…' : `${lines.filter((l) => l.productId).length} item(s)`}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {lines.map((l) => (
+              <div key={l.key} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                <div className="flex-1 min-w-0">
+                  <Select value={l.productId || undefined} onValueChange={(v) => onPickProduct(l.key, v)}>
+                    <SelectTrigger className="bg-background w-full" aria-label="Product">
+                      <SelectValue placeholder={productsLoading ? 'Loading…' : 'Choose a product…'}>
+                        {l.productName ? <span className="truncate">{l.productName}</span> : undefined}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <div className="p-2">
+                        <Input
+                          value={productQ} onChange={(e) => setProductQ(e.target.value)}
+                          placeholder="Search products…" className="mb-1" autoFocus
+                          onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+                        />
+                      </div>
+                      {products.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          <span className="truncate">{p.name}</span>
+                          <span className="text-xs text-muted-foreground ml-1.5">{p.sku}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number" min={1} value={l.qty} aria-label={`Quantity for ${l.productName || 'product'}`}
+                    onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, qty: Math.max(0, parseInt(e.target.value || '0', 10)) } : x)))}
+                    className="w-20 bg-background text-right"
+                  />
+                  <div className="text-xs w-[92px] text-right shrink-0">
+                    {l.stockLoading && l.productId ? <span className="text-muted-foreground">checking…</span>
+                      : l.productId && l.stock !== null ? (
+                        <span className={l.qty > l.stock ? 'text-rose-600 font-medium' : 'text-muted-foreground'}>
+                          {l.stock} in stock
+                        </span>
+                      ) : null}
+                  </div>
+                  <Button
+                    variant="ghost" size="icon" aria-label="Remove item"
+                    className="text-muted-foreground hover:text-rose-600 shrink-0"
+                    onClick={() => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((x) => x.key !== l.key)))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+            <Plus className="h-3.5 w-3.5 mr-1" /> Add item
+          </Button>
+        </div>
+
+        <Field label="Notes" hint="Optional — instructions for the team.">
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="e.g. Focus on baby care items; visit the clinic first…" maxLength={500} />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// =====================================================================
+// Trip detail — workspace (lines, field sales, lifecycle actions)
+// =====================================================================
+
+function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
+  tripId: string | null; onClose: () => void; onChanged: () => void; onEdit: (t: TripDetail) => void;
+}) {
+  const { user } = useApp();
+  const canManage = can(user, 'outreach.manage');
+  const canReconcile = can(user, 'outreach.reconcile');
+  const { toast } = useToast();
+  const [trip, setTrip] = useState<TripDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [departOpen, setDepartOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [completeOpen, setCompleteOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!tripId) { setTrip(null); return; }
+    setLoading(true);
+    try {
+      setTrip(await apiGet<TripDetail>(`/api/outreach/${tripId}`));
+    } catch (err) {
+      toast({ title: 'Could not load the trip', description: errorMessage(err), variant: 'destructive' });
+      onClose();
+    } finally {
+      setLoading(false);
+    }
+  }, [tripId, toast, onClose]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const afterAction = async (title: string, description: string) => {
+    toast({ title, description });
+    await load();
+    onChanged();
+  };
+
+  const runAction = async (fn: () => Promise<unknown>, title: string, description: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      await afterAction(title, description);
+      return true;
+    } catch (err) {
+      toast({ title: 'Action failed', description: errorMessage(err), variant: 'destructive' });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!tripId) return null;
+
+  const t = trip;
+  const status = t?.status;
+
+  const footer = t ? (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button variant="outline" onClick={onClose}>Close</Button>
+      {status === 'PLANNED' && canManage && (
+        <>
+          <Button variant="outline" onClick={() => onEdit(t)}><RefreshCw className="h-4 w-4 mr-1" /> Edit</Button>
+          <Button
+            variant="outline" className="text-rose-600 hover:text-rose-700"
+            onClick={() => setCancelOpen(true)} disabled={busy}
+          >
+            <XCircle className="h-4 w-4 mr-1" /> Cancel trip
+          </Button>
+          <Button onClick={() => setDepartOpen(true)} disabled={busy} className="bg-navy-800 hover:bg-navy-900 text-white">
+            <Truck className="h-4 w-4 mr-1" /> Depart now
+          </Button>
+        </>
+      )}
+      {status === 'ACTIVE' && canManage && (
+        <>
+          <Button variant="outline" onClick={() => setReturnOpen(true)} disabled={busy}>
+            <PackageCheck className="h-4 w-4 mr-1" /> Return stock
+          </Button>
+          <Button onClick={() => setSaleOpen(true)} disabled={busy} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+            <ShoppingBasket className="h-4 w-4 mr-1" /> New field sale
+          </Button>
+        </>
+      )}
+      {status === 'RETURNED' && canReconcile && (
+        <Button onClick={() => setCompleteOpen(true)} disabled={busy}>
+          <CheckCircle2 className="h-4 w-4 mr-1" /> Complete &amp; reconcile
+        </Button>
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <FormDialog
+        open={!!tripId} onOpenChange={(o) => { if (!o) onClose(); }} size="2xl"
+        icon={<Route className="h-5 w-5" />} tone="navy"
+        title={t ? `Trip ${t.code} — ${t.destination}` : 'Outreach trip'}
+        description={t ? `${t.staff.name} · from ${t.sourceLocation.name}${t.vehiclePlate ? ` · ${t.vehiclePlate}` : ''}` : undefined}
+        footer={footer}
+      >
+        {loading || !t ? (
+          <div className="py-10 text-center text-sm text-muted-foreground">Loading trip…</div>
+        ) : (
+          <div className="space-y-4">
+            {/* Status + reconciliation banner */}
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={t.status} />
+              {t.status === 'PLANNED' && <Badge2 tone="amber">Stock still at the branch — nothing has left yet</Badge2>}
+              {t.status === 'ACTIVE' && <Badge2 tone="green">Out in the field</Badge2>}
+              {t.status === 'RETURNED' && <Badge2 tone="navy">Stock is home — awaiting reconciliation</Badge2>}
+              {t.status === 'COMPLETED' && (
+                <Badge2 tone={t.cashVariance === 0 ? 'green' : t.cashVariance !== null ? 'rose' : 'slate'}>
+                  {t.cashVariance === null ? 'closed' : t.cashVariance === 0 ? 'cash balanced' : `cash variance ${(t.cashVariance / 100).toFixed(2)}`}
+                </Badge2>
+              )}
+            </div>
+
+            {/* KPI row */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Revenue</p>
+                <p className="text-lg font-semibold tabular-nums">{(t.salesTotal / 100).toFixed(2)}</p>
+                <p className="text-[11px] text-muted-foreground">{t.salesCount} field sale{t.salesCount === 1 ? '' : 's'}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cash collected</p>
+                <p className="text-lg font-semibold tabular-nums">{(t.cashCollected / 100).toFixed(2)}</p>
+                <p className="text-[11px] text-muted-foreground">float {(t.cashFloat / 100).toFixed(2)}</p>
+              </div>
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Digital</p>
+                <p className="text-lg font-semibold tabular-nums">{((t.momoCollected + t.bankCollected + t.cardCollected) / 100).toFixed(2)}</p>
+                <p className="text-[11px] text-muted-foreground">momo · bank · card</p>
+              </div>
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Units</p>
+                <p className="text-lg font-semibold tabular-nums">
+                  {t.lines.reduce((s, l) => s + l.qtySold, 0)}<span className="text-sm text-muted-foreground"> / {t.lines.reduce((s, l) => s + l.qtyLoaded, 0)}</span>
+                </p>
+                <p className="text-[11px] text-muted-foreground">sold / loaded</p>
+              </div>
+            </div>
+
+            {/* Loaded stock */}
+            <div>
+              <p className="text-sm font-medium mb-2">Stock on this trip</p>
+              <div className="border rounded-xl overflow-hidden">
+                <div className="overflow-auto max-h-64" style={{ scrollbarWidth: 'thin' }}>
+                  <table className="w-full text-sm">
+                    <thead className="thead-brand sticky top-0 z-10">
+                      <tr>
+                        <th className="text-left font-medium p-2.5">Product</th>
+                        <th className="text-right font-medium p-2.5">Loaded</th>
+                        <th className="text-right font-medium p-2.5">Sold</th>
+                        <th className="text-right font-medium p-2.5">Left</th>
+                        {(t.status === 'RETURNED' || t.status === 'COMPLETED') && <th className="text-right font-medium p-2.5">Returned</th>}
+                        {(t.status === 'RETURNED' || t.status === 'COMPLETED') && <th className="text-right font-medium p-2.5">Damage</th>}
+                        <th className="text-right font-medium p-2.5 hidden sm:table-cell">Price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {t.lines.map((l) => (
+                        <tr key={l.id} className="border-t">
+                          <td className="p-2.5">
+                            <p className="truncate max-w-[200px]">{l.productName}</p>
+                            <p className="text-xs text-muted-foreground">{l.sku}</p>
+                          </td>
+                          <td className="p-2.5 text-right tabular-nums">{l.qtyLoaded}</td>
+                          <td className="p-2.5 text-right tabular-nums">{l.qtySold}</td>
+                          <td className="p-2.5 text-right tabular-nums font-medium">{l.qtyRemaining}</td>
+                          {(t.status === 'RETURNED' || t.status === 'COMPLETED') && <td className="p-2.5 text-right tabular-nums">{l.qtyReturned}</td>}
+                          {(t.status === 'RETURNED' || t.status === 'COMPLETED') && <td className="p-2.5 text-right tabular-nums">{l.qtyDamaged > 0 ? <span className="text-rose-600">{l.qtyDamaged}</span> : '—'}</td>}
+                          <td className="p-2.5 text-right tabular-nums hidden sm:table-cell"><Money minor={l.unitPrice} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Field sales */}
+            <div>
+              <p className="text-sm font-medium mb-2">Field sales</p>
+              {t.sales.length === 0 ? (
+                <p className="text-sm text-muted-foreground border rounded-xl p-4">
+                  No sales recorded yet. {t.status === 'ACTIVE' ? 'Tap “New field sale” as you sell out there.' : ''}
+                </p>
+              ) : (
+                <div className="border rounded-xl overflow-hidden">
+                  <div className="overflow-auto max-h-56" style={{ scrollbarWidth: 'thin' }}>
+                    <table className="w-full text-sm">
+                      <thead className="thead-brand sticky top-0 z-10">
+                        <tr>
+                          <th className="text-left font-medium p-2.5">Receipt</th>
+                          <th className="text-left font-medium p-2.5 hidden sm:table-cell">Customer / place</th>
+                          <th className="text-left font-medium p-2.5">Payment</th>
+                          <th className="text-right font-medium p-2.5">Total</th>
+                          <th className="text-right font-medium p-2.5 hidden sm:table-cell">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {t.sales.map((s) => (
+                          <tr key={s.id} className="border-t">
+                            <td className="p-2.5 font-medium">{s.code}</td>
+                            <td className="p-2.5 hidden sm:table-cell text-muted-foreground"><span className="truncate block max-w-[220px]">{s.note ?? '—'}</span></td>
+                            <td className="p-2.5">{s.payments.map((p) => p.method).join(', ').toLowerCase()}</td>
+                            <td className="p-2.5 text-right tabular-nums"><Money minor={s.total} /></td>
+                            <td className="p-2.5 text-right text-muted-foreground hidden sm:table-cell">{formatDate(s.createdAt, true)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {t.note && (
+              <div className="text-sm rounded-lg border bg-muted/40 p-3">
+                <span className="font-medium">Notes: </span><span className="text-muted-foreground">{t.note}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </FormDialog>
+
+      {/* Confirmations + sub-dialogs */}
+      {t && (
+        <>
+          <ConfirmDialog
+            open={departOpen} onOpenChange={setDepartOpen}
+            title={`Depart ${t.code}?`}
+            description={`${t.lines.length} product line(s) will leave ${t.sourceLocation.name} and travel to ${t.destination}. The stock is recorded as out on outreach until you return it.`}
+            confirmLabel="Depart now"
+            onConfirm={async () => { await runAction(
+              () => apiPost(`/api/outreach/${t.id}/depart`),
+              'Trip departed', `${t.code} is now out in the field — sell well!`,
+            ); }}
+          />
+          <ConfirmDialog
+            open={cancelOpen} onOpenChange={setCancelOpen}
+            title={`Cancel ${t.code}?`}
+            description="This trip has not departed, so no stock has moved. The trip is kept for your records."
+            confirmLabel="Cancel trip" destructive
+            onConfirm={async () => { await runAction(
+              () => apiDelete(`/api/outreach/${t.id}`),
+              'Trip cancelled', `${t.code} was cancelled.`,
+            ); }}
+          />
+          <FieldSaleDialog
+            trip={t} open={saleOpen} onOpenChange={setSaleOpen}
+            onDone={(code, total) => afterAction('Field sale recorded', `${code} — GHS ${(total / 100).toFixed(2)}`)}
+          />
+          <ReturnStockDialog
+            trip={t} open={returnOpen} onOpenChange={setReturnOpen}
+            onDone={(returned, damaged) => afterAction('Stock returned', `${returned} unit(s) back in stock${damaged > 0 ? `, ${damaged} written off` : ''}.`)}
+          />
+          <CompleteDialog
+            trip={t} open={completeOpen} onOpenChange={setCompleteOpen}
+            onDone={(r) => afterAction('Trip completed', `${r.code} closed · revenue GHS ${(r.salesTotal / 100).toFixed(2)}${r.cashVariance !== null && r.cashVariance !== 0 ? ` · cash variance GHS ${(r.cashVariance / 100).toFixed(2)}` : ''}`)}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+// =====================================================================
+// Field sale dialog — cart of the trip's remaining stock
+// =====================================================================
+
+type SaleDraft = { lineId: string; name: string; sku: string; remaining: number; qty: number; unitPrice: number };
+
+function FieldSaleDialog({ trip, open, onOpenChange, onDone }: {
+  trip: TripDetail; open: boolean; onOpenChange: (o: boolean) => void;
+  onDone: (code: string, total: number) => void;
+}) {
+  const { toast } = useToast();
+  const [drafts, setDrafts] = useState<SaleDraft[]>([]);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [location, setLocation] = useState('');
+  const [note, setNote] = useState('');
+  const [method, setMethod] = useState('CASH');
+  const [amount, setAmount] = useState(0);
+  const [reference, setReference] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDrafts(trip.lines
+        .filter((l) => l.qtyRemaining > 0)
+        .map((l) => ({ lineId: l.id, name: l.productName, sku: l.sku, remaining: l.qtyRemaining, qty: 0, unitPrice: l.unitPrice })));
+      setCustomerName(''); setCustomerPhone(''); setLocation(''); setNote('');
+      setMethod('CASH'); setAmount(0); setReference('');
+    }
+  }, [open, trip]);
+
+  const total = useMemo(() => drafts.reduce((s, d) => s + d.qty * d.unitPrice, 0), [drafts]);
+  const totalQty = useMemo(() => drafts.reduce((s, d) => s + d.qty, 0), [drafts]);
+
+  useEffect(() => {
+    // Non-cash payments must match exactly; cash syncs to the total too until edited.
+    if (method !== 'CASH') setAmount(total);
+  }, [total, method]);
+
+  const changeDue = method === 'CASH' ? Math.max(0, amount - total) : 0;
+  const cashShort = method === 'CASH' && total > 0 && amount < total;
+
+  const submit = async () => {
+    const chosen = drafts.filter((d) => d.qty > 0);
+    if (chosen.length === 0) {
+      toast({ title: 'Nothing to sell', description: 'Set the quantity for at least one item.', variant: 'destructive' });
+      return;
+    }
+    if (cashShort) {
+      toast({ title: 'Cash is short', description: 'Cash received must cover the total — the balance is your change to give.', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await apiPost<{ code: string; total: number }>(`/api/outreach/${trip.id}/sale`, {
+        customerName: customerName.trim() || null,
+        customerPhone: customerPhone.trim() || null,
+        location: location.trim() || null,
+        note: note.trim() || null,
+        lines: chosen.map((d) => ({ tripLineId: d.lineId, qty: d.qty, unitPrice: d.unitPrice })),
+        payment: { method, amount, reference: reference.trim() || null },
+      });
+      onOpenChange(false);
+      onDone(r.code, r.total);
+    } catch (err) {
+      toast({ title: 'Sale failed', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={open} onOpenChange={onOpenChange} size="xl"
+      icon={<ShoppingBasket className="h-5 w-5" />} tone="green"
+      title={`Field sale — ${trip.code}`}
+      description="Sell from what is on the van. Prices can be adjusted for the field."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={submit} disabled={saving || totalQty === 0} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+            {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            Complete sale — GHS {(total / 100).toFixed(2)}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="border rounded-xl overflow-hidden">
+          <div className="overflow-auto max-h-64" style={{ scrollbarWidth: 'thin' }}>
+            <table className="w-full text-sm">
+              <thead className="thead-brand sticky top-0 z-10">
+                <tr>
+                  <th className="text-left font-medium p-2.5">Item</th>
+                  <th className="text-right font-medium p-2.5">Left</th>
+                  <th className="text-right font-medium p-2.5">Qty</th>
+                  <th className="text-right font-medium p-2.5">Unit price</th>
+                  <th className="text-right font-medium p-2.5">Line total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drafts.map((d) => (
+                  <tr key={d.lineId} className="border-t">
+                    <td className="p-2.5">
+                      <p className="truncate max-w-[180px]">{d.name}</p>
+                      <p className="text-xs text-muted-foreground">{d.sku}</p>
+                    </td>
+                    <td className="p-2.5 text-right tabular-nums text-muted-foreground">{d.remaining}</td>
+                    <td className="p-2.5 text-right">
+                      <div className="inline-flex items-center rounded-md border bg-background overflow-hidden">
+                        <button
+                          type="button" aria-label={`Decrease ${d.name}`}
+                          className="px-2 py-1 hover:bg-muted disabled:opacity-30"
+                          disabled={d.qty <= 0}
+                          onClick={() => setDrafts((ds) => ds.map((x) => (x.lineId === d.lineId ? { ...x, qty: Math.max(0, x.qty - 1) } : x)))}
+                        >−</button>
+                        <input
+                          aria-label={`Quantity of ${d.name}`}
+                          className="w-12 py-1 text-center tabular-nums outline-none bg-transparent"
+                          inputMode="numeric" value={d.qty}
+                          onChange={(e) => {
+                            const v = Math.max(0, Math.min(d.remaining, parseInt(e.target.value || '0', 10) || 0));
+                            setDrafts((ds) => ds.map((x) => (x.lineId === d.lineId ? { ...x, qty: v } : x)));
+                          }}
+                        />
+                        <button
+                          type="button" aria-label={`Increase ${d.name}`}
+                          className="px-2 py-1 hover:bg-muted disabled:opacity-30"
+                          disabled={d.qty >= d.remaining}
+                          onClick={() => setDrafts((ds) => ds.map((x) => (x.lineId === d.lineId ? { ...x, qty: Math.min(x.remaining, x.qty + 1) } : x)))}
+                        >+</button>
+                      </div>
+                    </td>
+                    <td className="p-2.5 text-right">
+                      <MoneyInput
+                        value={d.unitPrice} placeholder="0.00"
+                        onChange={(minor) => setDrafts((ds) => ds.map((x) => (x.lineId === d.lineId ? { ...x, unitPrice: minor } : x)))}
+                        className="w-24 text-right bg-background"
+                      />
+                    </td>
+                    <td className="p-2.5 text-right tabular-nums font-medium">{d.qty > 0 ? <Money minor={d.qty * d.unitPrice} /> : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Customer name">
+            <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Optional" maxLength={120} />
+          </Field>
+          <Field label="Phone">
+            <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Optional" maxLength={30} inputMode="tel" />
+          </Field>
+          <Field label="Sale location">
+            <div className="relative">
+              <MapPin className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" aria-hidden />
+              <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. House 12, Ahensan" maxLength={160} className="pl-8" />
+            </div>
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+          <Field label="Payment method">
+            <Select value={method} onValueChange={setMethod}>
+              <SelectTrigger className="bg-background w-full" aria-label="Payment method"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="CASH">Cash</SelectItem>
+                <SelectItem value="MOMO">Mobile money</SelectItem>
+                <SelectItem value="BANK">Bank transfer</SelectItem>
+                <SelectItem value="CARD">Card</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field
+            label={method === 'CASH' ? 'Cash received (GHS)' : 'Amount (GHS)'}
+            hint={method === 'CASH' ? (cashShort ? 'Received is short of the total!' : `Change to give: GHS ${(changeDue / 100).toFixed(2)}`) : 'Must match the sale total.'}
+          >
+            <MoneyInput value={amount} onChange={setAmount} placeholder="0.00" />
+          </Field>
+          {method !== 'CASH' && (
+            <Field label="Reference" hint="Transaction ID / momo reference.">
+              <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Optional" maxLength={120} />
+            </Field>
+          )}
+          <Field label="Note">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} />
+          </Field>
+        </div>
+      </div>
+    </FormDialog>
+  );
+}
+
+// =====================================================================
+// Return stock dialog
+// =====================================================================
+
+type ReturnDraft = { lineId: string; name: string; unsold: number; returned: number; damaged: number };
+
+function ReturnStockDialog({ trip, open, onOpenChange, onDone }: {
+  trip: TripDetail; open: boolean; onOpenChange: (o: boolean) => void;
+  onDone: (returned: number, damaged: number) => void;
+}) {
+  const { toast } = useToast();
+  const [drafts, setDrafts] = useState<ReturnDraft[]>([]);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDrafts(trip.lines
+        .filter((l) => l.qtyRemaining > 0 || l.qtySold < l.qtyLoaded)
+        .map((l) => ({ lineId: l.id, name: l.productName, unsold: l.qtyRemaining, returned: l.qtyRemaining, damaged: 0 })));
+      setNote('');
+    }
+  }, [open, trip]);
+
+  const totalReturned = drafts.reduce((s, d) => s + d.returned, 0);
+  const totalDamaged = drafts.reduce((s, d) => s + d.damaged, 0);
+
+  const submit = async () => {
+    const over = drafts.find((d) => d.returned + d.damaged > d.unsold);
+    if (over) {
+      toast({ title: 'Too many units', description: `${over.name}: only ${over.unsold} unsold.`, variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await apiPost<{ totalReturned: number; totalDamaged: number }>(`/api/outreach/${trip.id}/return`, {
+        lines: drafts.map((d) => ({ tripLineId: d.lineId, qtyReturned: d.returned, qtyDamaged: d.damaged })),
+        note: note.trim() || null,
+      });
+      onOpenChange(false);
+      onDone(r.totalReturned, r.totalDamaged);
+    } catch (err) {
+      toast({ title: 'Return failed', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={open} onOpenChange={onOpenChange} size="xl"
+      icon={<PackageCheck className="h-5 w-5" />} tone="navy"
+      title={`Return stock — ${trip.code}`}
+      description="Count what is coming home. Unsold units go back into stock; damaged or lost goods are written off."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={submit} disabled={saving}>
+            {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            Confirm return ({totalReturned} back · {totalDamaged} off)
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="border rounded-xl overflow-hidden">
+          <div className="overflow-auto max-h-72" style={{ scrollbarWidth: 'thin' }}>
+            <table className="w-full text-sm">
+              <thead className="thead-brand sticky top-0 z-10">
+                <tr>
+                  <th className="text-left font-medium p-2.5">Product</th>
+                  <th className="text-right font-medium p-2.5">Sold</th>
+                  <th className="text-right font-medium p-2.5">Unsold</th>
+                  <th className="text-right font-medium p-2.5">Back to stock</th>
+                  <th className="text-right font-medium p-2.5">Damaged / lost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drafts.map((d) => (
+                  <tr key={d.lineId} className="border-t">
+                    <td className="p-2.5"><span className="truncate block max-w-[200px]">{d.name}</span></td>
+                    <td className="p-2.5 text-right tabular-nums text-muted-foreground">{trip.lines.find((l) => l.id === d.lineId)?.qtySold ?? 0}</td>
+                    <td className="p-2.5 text-right tabular-nums font-medium">{d.unsold}</td>
+                    <td className="p-2.5 text-right">
+                      <Input
+                        type="number" min={0} max={d.unsold} value={d.returned}
+                        aria-label={`Units of ${d.name} back to stock`}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(d.unsold, parseInt(e.target.value || '0', 10) || 0));
+                          setDrafts((ds) => ds.map((x) => (x.lineId === d.lineId ? { ...x, returned: v } : x)));
+                        }}
+                        className="w-20 bg-background text-right"
+                      />
+                    </td>
+                    <td className="p-2.5 text-right">
+                      <Input
+                        type="number" min={0} max={d.unsold} value={d.damaged}
+                        aria-label={`Units of ${d.name} damaged`}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(d.unsold, parseInt(e.target.value || '0', 10) || 0));
+                          setDrafts((ds) => ds.map((x) => {
+                            if (x.lineId !== d.lineId) return x;
+                            const damaged = v;
+                            return { ...x, damaged, returned: Math.min(x.returned, d.unsold - damaged) };
+                          }));
+                        }}
+                        className="w-20 bg-background text-right"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <Field label="Note" hint="Optional — what happened on the road?">
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={400} placeholder="e.g. Two bags torn in the rain" />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// =====================================================================
+// Complete & reconcile dialog
+// =====================================================================
+
+function CompleteDialog({ trip, open, onOpenChange, onDone }: {
+  trip: TripDetail; open: boolean; onOpenChange: (o: boolean) => void;
+  onDone: (r: { code: string; salesTotal: number; cashVariance: number | null }) => void;
+}) {
+  const { toast } = useToast();
+  const expected = trip.cashFloat + trip.cashCollected;
+  const [counted, setCounted] = useState(0);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) { setCounted(expected); setNote(''); }
+  }, [open, expected]);
+
+  const variance = counted - expected;
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const r = await apiPost<{ code: string; salesTotal: number; cashVariance: number | null }>(`/api/outreach/${trip.id}/complete`, {
+        cashCounted: counted,
+        note: note.trim() || null,
+      });
+      onOpenChange(false);
+      onDone(r);
+    } catch (err) {
+      toast({ title: 'Could not complete the trip', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={open} onOpenChange={onOpenChange} size="md"
+      icon={<CheckCircle2 className="h-5 w-5" />} tone="gold"
+      title={`Complete ${trip.code}`}
+      description="Count the cash the team brings home and close the trip."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={submit} disabled={saving}>
+            {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            Complete trip
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg border bg-muted/40 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cash expected</p>
+            <p className="text-lg font-semibold tabular-nums">{(expected / 100).toFixed(2)}</p>
+            <p className="text-[11px] text-muted-foreground">float + takings</p>
+          </div>
+          <div className="rounded-lg border bg-muted/40 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Counted</p>
+            <p className="text-lg font-semibold tabular-nums">{(counted / 100).toFixed(2)}</p>
+            <p className="text-[11px] text-muted-foreground">what you have</p>
+          </div>
+          <div className="rounded-lg border bg-muted/40 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Variance</p>
+            <p className={`text-lg font-semibold tabular-nums ${variance === 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {(variance / 100).toFixed(2)}
+            </p>
+            <p className="text-[11px] text-muted-foreground">{variance === 0 ? 'balanced' : variance > 0 ? 'over' : 'short'}</p>
+          </div>
+        </div>
+        <Field label="Counted cash (GHS)" hint="Float plus field cash takings, physically counted.">
+          <MoneyInput value={counted} onChange={setCounted} placeholder="0.00" />
+        </Field>
+        <Field label="Reconciliation note" hint="Optional — explain any variance.">
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={400} placeholder="e.g. GHS 5 short — transporter tip, per manager approval" />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}

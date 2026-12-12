@@ -3,11 +3,11 @@
 // Developed and Powered by KINGTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, qs } from '@/lib/api-client';
-import { useApp } from '../app/store';
+import { useApp, can } from '../app/store';
 import { PageHeader, StatCard, Money, StatusBadge, EmptyState, Loading, formatDate, Badge2 } from '../app/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertTriangle, CalendarClock, ShoppingCart, Receipt, Wallet, Boxes, ClipboardList, CloudOff, Store } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ShoppingCart, Receipt, Wallet, Boxes, ClipboardList, CloudOff, Store, Route } from 'lucide-react';
 
 type Dash = {
   date: string;
@@ -21,12 +21,14 @@ type Dash = {
   supplierOutstanding: number;
   pendingSyncConflicts: number;
   pendingWholesaleOrders: number;
+  outreach: { activeTrips: number; activeRevenue: number };
   branchComparison: { branch: string; total: number }[];
   shopComparison: { name: string; total: number }[];
 };
 
 export default function DashboardModule() {
   const { user, branches, storefronts, activeBranchId, setActiveBranch, activeStorefrontId, setView } = useApp();
+  const canOutreach = can(user, 'outreach.view');
   const [data, setData] = useState<Dash | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const multiBranch = !user?.branchId && branches.length > 1;
@@ -71,6 +73,13 @@ export default function DashboardModule() {
 
       <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Today's Sales" value={<Money minor={data.today.salesTotal} />} sub={`${data.today.count} transaction${data.today.count === 1 ? '' : 's'}`} icon={<ShoppingCart className="h-5 w-5" />} tone="navy" />
+        {canOutreach && data.outreach.activeTrips > 0 && (
+          <StatCard
+            title="Outreach in the Field" value={<Money minor={data.outreach.activeRevenue} />}
+            sub={`${data.outreach.activeTrips} trip${data.outreach.activeTrips === 1 ? '' : 's'} out selling now`}
+            icon={<Route className="h-5 w-5" />} tone="gold"
+          />
+        )}
         <StatCard title="Avg. Transaction" value={<Money minor={data.today.avgBasket} />} sub="today" icon={<Receipt className="h-5 w-5" />} tone="gold" />
         <StatCard title="Gross Profit (today)" value={<Money minor={data.today.grossProfit} />} sub="sales value − cost of goods" icon={<Wallet className="h-5 w-5" />} tone="green" />
         <StatCard title="Supplier Outstanding" value={<Money minor={data.supplierOutstanding} />} sub="goods received − payments" icon={<Store className="h-5 w-5" />} tone="rose" />

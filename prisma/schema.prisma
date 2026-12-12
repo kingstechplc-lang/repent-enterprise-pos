@@ -43,6 +43,7 @@ model Organization {
 
   branches          Branch[]
   storefronts       Storefront[]
+  outreachTrips     OutreachTrip[]
   users             User[]
   warehouses        Warehouse[]
   stockLocations    StockLocation[]
@@ -129,6 +130,7 @@ model Branch {
   auditLogs      AuditLog[]
   syncConflicts  SyncConflict[]
   storefronts    Storefront[]
+  outreachTrips  OutreachTrip[]
 
   @@unique([orgId, code])
 }
@@ -206,6 +208,7 @@ model StockLocation {
   purchaseOrderDestinations PurchaseOrder[]
   goodsReceipts             GoodsReceipt[]
   wholesaleOrderSources     WholesaleOrder[]
+  outreachSourceTrips       OutreachTrip[]    @relation("OutreachSource")
 
   @@unique([orgId, code])
 }
@@ -272,6 +275,7 @@ model User {
   // POS terminal category access: EMPTY = all categories (default);
   // non-empty restricts this user's POS catalog + checkout to these categories.
   posCategories             Category[]             @relation("UserPosCategoryAccess")
+  outreachTripsOperated     OutreachTrip[]          @relation("OutreachStaff")
   // Shop (storefront) assignment: null = not shop-bound (branch-wide / org-wide);
   // non-null locks this user's POS, dashboard and sales views to ONE shop.
   storefrontId              String?
@@ -433,6 +437,7 @@ model Product {
   bundleComponents    BundleComponent[]
   promotions          Promotion[]
   wholesaleOrderLines WholesaleOrderLine[]
+  outreachTripLines   OutreachTripLine[]
 
   @@unique([orgId, sku])
   @@index([orgId, barcode])
@@ -455,6 +460,7 @@ model ProductVariant {
   saleLines      SaleLine[]
   transferLines  StockTransferLine[]
   stocktakeLines StocktakeLine[]
+  outreachTripLines OutreachTripLine[]
 
   @@unique([productId, sku])
 }
@@ -857,7 +863,7 @@ model Sale {
   userId                String
   code                  String // receipt number
   customerId            String?
-  channel               String   @default("RETAIL") // RETAIL | WHOLESALE
+  channel               String   @default("RETAIL") // RETAIL | WHOLESALE | OUTREACH
   status                String   @default("COMPLETED")
   subtotal              Int      @default(0)
   discountTotal         Int      @default(0)
@@ -872,6 +878,7 @@ model Sale {
   clientRef             String? // offline client UUID — idempotency key
   source                String   @default("ONLINE") // ONLINE | OFFLINE
   invoiceId             String?  @unique // set when sale placed on credit account
+  outreachTripId        String? // the outreach trip this field sale belongs to
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -883,6 +890,7 @@ model Sale {
   user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   customer            Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   invoice             Invoice?             @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  outreachTrip        OutreachTrip?        @relation("SaleOutreachTrip", fields: [outreachTripId], references: [id], onDelete: SetNull)
   lines               SaleLine[]
   payments            SalePayment[]
   returns             SaleReturn[]
@@ -971,6 +979,71 @@ model SaleReturnLine {
 
   saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
   saleLine   SaleLine   @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+}
+
+// ========================= OUTREACH FIELD SALES =============================
+// Outreach supply services: staff load stock from a branch location onto a
+// trip and go OUT to markets, homes and institutions to sell and deliver
+// products in the field. Stock leaves the branch at DEPART, unsold stock
+// returns at RETURN, and every field sale is a real Sale (channel OUTREACH)
+// so revenue flows into Sales History, reports and the dashboard.
+// status: PLANNED | ACTIVE | RETURNED | COMPLETED | CANCELLED
+model OutreachTrip {
+  id                String    @id @default(cuid())
+  orgId             String
+  branchId          String
+  code              String // OTR-000001
+  status            String    @default("PLANNED")
+  sourceLocationId  String // branch location the stock is loaded from
+  destination       String // where the team is going (e.g. "Tepa Market Day")
+  vehiclePlate      String?
+  cashFloat         Int       @default(0) // change float handed to the team (minor units)
+  staffId           String // user operating the trip
+  salesCount        Int       @default(0)
+  salesTotal        Int       @default(0) // sum of field-sale totals (minor units)
+  cashCollected     Int       @default(0)
+  momoCollected     Int       @default(0)
+  bankCollected     Int       @default(0)
+  cardCollected     Int       @default(0)
+  cashCounted      Int? // counted at reconciliation
+  cashVariance      Int? // counted − (float + cash collected)
+  note              String?
+  departedAt        DateTime?
+  returnedAt        DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  org             Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branch          Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sourceLocation  StockLocation     @relation("OutreachSource", fields: [sourceLocationId], references: [id], onDelete: Restrict)
+  staff           User              @relation("OutreachStaff", fields: [staffId], references: [id], onDelete: Restrict)
+  lines           OutreachTripLine[]
+  sales           Sale[]            @relation("SaleOutreachTrip")
+
+  @@unique([orgId, code])
+  @@index([orgId, branchId, status])
+}
+
+model OutreachTripLine {
+  id          String          @id @default(cuid())
+  tripId      String
+  productId   String
+  variantId   String?
+  qtyLoaded   Int
+  qtySold     Int             @default(0) // incremented by field sales
+  qtyReturned Int             @default(0) // filled when the trip returns
+  qtyDamaged  Int             @default(0) // write-off at return
+  unitPrice   Int // default selling price snapshot (field sales may override)
+  costPrice   Int             @default(0) // cost snapshot for reporting
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+
+  trip     OutreachTrip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  product  Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([productId])
 }
 
 // ========================== CUSTOMERS & LOYALTY =============================

@@ -5,7 +5,7 @@ import {
   LayoutDashboard, ShoppingCart, Receipt, Undo2, Package, Boxes, Layers, Truck, ClipboardList,
   Warehouse, Users, Heart, Baby, Tags, Building2, UserCog, Wallet, CreditCard, BookOpen,
   BarChart3, Bell, ScrollText, Plug, Settings, Cloud, Store, Factory, ArrowLeftRight, Scale,
-  HandCoins, Gift, Sparkles, ShoppingBag,
+  HandCoins, Gift, Sparkles, ShoppingBag, Route,
 } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; icon: any; permission: string; group: string };
@@ -22,6 +22,7 @@ export const NAV: NavGroup[] = [
     label: 'Sales',
     items: [
       { key: 'pos', label: 'POS Terminal', icon: ShoppingCart, permission: 'pos.access', group: 'Sales' },
+      { key: 'outreach', label: 'Outreach & Field Sales', icon: Route, permission: 'outreach.view', group: 'Sales' },
       { key: 'sales', label: 'Sales History', icon: Receipt, permission: 'sales.view', group: 'Sales' },
       { key: 'returns', label: 'Returns & Exchanges', icon: Undo2, permission: 'sales.view', group: 'Sales' },
       { key: 'payments', label: 'Registers & Cash-up', icon: CreditCard, permission: 'registers.manage', group: 'Sales' },
