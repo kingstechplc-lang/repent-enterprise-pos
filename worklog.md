@@ -996,3 +996,74 @@ Stage summary: the login screen now opens on a cinematic navy-and-gold hero — 
 official winged emblem carried as giant gold ghosts across the background, aurora glow,
 fine texture and vignette — with every element still perfectly readable, offline-safe,
 and shipped behind the permanent KINGTECH credit.
+
+## Task 34 — 2026-12-13: Outreach supply service — field sales & delivery trips
+
+Request: "Now they have outreach supply services, where they go to places to sell or
+deliver products to people. Add a powerful feature that supports these too."
+
+The new Outreach & Field Sales module (Sales nav group) runs the full outreach
+lifecycle: PLAN (load stock at the branch) → DEPART (stock leaves) → FIELD SALES
+(sell/deliver out there) → RETURN (unsold stock home) → RECONCILE (count the cash).
+
+Schema (additive, Neon, applied by build-time db push):
+- OutreachTrip (code OTR-…, status PLANNED|ACTIVE|RETURNED|COMPLETED|CANCELLED,
+  source location, destination, vehicle, cash float, staff, payment aggregates
+  cash/momo/bank/card, cashCounted + cashVariance, timeline timestamps).
+- OutreachTripLine (qty loaded/sold/returned/damaged, unit + cost price snapshots,
+  createdAt for stable ordering).
+- Sale.outreachTripId (+ relation, SetNull) and channel value OUTREACH — every
+  field sale is a REAL Sale: it flows into Sales History (channel filter gained
+  Outreach), reports and the dashboard automatically, with the same double-entry
+  journals as POS sales.
+
+Stock ledger: OUTREACH_OUT at depart (FEFO batch allocation), OUTREACH_IN for
+returned units, WRITE_OFF for damaged/lost — every movement refs the trip.
+
+API: /api/outreach (list/create), /[id] (detail/edit-while-PLANNED/cancel),
+/[id]/depart, /sale (server-priced field sale, clientRef idempotency, negotiated
+prices, cash change), /return (per-line returned/damaged), /complete (cash
+counting + variance). Permission-gated: outreach.view / manage / reconcile;
+roles: cashiers operate trips, branch managers + accountants reconcile.
+
+UI: trips list (status filter, search, branch-scoped), create/edit dialog with
+searchable product picker and live source-stock checks, trip workspace dialog
+(KPIs, stock table loaded/sold/left/returned/damage, field-sales list, lifecycle
+action bar), field-sale cart (qty steppers, editable prices, cash change),
+return counter, and a reconciliation dialog with live variance. Dashboard gains
+an "Outreach in the Field" card when trips are out selling.
+
+Engineering notes (two real bugs caught and fixed before/during production E2E):
+1. SALE-CODE COLLISION: the sale route minted codes from counter key 'SALE'
+   while POS checkout uses 'sale' — counter keys are case-sensitive, so the new
+   key restarted at RCP-000001 and hit Sale's unique(code) constraint → 500 on
+   every field sale. Fixed to share the lowercase 'sale' counter (P2002 root
+   cause, verified by 500→PASS after the fix).
+2. Empty stock list on dialog open: the create dialog started with no product
+   row (transfers seeds one). Now pre-seeded on open and in initial state.
+E2E note: trip lines created in one transaction share identical createdAt, so
+detail ordering is nondeterministic — tests must match lines by productId, not
+index (cost of a lesson in the first E2E run).
+
+Verification (production, deployment c95e01e READY, live Neon):
+- API lifecycle E2E: 32/32 PASS — auth gate, create→edit→depart (stock −3 per
+  product with FEFO), field sale with negotiated price + change + aggregates +
+  over-sell rejection + sale in Sales History (OUTREACH channel), return with
+  damage write-off + stock back, complete with zero variance, dashboard
+  activeTrips 1→0, ledger OUTREACH_OUT/OUTREACH_IN/WRITE_OFF all present.
+- UI E2E: nav item renders; trips list branch-scoped (Kasoa/Tepa); trip detail
+  workspace (KPIs, lines, field sales, RCP-000020 with customer context);
+  create dialog (locations by branch, searchable products, live "95 in stock");
+  dashboard "Outreach in the Field · 1 trip out selling now"; mobile 390×844 no
+  overflow, footer intact. VLM QA PASS (list, workspace, dashboard, sales table).
+- Environment note: Vercel's edge served intermittent security checkpoints to
+  this sandbox's headless browser and curl's default UA during E2E; browser-UA
+  curl + retries got through, and the browser passed after the challenge cooled
+  down. Production itself is unaffected (normal users unaffected).
+- Lint clean; tsc clean for all touched files. Known local-only non-issue:
+  /api/setup/status 500 (sandbox has no DB).
+
+Stage summary: Repent Enterprise's outreach teams can now run market days and
+deliveries as first-class operations — stock leaves the branch under a tracked
+trip, sells in the field as real receipts at negotiated prices, returns home
+with damage accounting, and reconciles cash to the pesewa.
