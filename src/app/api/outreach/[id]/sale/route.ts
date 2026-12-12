@@ -105,7 +105,10 @@ export const POST = route({ permission: 'outreach.manage' }, async (ctx) => {
     // ---- Note carries the field context for Sales History ----
     const noteBits = [input.customerName, input.customerPhone, input.location, input.note].filter(Boolean).join(' · ');
 
-    const saleCode = await nextCode(tx, orgId, 'SALE', 'RCP');
+    // NOTE: key must be lowercase 'sale' — the SAME counter the POS checkout
+    // uses (Counter keys are case-sensitive; a different key would restart
+    // numbering at RCP-000001 and collide with existing sale codes).
+    const saleCode = await nextCode(tx, orgId, 'sale', 'RCP');
     const sale = await tx.sale.create({
       data: {
         orgId,
