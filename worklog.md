@@ -1302,13 +1302,20 @@ set size. It seems it's like A4 size."
   technique: hidden host + visibility restore + A4 @page + eager logo)
   prints with the emblem image object in the PDF and VLM PASS ("clearly
   visible, colorful winged RE logo emblem") and all manifest text intact.
-- NOT DONE: production E2E — the GitHub PAT from previous sessions is now
-  rejected (api.github.com 401 Bad credentials, git push "Invalid username
-  or token"), so commit 0508a29 is local only until a fresh PAT is provided;
-  Vercel therefore still serves Task 37. Local dev server has no database
-  (schema is postgresql/Neon; local .env holds only a template sqlite URL),
-  so logged-in flows (Print Center selection UI, queue prints) must be
-  E2E-verified on production after the push.
+- Production E2E (done next session — PAT worked again): pushed 803a34b
+  (Vercel READY), then verified all three fixes on the live deployment:
+  (38b) Print Center shows per-row checkboxes + "Select all 2" + "Print
+  selected (1)"; ticking only RCP-000023 and printing produced a print
+  iframe with exactly ONE 79.9mm-wide unit containing that receipt.
+  (38c) the injected #pp-page rule at print time read
+  `@page { size: 80mm 94mm; margin: 0 }` — valid two-length thermal rule,
+  no A4 fallback; receipt logo bitmap loaded (complete, naturalWidth 568)
+  at print time. (38a) real printSheet() run on Outreach trip OTR-000005
+  (window.print no-op interceptor, prints:1) confirmed the cloned logo had
+  a decoded bitmap; manual print-state reproduction + agent-browser pdf
+  → A4 portrait page, full manifest text, and VLM PASS: "a logo is visible
+  in the header, left of REPENT ENTERPRISE... shopping bag icon with
+  orange/pink gradient wings and the letters RE". Task 38 fully live.
 
 Backlog (unchanged): branch/storefront filter reset on register open; local
 offline deployment docs; table pagination; reports export depth; narrow
