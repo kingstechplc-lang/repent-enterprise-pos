@@ -1238,3 +1238,78 @@ defaults) — a sale started right after can then 403 on mixed context (Kasoa
 branch + Tepa shop). Workaround: re-select branch/shop after opening the
 register. Worth a dedicated fix (keep the POS boot context stable or block
 the header reset while the POS has a cart).
+
+## Task 38 — Print fixes round 2: manifest logo in print, true thermal page size, specific-queue printing (commit 0508a29)
+
+User ask: (a) "the Logo is not visible in the outreach manifest print out";
+(b) "on the print queued receipt, it must support a specific print out
+instead of print all"; (c) "ensure the receipts are in the recommended or
+set size. It seems it's like A4 size."
+
+### A. Manifest logo invisible in print — root cause & fix
+- Root cause: the manifest masthead logo is next/image inside the sheet
+  parked at left:-10000px; next/image defaults to loading="lazy" and an
+  off-screen image is never fetched, so the cloned <img> in the print host
+  had no bitmap and printed a blank box.
+- Fix 1 (outreach.tsx): logo-emblem-640 Image now loading="eager".
+- Fix 2 (print-receipt.ts, both printReceipt + printSheet): new
+  waitForPrintImages() — flips lazy→eager on clones, waits for load AND
+  decode (4s cap) before window.print(). Belt-and-braces: no print can ever
+  fire before images have bitmaps, so logos survive every path (manifest,
+  POS receipt dialog, sales-history/refund/returns reprints).
+
+### B. Receipts printed A4-sized — root cause & fix
+- Root cause: @page { size: 80mm auto } is INVALID CSS (length cannot mix
+  with the auto keyword) — Chromium drops the declaration and falls back to
+  the printer default (A4/Letter). Proven via CSSOM: style.size === "" for
+  the old rule vs "80mm 200mm" for two lengths.
+- printer.ts browserPrintHtml(): the hidden iframe is now laid out at the
+  REAL paper width (not 0px) so measurement is faithful; content height is
+  measured and a valid `@page { size: <paper>mm <height>mm; margin: 0 }`
+  rule is injected before printing. .unit blocks (batch receipts + their cut
+  lines) that exceed a printer-safe 4400mm ceiling are printed as sequential
+  documents at unit boundaries (window.print() blocks per dialog).
+- print-receipt.ts printReceipt(): same treatment for the main-document
+  path — host laid out off-screen at the CONFIGURED width
+  (loadPrinterConfig().paper, Settings → Devices), height measured, dynamic
+  `@page { size: paper×height; margin: 0 }` + host position reset injected,
+  appended to <body> so it wins over module-level `@page { margin: 8mm }`
+  fallback styles (sales/returns) later in document order. Removed in
+  cleanup after afterprint. Affects POS checkout auto-print, sale-complete
+  dialog, Sales History reprints, refund/returns receipts.
+- print-center.tsx batchStyle(): receipts now sit at the exact configured
+  paper width (58/80mm, box-sizing border-box + own padding; smaller fonts
+  on 58mm) instead of width:96% of an A4 page.
+- pos.tsx ReceiptDialog: on-screen #receipt-print maxWidth follows
+  pcfg.paper instead of hardcoded 80mm.
+
+### C. Specific print in the queue (instead of print-all)
+- Print Center: checkbox column per printable row + "Select all / Deselect
+  all" in the toolbar + "Print selected (n)" action beside "Print all
+  pending". Selection clears after printing and on filter change; per-row
+  Print/Reprint buttons and Mark-printed stay. Print exactly the ticked
+  receipts — a shop with a newly connected printer can drain specific
+  receipts, the main shop can print one specific receipt among all shops'.
+
+### Verification (local dev; DB is remote-only so app-level E2E pending push)
+- ESLint clean; tsc --noEmit shows only pre-existing errors (wholesale,
+  warehouses, zai) — none in touched files (the one new ownerDocument null
+  error found and fixed).
+- Engine-level proof in Chromium (agent-browser): CSSOM confirms old
+  `size:80mm auto` is dropped (size:"") while `size:80mm Hmm` parses — the
+  exact A4-fallback mechanism; print-media PDFs: thermal host with valid
+  @page embeds the logo image and full text; synthetic manifest (printSheet
+  technique: hidden host + visibility restore + A4 @page + eager logo)
+  prints with the emblem image object in the PDF and VLM PASS ("clearly
+  visible, colorful winged RE logo emblem") and all manifest text intact.
+- NOT DONE: production E2E — the GitHub PAT from previous sessions is now
+  rejected (api.github.com 401 Bad credentials, git push "Invalid username
+  or token"), so commit 0508a29 is local only until a fresh PAT is provided;
+  Vercel therefore still serves Task 37. Local dev server has no database
+  (schema is postgresql/Neon; local .env holds only a template sqlite URL),
+  so logged-in flows (Print Center selection UI, queue prints) must be
+  E2E-verified on production after the push.
+
+Backlog (unchanged): branch/storefront filter reset on register open; local
+offline deployment docs; table pagination; reports export depth; narrow
+viewport footer crowding.
