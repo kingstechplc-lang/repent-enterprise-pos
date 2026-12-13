@@ -1129,3 +1129,39 @@ Lesson (react-compiler lint): `useCallback` deps with optional chaining
 errors — use a plain derived variable in deps; and never place a `useMemo`
 between an early return and the JSX (rules-of-hooks). Both caught by lint,
 both fixed before ship.
+
+## Task 36 — Fix: Print manifest printed a blank sheet (commit 88e97ef)
+
+User ask: "Print manifest is not working. It prints empty sheet."
+
+### Root cause
+globals.css carries the legacy print rules:
+`@media print { body * { visibility: hidden !important; } }` with only
+`#receipt-print` / `#report-print` re-shown. Task 35's `printSheet()` clones the
+manifest into a body-level `#sheet-print-host` and sets `display:block`, but never
+restored **visibility** — so the host was laid out (a full A4 page) yet entirely
+invisible: the printer spat out a blank sheet. (Task 35's "no globals.css changes
+needed" note was wrong — display was covered, visibility was not.)
+
+### Fix (src/lib/print-receipt.ts, injected host stylesheet)
+- `printSheet()`: `#sheet-print-host, #sheet-print-host * { visibility: visible
+  !important; }` — ID specificity beats the `body *` legacy rule; also forces
+  `print-color-adjust: exact` so the sheet's colours/backgrounds print as drawn.
+- Same guard added to `printReceipt()` (its clone was covered only via the
+  globals.css `#receipt-print` carve-out; now self-sufficient).
+
+### E2E (production, deployment 88e97ef READY, live Neon)
+Clicked the real "Print manifest" on trip OTR-000005: style injected with the
+visibility rule, host populated with the 2-row clone, `body.sheet-printing` on
+(headless window.print is a no-op). Decisive proof: reproduced the print DOM
+(clone + class, sans window.print) and rendered the page via CDP `Page.printToPDF`
+— print-media CSS applies, so the PDF is exactly what a printer receives.
+Extracted text = full manifest (Repent Enterprise header, OTR-000005 meta, diaper
+line 4 × GH₵ 135 = 540 TOTAL, float 50, two signature lines, KINGTECH footer);
+before the fix this render was blank. VLM QA on the rasterised sheet: PASS
+(all content, dark-on-white, aligned, nothing clipped). Mobile 390×844: dialog,
+5 KPI cards, print button — VLM PASS. Console: no new errors. Lint clean.
+
+Lesson: `display:none` ≠ `visibility:hidden` — when injecting a print host, it
+must re-enable BOTH against whatever global print rules exist; and verify print
+fixes with a real print-media render (pdf + text extraction), not DOM checks.
