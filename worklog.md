@@ -1320,3 +1320,51 @@ set size. It seems it's like A4 size."
 Backlog (unchanged): branch/storefront filter reset on register open; local
 offline deployment docs; table pagination; reports export depth; narrow
 viewport footer crowding.
+
+## Task 39 — Print Center receipt conformity + clear tendered/change on receipts (commit bc3fa09)
+
+User ask: (a) "the receipt output from centralized receipt is not conforming to
+the one at POS/sales history receipt"; (b) "make the total amount clear on
+receipts. I realized amount paid is always equals the total items price. See
+what if customer paid Ghc 400 for Ghc 395 items purchased? Ensure clear
+statement. Including change amount."
+
+### A. Print Center receipt conformed to the POS / Sales History receipt
+- The data model already had it (SalePayment.tendered, Sale.changeDue; POS
+  checkout stores both) — the Print Center payload simply never carried
+  tendered, and its template lacked the sales-history extras.
+- print-queue API now selects payment.tendered + branch.address/phone and
+  returns them in the receipt payload.
+- print-center receiptHtml rebuilt to mirror the sales-history receipt:
+  branch address + Tel under the shop line, SKU as its own sub-line under
+  each product, label-value meta rows (Receipt/Date/Cashier/Customer with
+  Walk-in fallback), bold TOTAL, and a "Thank you for shopping with us!"
+  line before the footer + KINGTECH credit.
+
+### B. Cash tendered vs total — receipts now explain the change
+- Root cause: receipts printed the APPLIED payment amount (always = sale
+  total), so a GH₵ 400 note on a GH₵ 395 sale printed "CASH GH₵ 395.00"
+  and the change row was the only clue — often the tendered figure was
+  never shown at all on the central print.
+- All four receipt renderers now print, for over-tendered cash,
+  "Cash tendered GH₵ 400.00" followed by a bold "CHANGE GH₵ 5.00" (and
+  keep the exact-payment label otherwise): POS sale-complete dialog
+  (pos.tsx), Sales History receipt (sales.tsx), Print Center batch
+  receipt (print-center.tsx), and raw ESC/POS thermal output (escpos.ts —
+  also prints branch address/phone, SKU, and the thank-you line now).
+
+### Production E2E (verified live on bc3fa09)
+- POS sale RCP-000024 (Tepa Main Branch shop): dialog receipt shows
+  TOTAL 5.00 / Cash tendered 10.00 / bold CHANGE 5.00, address, SKU,
+  Walk-in, thank-you.
+- Switched Tepa Provisions Shop to central queueing, sold RCP-000026
+  (cash 20 for 5): queue banner + dialog tendered/change correct; Print
+  Center "Print selected (1)" produced a thermal iframe at
+  @page 80mm 120mm with unit width 79.9mm containing "Cash tendered
+  GH₵ 20.00" + "CHANGE GH₵ 15.00", address, SKU, thank-you.
+- Print-media PDF rebuilt from the real queue API payload: VLM PASS —
+  logo, shop + Main Street, TOTAL 5.00 / Cash tendered 20.00 / bold
+  CHANGE 15.00, SKU under product, thank-you + KINGTECH credit.
+- Sales History receipt for RCP-000026 shows the same tendered/change.
+- Shop printing setting restored to "Own thermal printer" after the
+  test (queue drained, no residual central shops).
