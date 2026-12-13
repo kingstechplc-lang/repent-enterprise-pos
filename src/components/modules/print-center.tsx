@@ -31,8 +31,8 @@ type ReceiptPayload = {
   subtotal: number; discountTotal: number; taxTotal: number; total: number;
   changeDue: number; pointsEarned: number; note: string | null;
   lines: { productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { method: string; amount: number; reference: string | null }[];
-  branch: { name: string };
+  payments: { method: string; amount: number; tendered: number | null; reference: string | null }[];
+  branch: { name: string; address: string | null; phone: string | null };
   storefront: { name: string } | null;
   user: { name: string };
   customer: { name: string } | null;
@@ -58,39 +58,43 @@ type QueueResponse = {
 };
 
 // ============================== Receipt HTML ===============================
-// One thermal-width receipt as standalone HTML for the batch browser print
-// (mirrors the on-screen POS receipt — logo, org, shop, lines, payments, footers).
+// One thermal-width receipt as standalone HTML for the batch browser print.
+// Mirrors the on-screen POS / Sales History receipt — logo, org, shop, address
+// & phone, SKU lines, totals with TENDERED + CHANGE, thank-you and footers —
+// so a centrally printed receipt is indistinguishable from a shop one.
 
 function receiptHtml(r: ReceiptPayload, symbol: string, paper: 58 | 80): string {
   const m = (n: number) => `${symbol} ${(n / 100).toFixed(2)}`;
   const e = escapeHtml;
   const methodLabel = (p: ReceiptPayload['payments'][number]) =>
-    p.method === 'MOMO' ? 'Mobile Money' : e(p.method);
+    p.method === 'MOMO' ? 'Mobile Money' : e(p.method[0] + p.method.slice(1).toLowerCase());
 
   const lineRows = r.lines.map((l) => `
     <tr>
-      <td class="name">${e(l.productName)}<span class="sub">${l.qty} &times; ${m(l.unitPrice)}${l.discount > 0 ? ` &minus; ${m(l.discount)}` : ''}</span></td>
+      <td class="name">${e(l.productName)}${l.sku ? `<span class="sub">${e(l.sku)}</span>` : ''}<span class="sub">${l.qty} &times; ${m(l.unitPrice)}${l.discount > 0 ? ` &minus; ${m(l.discount)}` : ''}</span></td>
       <td class="amt">${m(l.lineTotal)}</td>
     </tr>`).join('');
 
-  const paymentRows = r.payments.map((p) => `
-    <tr><td>${methodLabel(p)}${p.reference ? ` (${e(p.reference)})` : ''}</td><td class="amt">${m(p.amount)}</td></tr>`).join('');
+  // Payments: when cash was over-tendered (e.g. GH₵ 400 for a GH₵ 395 sale)
+  // show what the customer HANDED OVER, not the allocated total — otherwise
+  // "amount paid" always reads as exactly the sale total and the change is
+  // never explained.
+  const paymentRows = r.payments.map((p) => {
+    const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+    return `<tr><td>${over ? 'Cash tendered' : methodLabel(p)}${!over && p.reference ? ` (${e(p.reference)})` : ''}</td><td class="amt">${m(over ? p.tendered! : p.amount)}</td></tr>`;
+  }).join('');
 
   const meta = [
-    `Receipt: ${e(r.code)}`,
-    new Date(r.createdAt).toLocaleString('en-GB'),
-    `Cashier: ${e(r.user.name)}`,
-    r.customer ? `Customer: ${e(r.customer.name)}` : null,
-  ].filter(Boolean).map((s) => `<div>${s}</div>`).join('');
+    ['Receipt', e(r.code)],
+    ['Date', new Date(r.createdAt).toLocaleString('en-GB')],
+    ['Cashier', e(r.user.name)],
+    ['Customer', e(r.customer?.name ?? 'Walk-in')],
+  ].map(([k, v]) => `<tr><td class="muted">${k}</td><td class="amt">${v}</td></tr>`).join('');
 
   const totals = [
     ['Subtotal', m(r.subtotal)],
     ...(r.discountTotal > 0 ? [['Discounts', `&minus;${m(r.discountTotal)}`]] : []),
     ...(r.taxTotal > 0 ? [[r.org.taxInclusive ? 'Tax (incl.)' : 'Tax', m(r.taxTotal)]] : []),
-    ['<b>TOTAL</b>', `<b>${m(r.total)}</b>`],
-    ...r.payments.map((p) => [methodLabel(p) + (p.reference ? ` (${e(p.reference)})` : ''), m(p.amount)] as [string, string]),
-    ...(r.changeDue > 0 ? [['Change', m(r.changeDue)]] : []),
-    ...(r.pointsEarned > 0 ? [['Loyalty earned', `${r.pointsEarned} pts`]] : []),
   ].map(([k, v]) => `<tr><td>${k}</td><td class="amt">${v}</td></tr>`).join('');
 
   const footers = [...customFooterLines(r.org.receiptFooter), BRAND_CREDIT]
@@ -102,13 +106,23 @@ function receiptHtml(r: ReceiptPayload, symbol: string, paper: 58 | 80): string 
       <img src="/brand/logo-emblem-192.png" alt="" />
       <div class="org">${e(r.org.name)}</div>
       <div>${e(r.storefront ? `${r.storefront.name} — ` : '')}${e(r.branch.name)}</div>
-      ${meta}
+      ${r.branch.address ? `<div>${e(r.branch.address)}</div>` : ''}
+      ${r.branch.phone ? `<div>Tel: ${e(r.branch.phone)}</div>` : ''}
     </div>
+    <div class="rule"></div>
+    <table class="meta">${meta}</table>
     <div class="rule"></div>
     <table class="lines">${lineRows}</table>
     <div class="rule"></div>
     <table class="totals">${totals}</table>
+    <table class="totals grand">
+      <tr><td class="total-label">TOTAL</td><td class="amt total-label">${m(r.total)}</td></tr>
+      ${paymentRows}
+      ${r.changeDue > 0 ? `<tr><td class="change-label">CHANGE</td><td class="amt change-label">${m(r.changeDue)}</td></tr>` : ''}
+      ${r.pointsEarned > 0 ? `<tr><td>Loyalty earned</td><td class="amt">${r.pointsEarned} pts</td></tr>` : ''}
+    </table>
     <div class="rule"></div>
+    <div class="thanks">Thank you for shopping with us!</div>
     ${footers}
   </div>`;
 }
@@ -125,9 +139,14 @@ const batchStyle = (paper: 58 | 80): string => `
   .rule { border-top: 1px dashed #000; margin: 4px 0; }
   table { width: 100%; border-collapse: collapse; }
   td { vertical-align: top; padding: 1px 0; }
+  .meta td { padding: 0.5px 0; }
+  .muted { color: #444; }
   .name { padding-right: 6px; }
   .sub { display: block; font-size: 10px; color: #444; }
   .amt { text-align: right; white-space: nowrap; }
+  .total-label { font-weight: 700; font-size: ${paper === 58 ? 12.5 : 14}px; }
+  .change-label { font-weight: 700; font-size: ${paper === 58 ? 12 : 13}px; }
+  .thanks { text-align: center; font-style: italic; font-size: ${paper === 58 ? 10.5 : 11}px; margin-top: 2px; }
   .foot { text-align: center; font-size: 10px; margin-top: 1px; }
   .cut { border-top: 1.5px dashed #000; margin: 5mm 2mm 0; text-align: center; font-size: 10px; color: #555; padding-top: 2mm; }
 `;

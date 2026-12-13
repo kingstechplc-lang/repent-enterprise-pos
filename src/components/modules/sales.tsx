@@ -332,19 +332,22 @@ export function SaleDetailDialog({
                   </div>
                   <div className="my-3 border-t border-dashed" />
                   <div className="text-xs space-y-1">
-                    {sale.payments.map((p) => (
+                    {sale.payments.map((p) => {
+                      const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+                      return (
                       <div key={p.id}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-muted-foreground">Paid ({METHOD_LABELS[p.method] ?? p.method.toLowerCase()})</span>
-                          <span className="tabular-nums font-medium"><Money minor={p.amount} /></span>
+                          <span className="text-muted-foreground">{over ? 'Cash tendered' : `Paid (${METHOD_LABELS[p.method] ?? p.method.toLowerCase()})`}</span>
+                          <span className="tabular-nums font-medium"><Money minor={over ? p.tendered! : p.amount} /></span>
                         </div>
-                        {p.reference && <p className="text-right text-[10px] text-muted-foreground">ref {p.reference}</p>}
+                        {!over && p.reference && <p className="text-right text-[10px] text-muted-foreground">ref {p.reference}</p>}
                         {p.status !== 'COMPLETED' && p.status !== 'CONFIRMED' && (
                           <p className="flex justify-end"><StatusBadge status={p.status} /></p>
                         )}
                       </div>
-                    ))}
-                    {sale.changeDue > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Change given</span><span className="tabular-nums"><Money minor={sale.changeDue} /></span></div>}
+                      );
+                    })}
+                    {sale.changeDue > 0 && <div className="flex justify-between font-semibold text-sm pt-0.5"><span>CHANGE</span><span className="tabular-nums"><Money minor={sale.changeDue} /></span></div>}
                     {sale.loyaltyPointsEarned > 0 && <p className="text-muted-foreground">Loyalty earned: {sale.loyaltyPointsEarned} pts</p>}
                     {sale.loyaltyPointsRedeemed > 0 && <p className="text-muted-foreground">Loyalty redeemed: {sale.loyaltyPointsRedeemed} pts</p>}
                     {sale.returnedTotal > 0 && (

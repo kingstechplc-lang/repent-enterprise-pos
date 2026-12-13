@@ -241,8 +241,8 @@ export interface ReceiptPrintData {
   pointsEarned: number;
   note: string | null;
   lines: { productName: string; sku?: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { method: string; amount: number; reference: string | null }[];
-  branch: { name: string };
+  payments: { method: string; amount: number; tendered?: number | null; reference: string | null }[];
+  branch: { name: string; address?: string | null; phone?: string | null };
   storefront?: { name: string } | null;
   user: { name: string };
   customer?: { name: string } | null;
@@ -269,8 +269,10 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
     .feed(2)
     .align('center')
     .bold(true).size(1).line(sale.org.name).size(0).bold(false)
-    .line(sale.storefront ? `${sale.storefront.name} - ${sale.branch.name}` : sale.branch.name)
-    .align('left').line(`Receipt: ${sale.code}`)
+    .line(sale.storefront ? `${sale.storefront.name} - ${sale.branch.name}` : sale.branch.name);
+  if (sale.branch.address) e.line(sale.branch.address);
+  if (sale.branch.phone) e.line(`Tel: ${sale.branch.phone}`);
+  e.align('left').line(`Receipt: ${sale.code}`)
     .line(`Date: ${new Date(sale.createdAt).toLocaleString('en-GB')}`)
     .line(`Cashier: ${sale.user.name}`);
   if (sale.customer) e.line(`Customer: ${sale.customer.name}`);
@@ -278,6 +280,7 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
 
   for (const l of sale.lines) {
     e.wrap(l.productName, cols);
+    if (l.sku) e.align('left').line(`  ${l.sku}`);
     const detail = `  ${l.qty} x ${bare(l.unitPrice)}` + (l.discount > 0 ? ` - ${bare(l.discount)}` : '');
     e.row(detail, bare(l.lineTotal), cols);
   }
@@ -296,12 +299,21 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
 
   for (const p of sale.payments) {
     const method = p.method === 'MOMO' ? 'Mobile Money' : p.method[0] + p.method.slice(1).toLowerCase();
-    e.row(method + (p.reference ? ` (${p.reference})` : ''), bare(p.amount), cols);
+    // Cash over-tendered (e.g. GH₵ 400 handed over for a GH₵ 395 sale):
+    // print what the customer GAVE, not the allocated total — the CHANGE row
+    // below then explains the difference.
+    const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+    if (over) {
+      e.row('Cash tendered', bare(p.tendered), cols);
+    } else {
+      e.row(method + (p.reference ? ` (${p.reference})` : ''), bare(p.amount), cols);
+    }
   }
-  if (sale.changeDue > 0) e.row('Change', bare(sale.changeDue), cols);
+  if (sale.changeDue > 0) e.bold(true).row('CHANGE', bare(sale.changeDue), cols).bold(false);
   if (sale.pointsEarned > 0) e.row('Loyalty earned', `${sale.pointsEarned} pts`, cols);
 
   e.hr('=', cols);
+  e.align('center').wrap('Thank you for shopping with us!', cols);
   // Custom message lines (credit deduped out), then the PERMANENT credit —
   // owner directive: it is always on every receipt and cannot be removed.
   for (const l of customFooterLines(sale.org.receiptFooter)) e.align('center').wrap(l, cols);

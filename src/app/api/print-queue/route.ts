@@ -15,8 +15,8 @@ type ReceiptPayload = {
   taxTotal: number; total: number; changeDue: number; loyaltyPointsEarned: number;
   note: string | null;
   lines: { productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { method: string; amount: number; reference: string | null }[];
-  branch: { name: string };
+  payments: { method: string; amount: number; tendered: number | null; reference: string | null }[];
+  branch: { name: string; address: string | null; phone: string | null };
   storefront: { name: string } | null;
   user: { name: string };
   customer: { name: string } | null;
@@ -30,8 +30,8 @@ function receiptPayload(sale: ReceiptPayload) {
     total: sale.total, changeDue: sale.changeDue, pointsEarned: sale.loyaltyPointsEarned,
     note: sale.note,
     lines: sale.lines.map((l) => ({ productName: l.productName, sku: l.sku, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, lineTotal: l.lineTotal })),
-    payments: sale.payments.map((p) => ({ method: p.method, amount: p.amount, reference: p.reference })),
-    branch: { name: sale.branch.name },
+    payments: sale.payments.map((p) => ({ method: p.method, amount: p.amount, tendered: p.tendered, reference: p.reference })),
+    branch: { name: sale.branch.name, address: sale.branch.address, phone: sale.branch.phone },
     storefront: sale.storefront ? { name: sale.storefront.name } : null,
     user: { name: sale.user.name },
     customer: sale.customer ? { name: sale.customer.name } : null,
@@ -74,12 +74,12 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
             id: true, code: true, createdAt: true, status: true, channel: true, total: true,
             subtotal: true, discountTotal: true, taxTotal: true, changeDue: true,
             loyaltyPointsEarned: true, note: true,
-            branch: { select: { name: true } },
+            branch: { select: { name: true, address: true, phone: true } },
             storefront: { select: { name: true } },
             user: { select: { name: true } },
             org: { select: { name: true, receiptFooter: true, taxInclusive: true, currencySymbol: true } },
             lines: { select: { productName: true, sku: true, qty: true, unitPrice: true, discount: true, lineTotal: true } },
-            payments: { select: { method: true, amount: true, reference: true } },
+            payments: { select: { method: true, amount: true, tendered: true, reference: true } },
             customer: { select: { name: true } },
           },
         },

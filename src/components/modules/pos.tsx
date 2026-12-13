@@ -54,8 +54,8 @@ type ReceiptData = {
   id: string; code: string; createdAt: string; total: number; subtotal: number; discountTotal: number;
   taxTotal: number; changeDue: number; paidTotal: number; note: string | null; pointsEarned: number;
   lines: { id: string; productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { id: string; method: string; amount: number; reference: string | null; status: string }[];
-  branch: { name: string };
+  payments: { id: string; method: string; amount: number; tendered: number | null; reference: string | null; status: string }[];
+  branch: { name: string; address: string | null; phone: string | null };
   storefront: { name: string; code: string } | null;
   user: { name: string };
   customer: { name: string } | null;
@@ -1103,17 +1103,20 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />
             <p className="font-bold text-sm">{sale.org.name}</p>
             <p>{sale.storefront ? `${sale.storefront.name} — ` : ''}{sale.branch.name}</p>
+            {sale.branch.address && <p>{sale.branch.address}</p>}
+            {sale.branch.phone && <p>Tel: {sale.branch.phone}</p>}
             <p>Receipt: {sale.code}</p>
             <p>{new Date(sale.createdAt).toLocaleString('en-GB')}</p>
             <p>Cashier: {sale.user.name}</p>
-            {sale.customer && <p>Customer: {sale.customer.name}</p>}
+            <p>Customer: {sale.customer?.name ?? 'Walk-in'}</p>
           </div>
           <div className="border-t border-dashed my-2" />
           <table className="w-full">
             <tbody>
               {sale.lines.map((l) => (
                 <tr key={l.id}>
-                  <td className="py-0.5">{l.productName}<br />
+                  <td className="py-0.5">{l.productName}
+                    <span className="block text-[10px] text-slate-500">{l.sku}</span>
                     <span className="text-[10px] text-slate-500">{l.qty} × {formatMoney(l.unitPrice)}{l.discount > 0 ? ` − ${formatMoney(l.discount)}` : ''}</span>
                   </td>
                   <td className="py-0.5 text-right align-top whitespace-nowrap">{formatMoney(l.lineTotal)}</td>
@@ -1127,16 +1130,20 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             {sale.discountTotal > 0 && <div className="flex justify-between"><span>Discounts</span><span>−{formatMoney(sale.discountTotal)}</span></div>}
             {sale.taxTotal > 0 && <div className="flex justify-between"><span>{sale.org.taxInclusive ? 'Tax (incl.)' : 'Tax'}</span><span>{formatMoney(sale.taxTotal)}</span></div>}
             <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatMoney(sale.total)}</span></div>
-            {sale.payments.map((p) => (
-              <div key={p.id} className="flex justify-between">
-                <span>{p.method === 'MOMO' ? 'Mobile Money' : p.method}{p.reference ? ` (${p.reference})` : ''}</span>
-                <span>{formatMoney(p.amount)}</span>
-              </div>
-            ))}
-            {sale.changeDue > 0 && <div className="flex justify-between"><span>Change</span><span>{formatMoney(sale.changeDue)}</span></div>}
+            {sale.payments.map((p) => {
+              const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+              return (
+                <div key={p.id} className="flex justify-between">
+                  <span>{over ? 'Cash tendered' : <>{p.method === 'MOMO' ? 'Mobile Money' : p.method}{!over && p.reference ? ` (${p.reference})` : ''}</>}</span>
+                  <span>{formatMoney(over ? p.tendered! : p.amount)}</span>
+                </div>
+              );
+            })}
+            {sale.changeDue > 0 && <div className="flex justify-between font-bold"><span>CHANGE</span><span>{formatMoney(sale.changeDue)}</span></div>}
             {sale.pointsEarned > 0 && <div className="flex justify-between"><span>Loyalty earned</span><span>{sale.pointsEarned} pts</span></div>}
           </div>
           <div className="border-t border-dashed my-2" />
+          <p className="text-center italic text-[10px]">Thank you for shopping with us!</p>
           {customFooterLines(sale.org.receiptFooter).map((l) => (
             <div key={l} className="text-center text-[10px]">{l}</div>
           ))}
