@@ -36,6 +36,9 @@ export function printReceipt(): void {
         html, body { overflow: visible !important; position: static !important; height: auto !important; }
         body.receipt-printing > *:not(#${HOST_ID}) { display: none !important; }
         #${HOST_ID} { display: block !important; }
+        /* Same blank-sheet guard as printSheet: globals.css hides body * in
+           print; keep the host tree visible regardless of legacy rules. */
+        #${HOST_ID}, #${HOST_ID} * { visibility: visible !important; }
         #${HOST_ID} > #receipt-print {
           position: static !important;
           left: auto !important;
@@ -106,11 +109,16 @@ export function printSheet(srcId: string): void {
         html, body { overflow: visible !important; position: static !important; height: auto !important; }
         body.sheet-printing > *:not(#${HOST_ID}) { display: none !important; }
         #${HOST_ID} { display: block !important; }
+        /* globals.css hides EVERYTHING for printing (body * { visibility:
+           hidden }) and only re-shows #receipt-print / #report-print — without
+           this override the cloned sheet stays invisible and prints blank. */
+        #${HOST_ID}, #${HOST_ID} * { visibility: visible !important; }
         #${HOST_ID} > .print-sheet {
           position: static !important; left: auto !important; top: auto !important;
           width: 100% !important; max-width: none !important; max-height: none !important;
           overflow: visible !important; margin: 0 !important; border: none !important;
           box-shadow: none !important; border-radius: 0 !important;
+          print-color-adjust: exact; -webkit-print-color-adjust: exact;
         }
         #${HOST_ID} table { page-break-inside: auto; }
         #${HOST_ID} tr { page-break-inside: avoid; }
