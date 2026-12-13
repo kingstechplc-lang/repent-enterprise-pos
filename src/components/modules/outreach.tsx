@@ -7,7 +7,7 @@ import { apiGet, apiPost, apiDelete, apiPatch, errorMessage, qs } from '@/lib/ap
 import { useApp, can } from '../app/store';
 import {
   PageHeader, DataTable, useList, FormDialog, Field, StatusBadge, ConfirmDialog,
-  formatDate, Badge2, SearchInput, EmptyState, formatQty, Money, MoneyInput, type Column,
+  formatDate, Badge2, SearchInput, EmptyState, formatQty, Money, MoneyInput, StatCard, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,8 +17,10 @@ import { useToast } from '@/hooks/use-toast';
 import { OUTREACH_STATUS } from '@/lib/types';
 import {
   Route, Plus, Trash2, Truck, ShoppingBasket, PackageCheck, CheckCircle2,
-  MapPin, RefreshCw, XCircle, Loader2,
+  MapPin, RefreshCw, XCircle, Loader2, Wallet, Banknote, Smartphone, TrendingUp,
+  Fuel, Printer, Clock, Circle, Repeat,
 } from 'lucide-react';
+import { printSheet } from '@/lib/print-receipt';
 
 // ---------- types (mirror API responses) ----------
 
@@ -42,6 +44,11 @@ type TripSale = {
   payments: { method: string; amount: number; reference: string | null }[];
 };
 
+type TripExpense = {
+  id: string; category: string; amount: number; note: string | null;
+  recordedBy: string; createdAt: string;
+};
+
 type TripDetail = {
   id: string; code: string; status: string; destination: string; vehiclePlate: string | null;
   cashFloat: number; note: string | null;
@@ -54,6 +61,8 @@ type TripDetail = {
   staff: { id: string; name: string };
   lines: TripLine[];
   sales: TripSale[];
+  expenses: TripExpense[];
+  expenseTotal: number;
 };
 
 type LocationOpt = {
@@ -62,6 +71,44 @@ type LocationOpt = {
 };
 
 type ProductOpt = { id: string; name: string; sku: string; retailPrice: number };
+
+type OutreachStats = {
+  activeTrips: number; activeRevenue: number; plannedTrips: number;
+  cashInField: number; monthRevenue: number; monthSalesCount: number;
+  monthUnits: number; monthExpenses: number; monthStart: string;
+};
+
+// Compact solid-gradient KPI card — the same visual language as the
+// dashboard's StatCard (brand gradient, white text, decorative circles,
+// icon chip, hover lift) sized for rows inside a trip dialog.
+function MiniStat({ title, value, sub, icon, tone }: {
+  title: string; value: React.ReactNode; sub?: React.ReactNode;
+  icon?: React.ReactNode; tone: 'navy' | 'green' | 'gold' | 'rose' | 'teal' | 'sky' | 'slate';
+}) {
+  const solid: Record<string, string> = {
+    navy: 'from-navy-600 to-navy-800',
+    green: 'from-emerald-500 to-emerald-700',
+    gold: 'from-gold-500 to-gold-700',
+    rose: 'from-rose-500 to-rose-700',
+    teal: 'from-teal-500 to-teal-700',
+    sky: 'from-sky-500 to-sky-700',
+    slate: 'from-slate-600 to-slate-800',
+  };
+  return (
+    <div className={`group relative overflow-hidden rounded-xl bg-gradient-to-br ${solid[tone]} p-3 text-white shadow-md transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg`}>
+      <div className="pointer-events-none absolute -right-4 -top-4 h-12 w-12 rounded-full bg-white/10" aria-hidden />
+      <div className="pointer-events-none absolute -right-7 top-6 h-8 w-8 rounded-full bg-white/10" aria-hidden />
+      <div className="relative flex items-start justify-between gap-1.5">
+        <div className="min-w-0">
+          <p className="text-[10px] text-white/80 font-medium uppercase tracking-wide truncate">{title}</p>
+          <p className="text-base font-semibold mt-0.5 text-white tabular-nums">{value}</p>
+          {sub && <p className="text-[10px] text-white/70 mt-0.5 truncate">{sub}</p>}
+        </div>
+        {icon && <div className="shrink-0 rounded-md bg-white/20 p-1.5 text-white transition-transform duration-300 group-hover:scale-110">{icon}</div>}
+      </div>
+    </div>
+  );
+}
 
 // =====================================================================
 // Module
@@ -78,8 +125,21 @@ export default function OutreachModule() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTrip, setEditTrip] = useState<TripDetail | null>(null);
+  const [repeatFrom, setRepeatFrom] = useState<TripDetail | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const closeDetail = useCallback(() => setSelectedId(null), []);
+
+  // Program KPIs — trips out right now, month performance, cash riding in
+  // the vans and running costs. Decorative: failures never block the list.
+  const [stats, setStats] = useState<OutreachStats | null>(null);
+  const statsBranchId = user?.branchId ? null : activeBranchId;
+  const fetchStats = useCallback(() => {
+    apiGet<OutreachStats>(`/api/outreach/stats${qs({ branchId: statsBranchId ?? undefined })}`)
+      .then((s) => setStats(s))
+      .catch(() => setStats(null));
+  }, [statsBranchId]);
+  useEffect(() => { fetchStats(); }, [fetchStats]);
+  const refreshAll = () => { void list.refresh(); void fetchStats(); };
 
   const columns: Column<TripRow>[] = [
     { key: 'code', header: 'Trip #', render: (r) => (
@@ -113,8 +173,34 @@ export default function OutreachModule() {
     <div>
       <PageHeader
         title="Outreach & Field Sales"
-        description="Take the shop to the people — load stock onto a trip, sell and deliver out there, reconcile on return."
+        description="Take the shop to the people — load stock onto a trip, sell and deliver out there, track costs, reconcile on return."
       />
+
+      {stats && (
+        <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+          <StatCard
+            title="Out in the Field" value={stats.activeTrips}
+            sub={stats.activeRevenue > 0 ? `GHS ${(stats.activeRevenue / 100).toFixed(2)} sold so far` : `${stats.plannedTrips} planned`}
+            icon={<Truck className="h-5 w-5" />} tone="navy"
+          />
+          <StatCard
+            title="Field Revenue (month)" value={<Money minor={stats.monthRevenue} />}
+            sub={`${stats.monthSalesCount} field sale${stats.monthSalesCount === 1 ? '' : 's'} · ${formatQty(stats.monthUnits)} units`}
+            icon={<ShoppingBasket className="h-5 w-5" />} tone="gold"
+          />
+          <StatCard
+            title="Cash in the Field" value={<Money minor={stats.cashInField} />}
+            sub="float + takings, not yet counted"
+            icon={<Wallet className="h-5 w-5" />} tone="rose"
+          />
+          <StatCard
+            title="Trip Expenses (month)" value={<Money minor={stats.monthExpenses} />}
+            sub="fuel · transport · tolls · meals"
+            icon={<Fuel className="h-5 w-5" />} tone="teal"
+          />
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row gap-2 mb-3">
         <div className="flex-1">
           <SearchInput value={list.q} onChange={list.setQ} placeholder="Search by trip number or destination…" />
@@ -148,16 +234,18 @@ export default function OutreachModule() {
       />
 
       <CreateTripDialog
-        open={createOpen || !!editTrip}
-        onOpenChange={(o) => { setCreateOpen(o); if (!o) setEditTrip(null); }}
+        open={createOpen || !!editTrip || !!repeatFrom}
+        onOpenChange={(o) => { setCreateOpen(o); if (!o) { setEditTrip(null); setRepeatFrom(null); } }}
         editTrip={editTrip}
-        onCreated={() => list.refresh()}
+        repeatFrom={repeatFrom}
+        onCreated={refreshAll}
       />
       <TripDetailDialog
         tripId={selectedId}
         onClose={closeDetail}
-        onChanged={() => list.refresh()}
+        onChanged={refreshAll}
         onEdit={(t) => { setSelectedId(null); setEditTrip(t); }}
+        onRepeat={(t) => { setSelectedId(null); setRepeatFrom(t); }}
       />
     </div>
   );
@@ -169,13 +257,15 @@ export default function OutreachModule() {
 
 type DraftLine = { key: number; productId: string; productName: string; sku: string; qty: number; stock: number | null; stockLoading: boolean };
 
-function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
-  open: boolean; onOpenChange: (o: boolean) => void; editTrip?: TripDetail | null; onCreated: () => void;
+function CreateTripDialog({ open, onOpenChange, editTrip, repeatFrom, onCreated }: {
+  open: boolean; onOpenChange: (o: boolean) => void; editTrip?: TripDetail | null;
+  repeatFrom?: TripDetail | null; onCreated: () => void;
 }) {
   const { toast } = useToast();
   const { user, activeBranchId } = useApp();
   const branchId = user?.branchId ?? activeBranchId ?? '';
   const isEdit = !!editTrip;
+  const isRepeat = !isEdit && !!repeatFrom;
 
   const [locations, setLocations] = useState<LocationOpt[]>([]);
   const [sourceLocationId, setSourceLocationId] = useState('');
@@ -213,6 +303,15 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
             setCashFloat(editTrip.cashFloat);
             setNotes(editTrip.note ?? '');
             setLines(editTrip.lines.map((l) => ({ key: keyRef.current++, productId: l.productId, productName: l.productName, sku: l.sku, qty: l.qtyLoaded, stock: null, stockLoading: true })));
+          } else if (isRepeat && repeatFrom) {
+            // Repeat a previous run: same route, same load — a fresh PLANNED
+            // trip the team can adjust before departing again.
+            setSourceLocationId(repeatFrom.sourceLocation.id);
+            setDestination(repeatFrom.destination);
+            setVehiclePlate(repeatFrom.vehiclePlate ?? '');
+            setCashFloat(repeatFrom.cashFloat);
+            setNotes(repeatFrom.note ?? '');
+            setLines(repeatFrom.lines.map((l) => ({ key: keyRef.current++, productId: l.productId, productName: l.productName, sku: l.sku, qty: l.qtyLoaded, stock: null, stockLoading: true })));
           } else if (items.length === 1) {
             setSourceLocationId(items[0].id);
           }
@@ -222,7 +321,7 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
       setSourceLocationId(''); setDestination(''); setVehiclePlate(''); setCashFloat(0); setNotes('');
       setLines([{ key: 1, productId: '', productName: '', sku: '', qty: 1, stock: null, stockLoading: false }]); keyRef.current = 2;
     }
-  }, [open, editTrip]);
+  }, [open, editTrip, repeatFrom]);
 
   useEffect(() => {
     if (!open) return;
@@ -334,8 +433,8 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
     <FormDialog
       open={open} onOpenChange={onOpenChange} size="xl"
       icon={<Route className="h-5 w-5" />} tone="navy"
-      title={isEdit ? `Edit ${editTrip?.code}` : 'New outreach trip'}
-      description="Plan what stock the team takes out. Nothing leaves the branch until you depart."
+      title={isEdit ? `Edit ${editTrip?.code}` : isRepeat ? `Repeat ${repeatFrom?.code}` : 'New outreach trip'}
+      description={isEdit ? 'Adjust the plan. Stock has not left the branch yet.' : isRepeat ? `Same route and load as ${repeatFrom?.code} — a fresh trip. Check quantities before creating.` : 'Plan what stock the team takes out. Nothing leaves the branch until you depart.'}
       footer={footer}
     >
       <div className="space-y-4">
@@ -435,10 +534,11 @@ function CreateTripDialog({ open, onOpenChange, editTrip, onCreated }: {
 // Trip detail — workspace (lines, field sales, lifecycle actions)
 // =====================================================================
 
-function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
-  tripId: string | null; onClose: () => void; onChanged: () => void; onEdit: (t: TripDetail) => void;
+function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
+  tripId: string | null; onClose: () => void; onChanged: () => void;
+  onEdit: (t: TripDetail) => void; onRepeat: (t: TripDetail) => void;
 }) {
-  const { user } = useApp();
+  const { user, org } = useApp();
   const canManage = can(user, 'outreach.manage');
   const canReconcile = can(user, 'outreach.reconcile');
   const { toast } = useToast();
@@ -451,6 +551,7 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
   const [saleOpen, setSaleOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [expenseOpen, setExpenseOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!tripId) { setTrip(null); return; }
@@ -487,14 +588,71 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
     }
   };
 
+  const t = trip;
+  const ccy = org?.currencySymbol ?? 'GH₵';
+  const totalUnits = t ? t.lines.reduce((s, l) => s + l.qtyLoaded, 0) : 0;
+  const soldUnits = t ? t.lines.reduce((s, l) => s + l.qtySold, 0) : 0;
+  const digital = t ? t.momoCollected + t.bankCollected + t.cardCollected : 0;
+  const net = t ? t.salesTotal - t.expenseTotal : 0;
+
+  // Chronological trip story: planned → departed → sales → returned → closed.
+  // NOTE: this useMemo must run before the early return below — hooks must be
+  // called in the same order on every render.
+  const timeline = useMemo(() => {
+    if (!t) return [];
+    const evs: { title: string; detail: string; icon: React.ReactNode; tone: string }[] = [{
+      title: 'Trip created',
+      detail: `${formatDate(t.createdAt, true)} · planned for ${t.destination}`,
+      icon: <Circle className="h-3 w-3" />, tone: 'bg-slate-400',
+    }];
+    if (t.departedAt) evs.push({
+      title: 'Departed the branch',
+      detail: `${formatDate(t.departedAt, true)} · stock left ${t.sourceLocation.name}`,
+      icon: <Truck className="h-3 w-3" />, tone: 'bg-navy-600',
+    });
+    if (t.sales.length > 0) {
+      const first = t.sales[t.sales.length - 1]; // API returns newest first
+      const last = t.sales[0];
+      evs.push({
+        title: `${t.sales.length} field sale${t.sales.length === 1 ? '' : 's'} — ${ccy} ${(t.salesTotal / 100).toFixed(2)}`,
+        detail: t.sales.length === 1
+          ? formatDate(first.createdAt, true)
+          : `${formatDate(first.createdAt, true)} → ${formatDate(last.createdAt, true)}`,
+        icon: <ShoppingBasket className="h-3 w-3" />, tone: 'bg-emerald-600',
+      });
+    }
+    if (t.returnedAt) evs.push({
+      title: 'Stock returned home',
+      detail: formatDate(t.returnedAt, true),
+      icon: <PackageCheck className="h-3 w-3" />, tone: 'bg-sky-600',
+    });
+    if (t.completedAt) evs.push({
+      title: 'Completed & reconciled',
+      detail: t.cashVariance === null
+        ? formatDate(t.completedAt, true)
+        : `cash variance ${ccy} ${(t.cashVariance / 100).toFixed(2)}`,
+      icon: <CheckCircle2 className="h-3 w-3" />,
+      tone: t.cashVariance === 0 ? 'bg-emerald-600' : 'bg-gold-500',
+    });
+    if (t.status === 'CANCELLED') evs.push({
+      title: 'Trip cancelled', detail: 'Nothing ever left the branch',
+      icon: <XCircle className="h-3 w-3" />, tone: 'bg-rose-500',
+    });
+    return evs;
+  }, [t, ccy]);
+
   if (!tripId) return null;
 
-  const t = trip;
   const status = t?.status;
 
   const footer = t ? (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <Button variant="outline" onClick={onClose}>Close</Button>
+      {t.status !== 'CANCELLED' && (
+        <Button variant="outline" onClick={() => printSheet('manifest-print')} disabled={busy}>
+          <Printer className="h-4 w-4 mr-1" /> Print manifest
+        </Button>
+      )}
       {status === 'PLANNED' && canManage && (
         <>
           <Button variant="outline" onClick={() => onEdit(t)}><RefreshCw className="h-4 w-4 mr-1" /> Edit</Button>
@@ -522,6 +680,11 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
       {status === 'RETURNED' && canReconcile && (
         <Button onClick={() => setCompleteOpen(true)} disabled={busy}>
           <CheckCircle2 className="h-4 w-4 mr-1" /> Complete &amp; reconcile
+        </Button>
+      )}
+      {canManage && ['RETURNED', 'COMPLETED', 'CANCELLED'].includes(t.status) && (
+        <Button variant="outline" onClick={() => onRepeat(t)}>
+          <Repeat className="h-4 w-4 mr-1" /> Repeat trip
         </Button>
       )}
     </div>
@@ -553,30 +716,33 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
               )}
             </div>
 
-            {/* KPI row */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="rounded-lg border bg-muted/40 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Revenue</p>
-                <p className="text-lg font-semibold tabular-nums">{(t.salesTotal / 100).toFixed(2)}</p>
-                <p className="text-[11px] text-muted-foreground">{t.salesCount} field sale{t.salesCount === 1 ? '' : 's'}</p>
-              </div>
-              <div className="rounded-lg border bg-muted/40 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cash collected</p>
-                <p className="text-lg font-semibold tabular-nums">{(t.cashCollected / 100).toFixed(2)}</p>
-                <p className="text-[11px] text-muted-foreground">float {(t.cashFloat / 100).toFixed(2)}</p>
-              </div>
-              <div className="rounded-lg border bg-muted/40 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Digital</p>
-                <p className="text-lg font-semibold tabular-nums">{((t.momoCollected + t.bankCollected + t.cardCollected) / 100).toFixed(2)}</p>
-                <p className="text-[11px] text-muted-foreground">momo · bank · card</p>
-              </div>
-              <div className="rounded-lg border bg-muted/40 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Units</p>
-                <p className="text-lg font-semibold tabular-nums">
-                  {t.lines.reduce((s, l) => s + l.qtySold, 0)}<span className="text-sm text-muted-foreground"> / {t.lines.reduce((s, l) => s + l.qtyLoaded, 0)}</span>
-                </p>
-                <p className="text-[11px] text-muted-foreground">sold / loaded</p>
-              </div>
+            {/* KPI row — same colored cards as the main dashboard */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <MiniStat
+                title="Revenue" value={`${ccy} ${(t.salesTotal / 100).toFixed(2)}`}
+                sub={`${t.salesCount} field sale${t.salesCount === 1 ? '' : 's'}`}
+                icon={<ShoppingBasket className="h-4 w-4" />} tone="navy"
+              />
+              <MiniStat
+                title="Cash collected" value={`${ccy} ${(t.cashCollected / 100).toFixed(2)}`}
+                sub={`float ${ccy} ${(t.cashFloat / 100).toFixed(2)}`}
+                icon={<Banknote className="h-4 w-4" />} tone="gold"
+              />
+              <MiniStat
+                title="Digital" value={`${ccy} ${(digital / 100).toFixed(2)}`}
+                sub="momo · bank · card"
+                icon={<Smartphone className="h-4 w-4" />} tone="sky"
+              />
+              <MiniStat
+                title="Units sold" value={soldUnits}
+                sub={`of ${totalUnits} loaded`}
+                icon={<PackageCheck className="h-4 w-4" />} tone="green"
+              />
+              <MiniStat
+                title="Net after costs" value={`${ccy} ${(net / 100).toFixed(2)}`}
+                sub={`revenue − ${ccy} ${(t.expenseTotal / 100).toFixed(2)} costs`}
+                icon={<TrendingUp className="h-4 w-4" />} tone={net >= 0 ? 'teal' : 'rose'}
+              />
             </div>
 
             {/* Loaded stock */}
@@ -654,11 +820,144 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
               )}
             </div>
 
+            {/* Trip expenses */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-sm font-medium flex items-center gap-1.5">
+                  <Fuel className="h-4 w-4 text-muted-foreground" aria-hidden /> Trip expenses
+                  {t.expenseTotal > 0 && <Badge2 tone="amber">{ccy} {(t.expenseTotal / 100).toFixed(2)}</Badge2>}
+                </p>
+                {canManage && t.status !== 'CANCELLED' && (
+                  <Button variant="outline" size="sm" onClick={() => setExpenseOpen(true)}>
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add expense
+                  </Button>
+                )}
+              </div>
+              {t.expenses.length === 0 ? (
+                <p className="text-sm text-muted-foreground border rounded-xl p-4">
+                  No running costs recorded yet.{t.status === 'ACTIVE' ? ' Log fuel, transport and meals as you go — they are deducted from the trip revenue.' : ''}
+                </p>
+              ) : (
+                <div className="border rounded-xl overflow-hidden">
+                  <div className="overflow-auto max-h-48" style={{ scrollbarWidth: 'thin' }}>
+                    <table className="w-full text-sm">
+                      <thead className="thead-brand sticky top-0 z-10">
+                        <tr>
+                          <th className="text-left font-medium p-2.5">Category</th>
+                          <th className="text-left font-medium p-2.5 hidden sm:table-cell">Note</th>
+                          <th className="text-right font-medium p-2.5">Amount</th>
+                          <th className="text-right font-medium p-2.5 hidden md:table-cell">Recorded</th>
+                          {canManage && t.status !== 'CANCELLED' && <th className="w-10 p-2.5" aria-label="Remove" />}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {t.expenses.map((e) => (
+                          <tr key={e.id} className="border-t">
+                            <td className="p-2.5"><Badge2 tone="gold">{e.category.toLowerCase()}</Badge2></td>
+                            <td className="p-2.5 text-muted-foreground hidden sm:table-cell"><span className="truncate block max-w-[200px]">{e.note ?? '—'}</span></td>
+                            <td className="p-2.5 text-right tabular-nums font-medium"><Money minor={e.amount} /></td>
+                            <td className="p-2.5 text-right text-muted-foreground hidden md:table-cell">{e.recordedBy} · {formatDate(e.createdAt, true)}</td>
+                            {canManage && t.status !== 'CANCELLED' && (
+                              <td className="p-2.5 text-right">
+                                <Button
+                                  variant="ghost" size="icon" aria-label={`Remove ${e.category} expense`}
+                                  className="text-muted-foreground hover:text-rose-600"
+                                  disabled={busy}
+                                  onClick={() => runAction(
+                                    () => apiDelete(`/api/outreach/${t.id}/expense?expenseId=${e.id}`),
+                                    'Expense removed', `${e.category.toLowerCase()} — ${ccy} ${(e.amount / 100).toFixed(2)} deleted.`,
+                                  )}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Timeline */}
+            <div>
+              <p className="text-sm font-medium mb-2 flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-muted-foreground" aria-hidden /> Trip timeline
+              </p>
+              <ol className="relative border-l-2 border-muted ml-2 space-y-4">
+                {timeline.map((ev, i) => (
+                  <li key={i} className="ml-4 relative">
+                    <span
+                      className={`absolute -left-[26px] top-0 flex h-5 w-5 items-center justify-center rounded-full text-white ${ev.tone}`}
+                      aria-hidden
+                    >
+                      {ev.icon}
+                    </span>
+                    <p className="text-sm font-medium leading-5">{ev.title}</p>
+                    <p className="text-xs text-muted-foreground">{ev.detail}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
             {t.note && (
               <div className="text-sm rounded-lg border bg-muted/40 p-3">
                 <span className="font-medium">Notes: </span><span className="text-muted-foreground">{t.note}</span>
               </div>
             )}
+
+            {/* Hidden A4 packing manifest — printed alone via printSheet(). */}
+            <div id="manifest-print" className="print-sheet absolute left-[-10000px] top-0 w-[794px] bg-white text-slate-900 p-2" aria-hidden>
+              <div className="border-b-4 border-double border-slate-800 pb-2 mb-3">
+                <p className="text-lg font-bold">{org?.name ?? 'Repent Enterprise'}</p>
+                <p className="text-sm font-semibold">Outreach Packing &amp; Loading Manifest — {t.code}</p>
+                <p className="text-xs text-slate-600">
+                  {t.destination}{t.vehiclePlate ? ` · Vehicle ${t.vehiclePlate}` : ''} · Team: {t.staff.name} · Loading from: {t.sourceLocation.name} · Created {formatDate(t.createdAt)}
+                </p>
+              </div>
+              <table className="w-full text-[11px]">
+                <thead>
+                  <tr className="border-b-2 border-slate-800">
+                    <th className="px-1.5 py-1.5 font-bold text-left">#</th>
+                    <th className="px-1.5 py-1.5 font-bold text-left">Product</th>
+                    <th className="px-1.5 py-1.5 font-bold text-left">SKU</th>
+                    <th className="px-1.5 py-1.5 font-bold text-right">Qty loaded</th>
+                    <th className="px-1.5 py-1.5 font-bold text-right">Unit price</th>
+                    <th className="px-1.5 py-1.5 font-bold text-right">Line value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.lines.map((l, i) => (
+                    <tr key={l.id} className="border-b border-slate-200">
+                      <td className="px-1.5 py-1.5">{i + 1}</td>
+                      <td className="px-1.5 py-1.5">{l.productName}</td>
+                      <td className="px-1.5 py-1.5">{l.sku}</td>
+                      <td className="px-1.5 py-1.5 text-right tabular-nums">{l.qtyLoaded}</td>
+                      <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(l.unitPrice / 100).toFixed(2)}</td>
+                      <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(l.unitPrice * l.qtyLoaded / 100).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                  <tr className="border-t-2 border-slate-800 font-bold">
+                    <td className="px-1.5 py-1.5" colSpan={3}>TOTAL</td>
+                    <td className="px-1.5 py-1.5 text-right tabular-nums">{totalUnits}</td>
+                    <td className="px-1.5 py-1.5" />
+                    <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(t.lines.reduce((s, l) => s + l.unitPrice * l.qtyLoaded, 0) / 100).toFixed(2)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="text-[11px] text-slate-700 mt-3">
+                Cash float handed to the team: {ccy} {(t.cashFloat / 100).toFixed(2)} · Note: {t.note ?? '—'}
+              </p>
+              <div className="flex gap-16 mt-10 pt-2">
+                <div className="flex-1"><div className="border-t border-slate-800 pt-1 text-[11px]">Team lead signature</div></div>
+                <div className="flex-1"><div className="border-t border-slate-800 pt-1 text-[11px]">Checked by (manager)</div></div>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-4 pt-2 border-t border-slate-300">
+                Printed {formatDate(new Date().toISOString())} by Repent Enterprise POS · Developed and Powered by KINGTECH PLC
+              </p>
+            </div>
           </div>
         )}
       </FormDialog>
@@ -693,6 +992,10 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit }: {
           <ReturnStockDialog
             trip={t} open={returnOpen} onOpenChange={setReturnOpen}
             onDone={(returned, damaged) => afterAction('Stock returned', `${returned} unit(s) back in stock${damaged > 0 ? `, ${damaged} written off` : ''}.`)}
+          />
+          <ExpenseDialog
+            trip={t} open={expenseOpen} onOpenChange={setExpenseOpen}
+            onDone={(category, amount) => afterAction('Expense recorded', `${category} — ${ccy} ${(amount / 100).toFixed(2)} added to ${t.code}.`)}
           />
           <CompleteDialog
             trip={t} open={completeOpen} onOpenChange={setCompleteOpen}
@@ -1023,6 +1326,90 @@ function ReturnStockDialog({ trip, open, onOpenChange, onDone }: {
 }
 
 // =====================================================================
+// Trip expense dialog — running costs on the road
+// =====================================================================
+
+const EXPENSE_CATEGORIES = [
+  { value: 'FUEL', label: 'Fuel' },
+  { value: 'TRANSPORT', label: 'Transport / trotro' },
+  { value: 'TOLLS', label: 'Tolls & fares' },
+  { value: 'MEALS', label: 'Meals & refreshment' },
+  { value: 'AIRTIME', label: 'Airtime / data' },
+  { value: 'OTHER', label: 'Other' },
+] as const;
+
+function ExpenseDialog({ trip, open, onOpenChange, onDone }: {
+  trip: TripDetail; open: boolean; onOpenChange: (o: boolean) => void;
+  onDone: (category: string, amount: number) => void;
+}) {
+  const { toast } = useToast();
+  const [category, setCategory] = useState('FUEL');
+  const [amount, setAmount] = useState(0);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) { setCategory('FUEL'); setAmount(0); setNote(''); }
+  }, [open]);
+
+  const submit = async () => {
+    if (amount <= 0) {
+      toast({ title: 'Amount required', description: 'How much was spent?', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiPost(`/api/outreach/${trip.id}/expense`, {
+        category, amount, note: note.trim() || null,
+      });
+      onOpenChange(false);
+      onDone(EXPENSE_CATEGORIES.find((c) => c.value === category)?.label ?? category, amount);
+    } catch (err) {
+      toast({ title: 'Could not record the expense', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open={open} onOpenChange={onOpenChange} size="md"
+      icon={<Fuel className="h-5 w-5" />} tone="gold"
+      title={`Add expense — ${trip.code}`}
+      description="Running costs on the road: fuel, transport, tolls, meals… deducted from the trip revenue."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={submit} disabled={saving}>
+            {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+            Record expense — GHS {(amount / 100).toFixed(2)}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Category" required>
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger className="bg-background w-full" aria-label="Expense category"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {EXPENSE_CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Amount (GHS)" required hint="What was actually spent.">
+            <MoneyInput value={amount} onChange={setAmount} placeholder="0.00" />
+          </Field>
+        </div>
+        <Field label="Note" hint="Optional — where / what for.">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Fuel at Tepa filling station" />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// =====================================================================
 // Complete & reconcile dialog
 // =====================================================================
 
@@ -1075,24 +1462,21 @@ function CompleteDialog({ trip, open, onOpenChange, onDone }: {
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg border bg-muted/40 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cash expected</p>
-            <p className="text-lg font-semibold tabular-nums">{(expected / 100).toFixed(2)}</p>
-            <p className="text-[11px] text-muted-foreground">float + takings</p>
-          </div>
-          <div className="rounded-lg border bg-muted/40 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Counted</p>
-            <p className="text-lg font-semibold tabular-nums">{(counted / 100).toFixed(2)}</p>
-            <p className="text-[11px] text-muted-foreground">what you have</p>
-          </div>
-          <div className="rounded-lg border bg-muted/40 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Variance</p>
-            <p className={`text-lg font-semibold tabular-nums ${variance === 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-              {(variance / 100).toFixed(2)}
-            </p>
-            <p className="text-[11px] text-muted-foreground">{variance === 0 ? 'balanced' : variance > 0 ? 'over' : 'short'}</p>
-          </div>
+        <div className="grid grid-cols-3 gap-2">
+          <MiniStat
+            title="Cash expected" value={`GHS ${(expected / 100).toFixed(2)}`}
+            sub="float + takings" icon={<Banknote className="h-4 w-4" />} tone="navy"
+          />
+          <MiniStat
+            title="Counted" value={`GHS ${(counted / 100).toFixed(2)}`}
+            sub="what you have" icon={<Wallet className="h-4 w-4" />} tone="gold"
+          />
+          <MiniStat
+            title="Variance" value={`GHS ${(variance / 100).toFixed(2)}`}
+            sub={variance === 0 ? 'balanced' : variance > 0 ? 'over — investigate' : 'short — investigate'}
+            icon={variance === 0 ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+            tone={variance === 0 ? 'green' : variance > 0 ? 'teal' : 'rose'}
+          />
         </div>
         <Field label="Counted cash (GHS)" hint="Float plus field cash takings, physically counted.">
           <MoneyInput value={counted} onChange={setCounted} placeholder="0.00" />

@@ -80,3 +80,63 @@ export function printReceipt(): void {
   // and self-heals on the next print, so a generous delay is safe.
   window.setTimeout(cleanup, 30_000);
 }
+
+/**
+ * Generic A4 sheet printing — same body-level host technique as printReceipt,
+ * but for any element carrying the class `print-sheet` (e.g. the outreach
+ * packing manifest). The sheet is cloned into a clean host in normal flow so
+ * it paginates correctly; the on-screen UI is untouched.
+ */
+export function printSheet(srcId: string): void {
+  if (typeof window === 'undefined') return;
+  const src = document.getElementById(srcId);
+  if (!src) {
+    window.print();
+    return;
+  }
+
+  const HOST_ID = 'sheet-print-host';
+  const STYLE_ID = 'sheet-print-host-style';
+  if (!document.getElementById(STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = `
+      #${HOST_ID} { display: none; }
+      @media print {
+        html, body { overflow: visible !important; position: static !important; height: auto !important; }
+        body.sheet-printing > *:not(#${HOST_ID}) { display: none !important; }
+        #${HOST_ID} { display: block !important; }
+        #${HOST_ID} > .print-sheet {
+          position: static !important; left: auto !important; top: auto !important;
+          width: 100% !important; max-width: none !important; max-height: none !important;
+          overflow: visible !important; margin: 0 !important; border: none !important;
+          box-shadow: none !important; border-radius: 0 !important;
+        }
+        #${HOST_ID} table { page-break-inside: auto; }
+        #${HOST_ID} tr { page-break-inside: avoid; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let host = document.getElementById(HOST_ID);
+  if (!host) {
+    host = document.createElement('div');
+    host.id = HOST_ID;
+    document.body.appendChild(host);
+  }
+  host.replaceChildren(src.cloneNode(true));
+  document.body.classList.add('sheet-printing');
+
+  let done = false;
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    document.body.classList.remove('sheet-printing');
+    host!.replaceChildren();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  window.setTimeout(cleanup, 30_000);
+}

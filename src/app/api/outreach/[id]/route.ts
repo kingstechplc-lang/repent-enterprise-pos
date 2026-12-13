@@ -30,6 +30,10 @@ async function loadTrip(orgId: string, id: string) {
         orderBy: { createdAt: 'desc' },
         include: { payments: { select: { method: true, amount: true, reference: true } } },
       },
+      expenses: {
+        orderBy: { createdAt: 'desc' },
+        include: { user: { select: { name: true } } },
+      },
       sourceLocation: { select: { id: true, name: true, code: true } },
       staff: { select: { id: true, name: true } },
       branch: { select: { id: true, name: true } },
@@ -65,6 +69,15 @@ export const GET = route({ permission: 'outreach.view' }, async (ctx) => {
     branch: trip.branch,
     sourceLocation: trip.sourceLocation,
     staff: trip.staff,
+    expenses: trip.expenses.map((e) => ({
+      id: e.id,
+      category: e.category,
+      amount: e.amount,
+      note: e.note,
+      recordedBy: e.user.name,
+      createdAt: e.createdAt,
+    })),
+    expenseTotal: trip.expenses.reduce((s, e) => s + e.amount, 0),
     lines: trip.lines.map((l) => ({
       id: l.id,
       productId: l.productId,

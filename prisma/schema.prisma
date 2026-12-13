@@ -44,6 +44,7 @@ model Organization {
   branches          Branch[]
   storefronts       Storefront[]
   outreachTrips     OutreachTrip[]
+  outreachExpenses  OutreachExpense[]
   users             User[]
   warehouses        Warehouse[]
   stockLocations    StockLocation[]
@@ -276,6 +277,7 @@ model User {
   // non-empty restricts this user's POS catalog + checkout to these categories.
   posCategories             Category[]             @relation("UserPosCategoryAccess")
   outreachTripsOperated     OutreachTrip[]          @relation("OutreachStaff")
+  outreachExpensesRecorded  OutreachExpense[]       @relation("OutreachExpenseBy")
   // Shop (storefront) assignment: null = not shop-bound (branch-wide / org-wide);
   // non-null locks this user's POS, dashboard and sales views to ONE shop.
   storefrontId              String?
@@ -1019,6 +1021,7 @@ model OutreachTrip {
   sourceLocation  StockLocation     @relation("OutreachSource", fields: [sourceLocationId], references: [id], onDelete: Restrict)
   staff           User              @relation("OutreachStaff", fields: [staffId], references: [id], onDelete: Restrict)
   lines           OutreachTripLine[]
+  expenses        OutreachExpense[]
   sales           Sale[]            @relation("SaleOutreachTrip")
 
   @@unique([orgId, code])
@@ -1044,6 +1047,26 @@ model OutreachTripLine {
   variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 
   @@index([productId])
+}
+
+// Trip running costs recorded on the road (fuel, transport, tolls, meals,
+// airtime…) — deducted from trip revenue to expose the true net.
+// category: FUEL | TRANSPORT | TOLLS | MEALS | AIRTIME | OTHER
+model OutreachExpense {
+  id        String   @id @default(cuid())
+  orgId     String
+  tripId    String
+  category  String
+  amount    Int // minor units
+  note      String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  trip  OutreachTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user  User         @relation("OutreachExpenseBy", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([orgId, tripId])
 }
 
 // ========================== CUSTOMERS & LOYALTY =============================
