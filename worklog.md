@@ -1067,3 +1067,65 @@ Stage summary: Repent Enterprise's outreach teams can now run market days and
 deliveries as first-class operations — stock leaves the branch under a tracked
 trip, sells in the field as real receipts at negotiated prices, returns home
 with damage accounting, and reconciles cash to the pesewa.
+
+---
+
+## Task 35 — Outreach upgrade: dashboard-grade KPI cards + trip expenses, program stats, timeline, manifest, repeat trip (commit 1415484)
+
+User ask: (a) colour the stat cards in the outreach trip modal "as done in the
+system main dashboard cards"; (b) "add more outreach features".
+
+### 1. Colored stat cards (the ask, verbatim)
+- New `MiniStat` component in outreach.tsx — the exact visual language of the
+  dashboard `StatCard` (brand gradient, white text, decorative circles, icon
+  chip, hover lift) compacted for dialog rows.
+- Trip detail modal KPI row (was 4 muted `bg-muted/40` boxes) → 5 gradient
+  cards: Revenue (navy), Cash collected (gold), Digital (sky), Units sold
+  (green), **Net after costs** (teal; flips rose when negative).
+- Complete & reconcile dialog: expected/counted/variance trio now navy/gold/
+  variance-conditional (green balanced · rose short · teal over), live tone
+  flip verified with counted 315 vs expected 320.
+- New module-page KPI row (real `StatCard`s): Out in the Field (navy) · Field
+  Revenue month (gold) · Cash in the Field (rose) · Trip Expenses month (teal).
+
+### 2. More outreach features
+- **Trip running expenses** (FUEL/TRANSPORT/TOLLS/MEALS/AIRTIME/OTHER):
+  `OutreachExpense` model + POST/DELETE `/api/outreach/[id]/expense` + audit
+  trail; add-expense dialog; expense table in the trip modal with delete;
+  amber total badge; feeds the Net-after-costs KPI. Cash-in-field +
+  month-expenses also surfaced program-wide via stats endpoint.
+- **`/api/outreach/stats`** endpoint (branch-scoped, month-to-date): active/
+  planned trips, field revenue + sales count + units (Sale/SaleLine where
+  channel OUTREACH), cash riding in ACTIVE trips (float + takings), month
+  expenses. Powers the module KPI row; failures never block the list.
+- **Trip timeline** in the modal: created → departed → field sales (collapsed
+  into one entry with first→last times) → returned → completed (+ variance),
+  cancelled branch included. Colored dots, pure derived data.
+- **Printable A4 packing & loading manifest**: org header, trip meta (vehicle,
+  team, loading location), per-line qty/price/value + totals row, float note,
+  two signature lines, KINGTECH footer. New generic `printSheet()` in
+  lib/print-receipt.ts (body-level host clone, paginates like printReceipt —
+  no globals.css changes needed). "Print manifest" button in the modal footer.
+- **Repeat trip**: one click on any RETURNED/COMPLETED/CANCELLED trip clones
+  its route, vehicle, float, notes and load into a fresh PLANNED trip for
+  recurring market days; CreateTripDialog grew a `repeatFrom` mode.
+
+### E2E (production, deployment 1415484 READY, live Neon)
+Full lifecycle in-browser: module KPIs (all four gradient tones computed
+from real data after the flow) → create OTR-000005 (Tepa Market Day, 4
+diapers, float 50) → depart (stock out) → add fuel expense GH₵ 30 → field
+sale 2× GH₵ 135 cash 300 → KPIs live-updated (Revenue 270 · Cash 270 ·
+Units 2/4 · Net 240) → timeline 3 events → return 2 units → complete balanced
+(320/320, emerald variance) → timeline 5 events → repeat prefilled OTR-000006
+created then cancelled (test hygiene). Print manifest: sheet in DOM with
+signatures, host clone verified on click. Mobile 390×844: 5 cards stack
+2-col, dialog 358px, zero horizontal overflow. Offline SW reload OK. VLM QA
+PASS (mobile modal + desktop scrolled: expenses row, 5-event timeline, footer
+buttons, no defects). Console: no errors (only pre-existing shadcn dev
+warnings). Lint clean; tsc clean for touched files.
+
+Lesson (react-compiler lint): `useCallback` deps with optional chaining
+(`user?.branchId`) break memoization inference and cascade set-state-in-effect
+errors — use a plain derived variable in deps; and never place a `useMemo`
+between an early return and the JSX (rules-of-hooks). Both caught by lint,
+both fixed before ship.
