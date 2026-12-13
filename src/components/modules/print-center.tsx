@@ -399,7 +399,7 @@ export default function PrintCenterModule() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v === 'PRINTED' || v === 'ALL' ? v : 'PENDING')}>
-          <SelectTrigger className="w-[150px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-[180px] bg-background" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="PENDING">Waiting to print</SelectItem>
             <SelectItem value="PRINTED">Printed history</SelectItem>
