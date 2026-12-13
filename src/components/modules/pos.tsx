@@ -1097,7 +1097,8 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             <p className="mt-0.5 text-gold-800/90">The main shop can print it (with the other shops&rsquo; receipts) from the Receipt Print Center — or print it here if a printer is connected.</p>
           </div>
         )}
-        <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
+        {/* maxWidth follows the terminal's configured paper width (Settings → Devices). */}
+        <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: `${pcfg.paper}mm` }}>
           <div className="text-center">
             <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />
             <p className="font-bold text-sm">{sale.org.name}</p>

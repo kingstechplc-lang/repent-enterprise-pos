@@ -300,34 +300,122 @@ export async function printLabelsRaw(label: LabelPrintData, copies: number, opts
 // Browser-print transport (styled HTML through the system print dialog)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Browser-print transport (styled HTML through the system print dialog)
+// ---------------------------------------------------------------------------
+
+const PX_TO_MM = 25.4 / 96;
+/** Chromium caps custom paper at ~200 in (~5080 mm); stay safely below. */
+const MAX_ROLL_PAGE_MM = 4400;
+
+/** Wait for every image in the iframe document to load + decode, so the logo
+ *  never races the print dialog (a half-loaded image prints blank). */
+function waitFrameImages(idoc: Document, timeoutMs = 4000): Promise<void> {
+  const imgs = Array.from(idoc.images);
+  return Promise.all(
+    imgs.map((img) => {
+      if (img.complete && img.naturalWidth > 0) {
+        return typeof img.decode === 'function' ? img.decode().catch(() => undefined) : Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => { if (!settled) { settled = true; clearTimeout(t); resolve(); } };
+        const t = setTimeout(done, timeoutMs);
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      });
+    }),
+  ).then(() => undefined);
+}
+
+/** Point the iframe's #pp-page rule at a concrete thermal page size.
+ *  `@page { size: 80mm auto }` is INVALID CSS (a length cannot mix with the
+ *  auto keyword), so browsers drop it and the printout silently falls back to
+ *  A4/Letter — the exact "receipts print A4-sized" bug. Two explicit lengths
+ *  (paper width x measured content height) are valid and produce a true
+ *  thermal-width page on roll media, PDF and preview alike. */
+function setFramePageRule(idoc: Document, paper: number, heightMm: number): void {
+  const el = idoc.getElementById('pp-page');
+  if (el) el.textContent = `@page { size: ${paper}mm ${Math.ceil(heightMm)}mm; margin: 0; }`;
+}
+
 /**
- * Print a standalone HTML document (receipt test slip, label sheets…) through
- * a hidden iframe, isolated from the app’s print CSS. Width in mm for thermal
- * rolls; omit for A4 sheets.
+ * Print a standalone HTML document (receipts, test slip, label sheets…)
+ * through a hidden iframe, isolated from the app’s print CSS.
+ * - widthMm: thermal roll printing. The iframe is laid out at that exact
+ *   width, its content is measured, and a valid `size: <w>mm <h>mm` @page
+ *   rule is injected before printing. Documents built of `.unit` blocks
+ *   (batch receipts) that exceed the printer-safe page ceiling are printed
+ *   as consecutive documents — window.print() blocks until each dialog is
+ *   dismissed, so they stream one after another.
+ * - omit widthMm for A4 sheets.
  */
 export function browserPrintHtml(html: string, opts: { widthMm?: number; landscape?: boolean } = {}): void {
   if (typeof window === 'undefined') return;
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  // Real paper width (not 0px) so the document lays out exactly as it will
+  // print and the height measurement below is faithful.
+  iframe.style.cssText =
+    `position:fixed;right:0;bottom:0;border:0;visibility:hidden;` +
+    `width:${opts.widthMm ?? 210}mm;height:0;`;
   document.body.appendChild(iframe);
   const page = opts.widthMm
-    ? `@page { size: ${opts.widthMm}mm auto; margin: 2mm; }`
+    ? '@page { margin: 0; }' // size is set from the measured content, below
     : `@page { size: A4 ${opts.landscape ? 'landscape' : 'portrait'}; margin: 8mm; }`;
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><style>
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><style id="pp-page">
     ${page}
+  </style><style>
     html, body { margin: 0; padding: 0; background: #fff; }
     body { font-family: ui-monospace, 'Courier New', monospace; color: #000; font-size: 12px; line-height: 1.35; }
     img, svg { max-width: 100%; }
   </style></head><body>${html}</body></html>`;
   const cleanup = () => { window.setTimeout(() => iframe.remove(), 60_000); };
+
   iframe.onload = () => {
-    try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } finally {
+    const win = iframe.contentWindow;
+    const idoc = iframe.contentDocument;
+    if (!win || !idoc) { cleanup(); return; }
+    void (async () => {
+      await waitFrameImages(idoc);
+      if (opts.widthMm) {
+        const paper = opts.widthMm;
+        const measure = (el: HTMLElement) => Math.ceil(el.offsetHeight * PX_TO_MM);
+        // Documents opt into chunkable units (batch receipts + cut lines);
+        // anything else prints as one measured page.
+        const units = Array.from(idoc.querySelectorAll<HTMLElement>('.unit'));
+        if (units.length === 0) {
+          const h = Math.max(paper, Math.min(MAX_ROLL_PAGE_MM, measure(idoc.body) + 1));
+          setFramePageRule(idoc, paper, h);
+        } else {
+          const heights = units.map(measure);
+          const total = heights.reduce((a, b) => a + b, 0);
+          if (total <= MAX_ROLL_PAGE_MM) {
+            setFramePageRule(idoc, paper, Math.max(paper, total + 1));
+          } else {
+            // Huge batch: split into consecutive chunks, each a valid page.
+            let i = 0;
+            while (i < units.length) {
+              let acc = 0;
+              const start = i;
+              while (i < units.length && (acc === 0 || acc + heights[i]! <= MAX_ROLL_PAGE_MM)) {
+                acc += heights[i]!;
+                i += 1;
+              }
+              units.forEach((u, idx) => { u.style.display = idx >= start && idx < i ? '' : 'none'; });
+              setFramePageRule(idoc, paper, Math.max(paper, acc + 1));
+              win.print();
+            }
+            units.forEach((u) => { u.style.display = ''; });
+            cleanup();
+            return;
+          }
+        }
+      }
+      win.focus();
+      win.print();
       cleanup();
-    }
+    })();
   };
   iframe.srcdoc = doc;
 }

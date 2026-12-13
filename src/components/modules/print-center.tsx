@@ -17,6 +17,7 @@ import {
   PageHeader, DataTable, Badge2, Money, StatCard, EmptyState, formatDate, type Column,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -112,11 +113,15 @@ function receiptHtml(r: ReceiptPayload, symbol: string, paper: 58 | 80): string 
   </div>`;
 }
 
-const BATCH_STYLE = `
-  .receipt { width: 96%; margin: 0 auto; font-size: 12px; line-height: 1.4; }
+// Styles for the thermal roll: every receipt sits at the CONFIGURED paper width
+// (58/80 mm) — browserPrintHtml() then emits a valid
+// `@page { size: <paper>mm <measured>mm }` rule so the printout is truly
+// thermal-sized, never an A4 sheet with a narrow strip on it.
+const batchStyle = (paper: 58 | 80): string => `
+  .receipt { width: ${paper}mm; box-sizing: border-box; padding: 1mm 2mm 3mm; margin: 0 auto; font-size: ${paper === 58 ? 11 : 12}px; line-height: 1.4; }
   .head { text-align: center; }
-  .head img { height: 13mm; }
-  .org { font-size: 14px; font-weight: 700; text-transform: uppercase; }
+  .head img { height: ${paper === 58 ? 10 : 13}mm; }
+  .org { font-size: ${paper === 58 ? 12 : 14}px; font-weight: 700; text-transform: uppercase; }
   .rule { border-top: 1px dashed #000; margin: 4px 0; }
   table { width: 100%; border-collapse: collapse; }
   td { vertical-align: top; padding: 1px 0; }
@@ -124,13 +129,18 @@ const BATCH_STYLE = `
   .sub { display: block; font-size: 10px; color: #444; }
   .amt { text-align: right; white-space: nowrap; }
   .foot { text-align: center; font-size: 10px; margin-top: 1px; }
-  .cut { border-top: 1.5px dashed #000; margin: 5mm 0; text-align: center; font-size: 10px; color: #555; padding-top: 2mm; }
+  .cut { border-top: 1.5px dashed #000; margin: 5mm 2mm 0; text-align: center; font-size: 10px; color: #555; padding-top: 2mm; }
 `;
 
+const CUT_LINE = '<div class="cut">&#9986; &mdash; cut here &mdash; &#9986;</div>';
+
 function batchHtml(receipts: ReceiptPayload[], symbol: string, paper: 58 | 80): string {
-  return `<style>${BATCH_STYLE}</style>` + receipts
-    .map((r) => receiptHtml(r, symbol, paper))
-    .join('<div class="cut">&#9986; &mdash; cut here &mdash; &#9986;</div>');
+  // Each receipt (plus its trailing cut line) is wrapped in a .unit —
+  // browserPrintHtml() measures units and chunks oversized batches at these
+  // boundaries, so a cut line is never orphaned from its receipt.
+  return `<style>${batchStyle(paper)}</style>` + receipts
+    .map((r, i) => `<div class="unit">${receiptHtml(r, symbol, paper)}${i < receipts.length - 1 ? CUT_LINE : ''}</div>`)
+    .join('');
 }
 
 /** Map a queue receipt payload onto the raw ESC/POS document shape. */
@@ -159,6 +169,8 @@ export default function PrintCenterModule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  // Receipts ticked for a SPECIFIC print — print exactly these, not the whole queue.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
   const shopLocked = !!user?.storefrontId;
   const ccy = org?.currencySymbol ?? 'GH₵';
@@ -198,6 +210,22 @@ export default function PrintCenterModule() {
     const times = pendingItems.map((i) => new Date(i.createdAt).getTime()).sort((a, b) => a - b);
     return times.length > 0 ? new Date(times[0]) : null;
   }, [pendingItems]);
+
+  // Rows printable in the CURRENT view (receipt data present, sale not voided).
+  const printableIn = useMemo(
+    () => items.filter((i) => !!i.sale.receipt && i.sale.status !== 'VOID'),
+    [items],
+  );
+  const allInSelected = printableIn.length > 0 && printableIn.every((i) => selected.has(i.id));
+  const toggleOne = (id: string) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setSelected(allInSelected ? new Set() : new Set(printableIn.map((i) => i.id)));
+
+  // Filters change the rows on screen — never keep a stale selection across views.
+  useEffect(() => { setSelected(new Set()); }, [statusFilter, shopFilter]);
 
   const markPrinted = async (ids: string[]) => {
     try {
@@ -268,9 +296,30 @@ export default function PrintCenterModule() {
     }
   };
 
+  /** Print exactly the ticked receipts — the specific print the queue is for. */
+  const printSelected = async () => {
+    const batch = items.filter((i) => selected.has(i.id));
+    if (batch.length === 0) return;
+    await printItems(batch);
+    setSelected(new Set());
+  };
+
   const methodLabel = pcfg.method === 'browser' ? 'Browser print dialog' : pcfg.method === 'webusb' ? 'USB thermal printer' : `Local bridge → ${pcfg.bridgeHost || '127.0.0.1'}:${pcfg.bridgePort}`;
 
   const columns: Column<QueueItem>[] = [
+    {
+      key: 'select',
+      header: '',
+      className: 'w-10 pr-0',
+      render: (i) => (i.sale.receipt && i.sale.status !== 'VOID' ? (
+        <Checkbox
+          checked={selected.has(i.id)}
+          disabled={printing}
+          onCheckedChange={() => toggleOne(i.id)}
+          aria-label={`Select receipt ${i.sale.code} for printing`}
+        />
+      ) : null),
+    },
     {
       key: 'receipt',
       header: 'Receipt',
@@ -363,14 +412,27 @@ export default function PrintCenterModule() {
           ? 'Your shop has no receipt printer of its own — completed sales wait here. When a printer is connected, print them in one batch.'
           : 'One thermal printer for the whole business — shops without their own printer queue every receipt here. Print them in one batch, anytime; shops that later connect a printer can drain their own queue too.'}
         actions={(
-          <Button
-            onClick={() => { void printAllPending(); }}
-            disabled={printing || (pendingItems.length === 0 && totalPending === 0)}
-            className="bg-navy-800 hover:bg-navy-900 text-white"
-          >
-            {printing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Printer className="h-4 w-4 mr-1.5" />}
-            Print all pending{totalPending > 0 ? ` (${totalPending})` : ''}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selected.size > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => { void printSelected(); }}
+                disabled={printing}
+                className="border-navy-300 text-navy-900 hover:bg-navy-50"
+              >
+                {printing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Printer className="h-4 w-4 mr-1.5" />}
+                Print selected ({selected.size})
+              </Button>
+            )}
+            <Button
+              onClick={() => { void printAllPending(); }}
+              disabled={printing || (pendingItems.length === 0 && totalPending === 0)}
+              className="bg-navy-800 hover:bg-navy-900 text-white"
+            >
+              {printing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Printer className="h-4 w-4 mr-1.5" />}
+              Print all pending{totalPending > 0 ? ` (${totalPending})` : ''}
+            </Button>
+          </div>
         )}
       />
 
@@ -429,6 +491,17 @@ export default function PrintCenterModule() {
             ))}
           </div>
         )}
+        {printableIn.length > 0 && (
+          <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
+            <Checkbox
+              checked={allInSelected}
+              onCheckedChange={toggleAll}
+              disabled={printing}
+              aria-label="Select every printable receipt in view"
+            />
+            {allInSelected ? 'Deselect all' : `Select all ${printableIn.length}`}
+          </label>
+        )}
         <Button variant="ghost" size="sm" onClick={() => { void load(); }} disabled={loading} className="ml-auto">
           <Loader2 className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </Button>
@@ -454,7 +527,7 @@ export default function PrintCenterModule() {
       <div className="mt-4 flex items-start gap-2 text-xs text-muted-foreground max-w-3xl">
         <Scissors className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden />
         <p>
-          Batch printing sends one document with a dashed cut line between receipts — cut the roll there after printing.
+          Tick receipts to print a specific selection — or print everything waiting in one document with dashed cut lines between receipts; cut the roll there after printing.
           Printed receipts stay in the history and can be reprinted anytime. Set a shop&rsquo;s mode in
           <span className="font-medium"> Administration → Storefronts &amp; Shops → Receipt printing</span>.
         </p>

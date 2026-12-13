@@ -916,10 +916,13 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
               {/* Masthead — official emblem + organization identity + trip code */}
               <div className="flex items-center gap-4 border-b-4 border-double border-slate-800 pb-3">
                 <div className="h-[72px] w-[104px] shrink-0 rounded-md border border-slate-300 bg-white p-1.5">
+                  {/* loading="eager" — the sheet is parked off-screen, so a lazy
+                      image is never fetched and the logo printed blank. */}
                   <Image
                     src="/brand/logo-emblem-640.png"
                     alt={org?.name ?? 'Repent Enterprise'}
                     width={640} height={370}
+                    loading="eager"
                     className="h-full w-full object-contain"
                   />
                 </div>
