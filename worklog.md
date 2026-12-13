@@ -1165,3 +1165,76 @@ before the fix this render was blank. VLM QA on the rasterised sheet: PASS
 Lesson: `display:none` ≠ `visibility:hidden` — when injecting a print host, it
 must re-enable BOTH against whatever global print rules exist; and verify print
 fixes with a real print-media render (pdf + text extraction), not DOM checks.
+
+## Task 37 — Branded outreach manifest + centralized receipt printing (commits 4245283, 36b5900)
+
+User ask: (a) "Ensure you capture the logo on the outreach print manifest.
+Improve on the print output."; (b) "Add a centralized receipt printing. Where
+the main shop could print out for the other shops in case there's only one pos
+thermal receipt printer. They can still print their receipts when printer
+connects." (cost effectiveness).
+
+### A. Manifest print output upgrade
+- Branded masthead: official emblem (logo-emblem-640) in a bordered box, org
+  identity block, prominent trip code + status on the right.
+- Structured meta grid (destination / vehicle / team / loading from / created
+  / cash float), zebra stock table with light print-safe header + emphasized
+  TOTAL LOADED row, total-load-value summary box, notes/reconciliation line,
+  THREE signature lines with date slots, KINGTECH footer.
+- printSheet(): `@page { size: A4; margin: 10mm }` — injected on demand and
+  removed on cleanup (a persistent @page would leak into 80 mm thermal
+  receipt prints; @page cannot be scoped by selector).
+- Verified via print-media PDF render: logo rasterizes into the sheet, text
+  extraction complete, VLM QA PASS (masthead/meta/table/signatures/footer).
+
+### B. Centralized receipt printing (one thermal printer, many shops)
+- **Storefront.receiptPrinting**: DIRECT (own printer, default) | CENTRAL
+  (no printer — receipts queue). Select in the shop dialog, "Receipts" column
+  badge in the shops table (Print at shop / Central queue).
+- **ReceiptQueueItem** model (saleId unique, PENDING→PRINTED, printedAt/By):
+  POS checkout queues every completed sale of a CENTRAL shop ATOMICALLY with
+  the sale (offline-synced sales too — same route, clientRef-idempotent;
+  replays report the queue state back).
+- POS: skips auto-print for CENTRAL shops, toast + gold banner on the receipt
+  view ("No printer at this shop — receipt RCP-xxxx is queued").
+- **Receipt Print Center** module (nav: Sales → Receipt Print Center):
+  colored KPI cards (pending + oldest age, shops on central printing, in view,
+  this terminal's printer method), per-shop waiting chips (click → filter),
+  status/shop filters with 60 s auto-refresh, single print / reprint / mark
+  printed, and **Print all pending**: ONE document with ✂ cut lines between
+  receipts via the isolated thermal iframe (browser method) or sequential
+  ESC/POS streams (USB/bridge) — then marks the batch printed (audit-logged).
+  Printed receipts stay in history for reprints.
+- **GET/POST /api/print-queue** (permission sales.view): shop-bound cashiers
+  see only their own shop's queue, branch staff their branch, org-wide users
+  every branch (that is the point of a central printer). POST is idempotent
+  (only PENDING items flip).
+- Also fixed in passing: storefronts PATCH response built category ids the
+  update query never selected (pre-existing), a Promise|null onConfirm pattern
+  in storefronts, and the queue status filter label truncated at 150 px
+  (→180 px).
+
+### E2E (production, deployments 4245283 + 36b5900 READY, live Neon — schema
+auto-pushed by the Vercel build)
+Storefronts: switched Tepa Provisions Shop to CENTRAL via the real dialog,
+badge flipped, restored to DIRECT after testing (hygiene). POS at that shop:
+register opened → Key Soap GH₵ 5.00 cash → checkout 200, receipt view showed
+the "queued for central printing" banner, no auto-print. Second sale via
+direct API (RCP-000023, queuedForCentralPrinting: true) — the UI attempt on
+Gino Tomato legitimately failed (all 60 units sit in expired batches →
+INSUFFICIENT_STOCK, write-off needed). Print Center: 2 pending rows with
+shop/branch/cashier/amount, waiting chip "Tepa Provisions Shop 2"; Print all
+pending → batch iframe doc verified (both receipt codes, cut lines, logo, org,
+soap line, KINGTECH footer) → both items flipped PRINTED (printedBy
+Administrator) → pending view auto-refreshed to the empty state → Printed
+history with reprint buttons. Manifest on OTR-000005: logo img in DOM,
+meta labels + 3 signature lines present; print-media PDF text complete;
+VLM PASS. Mobile 390×844: Print Center PASS, zero horizontal overflow.
+Desktop final PASS after the filter-width fix. Console: no errors.
+
+Finding for the backlog (pre-existing, not fixed here): OPENING A REGISTER
+resets the header branch/shop filters mid-flow (refreshSession restores
+defaults) — a sale started right after can then 403 on mixed context (Kasoa
+branch + Tepa shop). Workaround: re-select branch/shop after opening the
+register. Worth a dedicated fix (keep the POS boot context stable or block
+the header reset while the POS has a cart).
