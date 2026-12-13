@@ -13,6 +13,7 @@ const patchSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120).optional(),
   categoryIds: z.array(z.string()).max(200).optional(),
   isActive: z.boolean().optional(),
+  receiptPrinting: z.enum(['DIRECT', 'CENTRAL']).optional(),
 });
 
 export const PATCH = route({ permission: 'storefronts.manage' }, async (ctx) => {
@@ -62,11 +63,12 @@ export const PATCH = route({ permission: 'storefronts.manage' }, async (ctx) => 
           ...(input.name ? { name: input.name } : {}),
           ...(input.code ? { code: input.code } : {}),
           ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+          ...(input.receiptPrinting ? { receiptPrinting: input.receiptPrinting } : {}),
           ...(categoryIds !== null
             ? { categories: { set: categoryIds.map((id) => ({ id })) } }
             : {}),
         },
-        include: { branch: { select: { name: true } }, categories: { select: { name: true } } },
+        include: { branch: { select: { name: true } }, categories: { select: { id: true, name: true } } },
       });
       return sf;
     });
@@ -82,6 +84,7 @@ export const PATCH = route({ permission: 'storefronts.manage' }, async (ctx) => 
 
     return {
       id: updated.id, code: updated.code, name: updated.name, isActive: updated.isActive,
+      receiptPrinting: updated.receiptPrinting,
       branchId: existing.branchId, branchName: existing.branch.name,
       categoryIds: updated.categories.map((c) => c.id),
       categoryNames: updated.categories.map((c) => c.name),

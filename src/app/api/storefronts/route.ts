@@ -79,6 +79,7 @@ export const GET = route({ permission: 'storefronts.view' }, async (ctx) => {
       code: sf.code,
       name: sf.name,
       isActive: sf.isActive,
+      receiptPrinting: sf.receiptPrinting,
       branchId: sf.branch.id,
       branchName: sf.branch.name,
       categoryIds: sf.categories.map((c) => c.id),
@@ -102,6 +103,7 @@ const createSchema = z.object({
     .regex(/^[A-Z0-9-]+$/, 'Code must be UPPERCASE letters, numbers and dashes (e.g. TEP-PROV).'),
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120),
   categoryIds: z.array(z.string()).max(200).default([]),
+  receiptPrinting: z.enum(['DIRECT', 'CENTRAL']).default('DIRECT'),
   provisionLocation: z.boolean().default(true),
   provisionRegister: z.boolean().default(true),
 });
@@ -135,6 +137,7 @@ export const POST = route({ permission: 'storefronts.manage' }, async (ctx) => {
           code: input.code,
           name: input.name,
           isActive: true,
+          receiptPrinting: input.receiptPrinting,
           ...(categoryIds.length > 0 ? { categories: { connect: categoryIds.map((id) => ({ id })) } } : {}),
         },
       });

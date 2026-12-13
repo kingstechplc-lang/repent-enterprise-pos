@@ -81,6 +81,7 @@ model Organization {
   parkedSales       ParkedSale[]
   aiConversations   AiConversation[]
   aiImages          AiImage[]
+  receiptQueueItems ReceiptQueueItem[]
 }
 
 model Counter {
@@ -148,6 +149,11 @@ model Storefront {
   code      String
   name      String
   isActive  Boolean  @default(true)
+  // Receipt printing strategy for this shop: DIRECT = it has its own thermal
+  // printer (receipts print at the till), CENTRAL = no printer — every
+  // completed sale is queued in the Receipt Print Center so the main shop
+  // (or this shop itself, once a printer connects) can print them.
+  receiptPrinting String @default("DIRECT") // DIRECT | CENTRAL
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -237,6 +243,7 @@ model User {
   sessions                  Session[]
   auditLogs                 AuditLog[]
   saleUsers                 Sale[]
+  printedReceipts           ReceiptQueueItem[]   @relation("PrintedReceipts")
   registerSessions          RegisterSession[]
   cashMovements             CashMovement[]
   saleReturns               SaleReturn[]           @relation("ReturnBy")
@@ -889,6 +896,7 @@ model Sale {
   storefrontId        String? // the shop where this sale was made
   storefront          Storefront?          @relation(fields: [storefrontId], references: [id], onDelete: SetNull)
   registerSession     RegisterSession?     @relation(fields: [registerSessionId], references: [id], onDelete: SetNull)
+  receiptQueueItem    ReceiptQueueItem?    @relation("SaleReceiptQueue")
   user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   customer            Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   invoice             Invoice?             @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
@@ -926,6 +934,32 @@ model SaleLine {
   variant     ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
   batch       StockBatch?      @relation(fields: [batchId], references: [id], onDelete: SetNull)
   returnLines SaleReturnLine[]
+}
+
+// =====================================================================
+// Centralized receipt printing — one thermal printer for the whole business
+// =====================================================================
+// Shops without a receipt printer (Storefront.receiptPrinting = CENTRAL) queue
+// every completed sale here. The main shop's Receipt Print Center prints them
+// in one batch (and marks them printed); a shop that later connects its own
+// printer can drain its own pending receipts the same way.
+model ReceiptQueueItem {
+  id           String    @id @default(cuid())
+  orgId        String
+  branchId     String
+  saleId       String    @unique
+  storefrontId String? // the shop that recorded the sale
+  status       String    @default("PENDING") // PENDING | PRINTED
+  createdAt    DateTime  @default(now())
+  printedAt    DateTime?
+  printedById  String?
+
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  sale       Sale         @relation("SaleReceiptQueue", fields: [saleId], references: [id], onDelete: Cascade)
+  printedBy  User?        @relation("PrintedReceipts", fields: [printedById], references: [id], onDelete: SetNull)
+
+  @@index([orgId, status, createdAt])
+  @@index([orgId, storefrontId, status])
 }
 
 // method: CASH | CARD | MOMO | BANK | CREDIT | LOYALTY ; status: CONFIRMED | PENDING_VERIFICATION

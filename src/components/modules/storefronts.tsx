@@ -25,6 +25,7 @@ import {
 
 type ShopRow = {
   id: string; code: string; name: string; isActive: boolean;
+  receiptPrinting: 'DIRECT' | 'CENTRAL';
   branchId: string; branchName: string;
   categoryIds: string[]; categoryNames: string[];
   staffCount: number; locationCount: number; registerCount: number;
@@ -64,6 +65,7 @@ function ShopFormDialog({ open, onOpenChange, editing, branches, onSaved }: {
   const [branchId, setBranchId] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [receiptPrinting, setReceiptPrinting] = useState<'DIRECT' | 'CENTRAL'>('DIRECT');
   const [allCats, setAllCats] = useState(true);
   const [cats, setCats] = useState<Set<string>>(new Set());
   const [provisionLocation, setProvisionLocation] = useState(true);
@@ -76,12 +78,14 @@ function ShopFormDialog({ open, onOpenChange, editing, branches, onSaved }: {
       setBranchId(editing.branchId);
       setCode(editing.code);
       setName(editing.name);
+      setReceiptPrinting(editing.receiptPrinting);
       setAllCats(editing.categoryIds.length === 0);
       setCats(new Set(editing.categoryIds));
       setProvisionLocation(true); setProvisionRegister(true);
     } else {
       setBranchId(user?.branchId ?? branches[0]?.id ?? '');
       setCode(''); setName('');
+      setReceiptPrinting('DIRECT');
       setAllCats(false); setCats(new Set());
       setProvisionLocation(true); setProvisionRegister(true);
     }
@@ -111,12 +115,14 @@ function ShopFormDialog({ open, onOpenChange, editing, branches, onSaved }: {
         await apiPatch(`/api/storefronts/${editing.id}`, {
           ...(name !== editing.name ? { name: name.trim() } : {}),
           ...(code !== editing.code ? { code: code.trim().toUpperCase() } : {}),
+          ...(receiptPrinting !== editing.receiptPrinting ? { receiptPrinting } : {}),
           categoryIds: allCats ? [] : [...cats],
         });
         toast({ title: 'Shop updated', description: `${name.trim()} saved. Cashiers see the new catalog on their next POS load.` });
       } else {
         await apiPost('/api/storefronts', {
           branchId, code: code.trim().toUpperCase(), name: name.trim(),
+          receiptPrinting,
           categoryIds: allCats ? [] : [...cats],
           provisionLocation, provisionRegister,
         });
@@ -166,6 +172,20 @@ function ShopFormDialog({ open, onOpenChange, editing, branches, onSaved }: {
         </div>
         <Field label="Shop name" required hint="Shown to cashiers and on shop reports — e.g. “Tepa Provisions Shop”.">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tepa Provisions Shop" maxLength={120} />
+        </Field>
+
+        {/* Receipt printing — own thermal printer or the central queue */}
+        <Field
+          label="Receipt printing"
+          hint="Shops without their own thermal printer queue every receipt in the Receipt Print Center, so the main shop can print them in one batch — switch back once a printer is connected."
+        >
+          <Select value={receiptPrinting} onValueChange={(v) => setReceiptPrinting(v === 'CENTRAL' ? 'CENTRAL' : 'DIRECT')}>
+            <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="DIRECT">Own thermal printer — print at the till</SelectItem>
+              <SelectItem value="CENTRAL">No printer — queue for the main shop to print</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
 
         {/* Catalog — which categories this shop sells */}
@@ -344,6 +364,14 @@ export default function StorefrontsModule() {
     },
     { key: 'branch', header: 'Branch', className: 'hidden md:table-cell', render: (s) => <span className="text-sm">{s.branchName}</span> },
     {
+      key: 'receipts',
+      header: 'Receipts',
+      className: 'hidden xl:table-cell',
+      render: (s) => s.receiptPrinting === 'CENTRAL'
+        ? <Badge2 tone="gold">Central queue</Badge2>
+        : <Badge2 tone="slate">Print at shop</Badge2>,
+    },
+    {
       key: 'categories',
       header: 'Catalog',
       className: 'hidden lg:table-cell max-w-[280px]',
@@ -440,7 +468,7 @@ export default function StorefrontsModule() {
           : 'The shop becomes selectable again for staff assignment and POS context.'}
         confirmLabel={confirmToggle?.isActive ? 'Deactivate' : 'Reactivate'}
         destructive={!!confirmToggle?.isActive}
-        onConfirm={() => confirmToggle && toggleActive(confirmToggle)}
+        onConfirm={() => { if (confirmToggle) void toggleActive(confirmToggle); }}
       />
 
       {canManage && !shopBound && list.items.length > 0 && (

@@ -100,6 +100,10 @@ export function printSheet(srcId: string): void {
 
   const HOST_ID = 'sheet-print-host';
   const STYLE_ID = 'sheet-print-host-style';
+  // @page cannot be scoped by selector, so a persistent A4 rule would leak
+  // into the 80 mm thermal receipt prints. Injected here and removed in the
+  // cleanup below — it only exists while this A4 sheet is printing.
+  const PAGE_STYLE_ID = 'sheet-print-page-style';
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
@@ -135,12 +139,19 @@ export function printSheet(srcId: string): void {
   }
   host.replaceChildren(src.cloneNode(true));
   document.body.classList.add('sheet-printing');
+  if (!document.getElementById(PAGE_STYLE_ID)) {
+    const pageStyle = document.createElement('style');
+    pageStyle.id = PAGE_STYLE_ID;
+    pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+    document.head.appendChild(pageStyle);
+  }
 
   let done = false;
   const cleanup = () => {
     if (done) return;
     done = true;
     document.body.classList.remove('sheet-printing');
+    document.getElementById(PAGE_STYLE_ID)?.remove();
     host!.replaceChildren();
     window.removeEventListener('afterprint', cleanup);
   };

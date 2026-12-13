@@ -24,6 +24,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   pos: React.lazy(() => import('@/components/modules/pos')),
   outreach: React.lazy(() => import('@/components/modules/outreach')),
   sales: React.lazy(() => import('@/components/modules/sales')),
+  'print-center': React.lazy(() => import('@/components/modules/print-center')),
   returns: React.lazy(() => import('@/components/modules/returns')),
   payments: React.lazy(() => import('@/components/modules/payments')),
   products: React.lazy(() => import('@/components/modules/products')),

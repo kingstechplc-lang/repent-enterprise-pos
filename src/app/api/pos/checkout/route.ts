@@ -49,9 +49,16 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
   // Shop (storefront) context: shop-bound cashiers are ALWAYS their own shop;
   // managers may pass the shop they are currently operating.
   const sf = await resolveStorefront(ctx.user, branchId, input.storefrontId ?? null);
-  const sfCategories = sf
-    ? (await db.storefront.findUnique({ where: { id: sf.id }, select: { categories: { select: { id: true, name: true } } } }))?.categories ?? []
+  // Receipt printing mode of the shop (DIRECT = own printer / CENTRAL = queue
+  // for the Receipt Print Center) — captured with the category fetch.
+  const sfRow = sf
+    ? await db.storefront.findUnique({
+        where: { id: sf.id },
+        select: { receiptPrinting: true, categories: { select: { id: true, name: true } } },
+      })
     : null;
+  const centralPrinting = sfRow?.receiptPrinting === 'CENTRAL';
+  const sfCategories = sf ? sfRow?.categories ?? [] : null;
 
   // ---- Idempotency: replay-safe offline sync ----
   if (input.clientRef) {
@@ -59,7 +66,10 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       where: { clientRef: input.clientRef },
       include: { lines: true, payments: true, branch: true, customer: true },
     });
-    if (existing) return { replayed: true, sale: existing };
+    if (existing) {
+      const queued = await db.receiptQueueItem.findUnique({ where: { saleId: existing.id } });
+      return { replayed: true, sale: existing, queuedForCentralPrinting: !!queued };
+    }
   }
 
   const offline = !!ctx.searchParams.get('offline');
@@ -322,6 +332,16 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       include: { lines: true, payments: true },
     });
 
+    // ---- Central receipt printing ----
+    // This shop has no thermal printer: the receipt is queued so the main
+    // shop (or this shop once a printer connects) can print it from the
+    // Receipt Print Center. Atomic with the sale.
+    if (centralPrinting) {
+      await tx.receiptQueueItem.create({
+        data: { orgId, branchId, saleId: sale.id, storefrontId: sf!.id },
+      });
+    }
+
     // ---- Stock movements (FEFO batches; multi-location deduction) ----
     for (const line of lines) {
       const p = productMap.get(line.productId)!;
@@ -441,12 +461,13 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     return {
       replayed: false,
       sale: { ...saved, org: { name: org.name, receiptFooter: org.receiptFooter, currencySymbol: org.currencySymbol, taxInclusive: org.taxInclusive }, pointsEarned },
+      queuedForCentralPrinting: centralPrinting,
     };
   }, { timeout: 30000 });
 
   await audit({
     orgId, branchId, userId, action: 'sale.completed', entityType: 'Sale', entityId: result.sale.id,
-    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null },
+    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null, centralPrinting },
   });
 
   return result;

@@ -100,6 +100,7 @@ export default function POSModule() {
 
   const [payOpen, setPayOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [receiptQueued, setReceiptQueued] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
   const [parkedList, setParkedList] = useState<any[]>([]);
@@ -316,13 +317,16 @@ export default function POSModule() {
     };
     try {
       if (online) {
-        const res = await apiPost<{ replayed: boolean; sale: any }>('/api/pos/checkout', payload);
+        const res = await apiPost<{ replayed: boolean; sale: any; queuedForCentralPrinting?: boolean }>('/api/pos/checkout', payload);
         setReceipt(res.sale);
+        setReceiptQueued(!!res.queuedForCentralPrinting);
         // Peripheral auto-actions (Settings → Devices): raw receipt print and
         // cash-drawer kick for USB/bridge printers; browser method prints the
-        // on-screen receipt through the system dialog.
+        // on-screen receipt through the system dialog. Shops on CENTRAL receipt
+        // printing never auto-print — their receipts wait in the Receipt Print
+        // Center for the main shop's printer.
         const dev = loadPrinterConfig();
-        if (dev.autoPrint) {
+        if (dev.autoPrint && !res.queuedForCentralPrinting) {
           if (dev.method === 'browser') {
             window.setTimeout(() => printReceipt(), 500);
           } else {
@@ -330,6 +334,11 @@ export default function POSModule() {
               if (!out.ok) toast({ title: 'Receipt printer', description: out.message, variant: 'destructive' });
             });
           }
+        } else if (res.queuedForCentralPrinting) {
+          toast({
+            title: 'Receipt queued for central printing',
+            description: 'This shop has no receipt printer — the Receipt Print Center will print it in one batch with the other shops\u2019 receipts.',
+          });
         }
         if (dev.method !== 'browser' && dev.openDrawerOnCash && payments.some((p) => p.method === 'CASH')) {
           void kickCashDrawer(dev).then((out) => {
@@ -680,7 +689,7 @@ export default function POSModule() {
       )}
 
       {/* Receipt dialog */}
-      {receipt && <ReceiptDialog sale={receipt} currencySymbol={boot.org.currencySymbol} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} currencySymbol={boot.org.currencySymbol} onClose={() => setReceipt(null)} />}
 
       {/* Park dialog */}
       <Dialog open={parkOpen} onOpenChange={setParkOpen}>
@@ -1055,7 +1064,7 @@ function PaymentDialog({
 }
 
 // ======================= Receipt dialog =======================
-function ReceiptDialog({ sale, currencySymbol, onClose }: { sale: ReceiptData; currencySymbol?: string; onClose: () => void }) {
+function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: ReceiptData; queued?: boolean; currencySymbol?: string; onClose: () => void }) {
   const [pcfg] = usePrinterConfig();
   const [printing, setPrinting] = useState(false);
   const { toast } = useToast();
@@ -1082,6 +1091,12 @@ function ReceiptDialog({ sale, currencySymbol, onClose }: { sale: ReceiptData; c
         />
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 pt-4 pb-8" style={{ scrollbarWidth: 'thin' }}>
+        {queued && (
+          <div className="mb-3 rounded-lg border border-gold-300 bg-gold-50/70 px-3 py-2.5 text-xs text-gold-900">
+            <p className="font-semibold flex items-center gap-1.5"><Printer className="h-3.5 w-3.5" /> No printer at this shop — receipt {sale.code} is queued</p>
+            <p className="mt-0.5 text-gold-800/90">The main shop can print it (with the other shops&rsquo; receipts) from the Receipt Print Center — or print it here if a printer is connected.</p>
+          </div>
+        )}
         <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: '80mm' }}>
           <div className="text-center">
             <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-1.5 h-12 w-auto" />

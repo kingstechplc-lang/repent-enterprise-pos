@@ -3,6 +3,7 @@
 // out to the people, sell/deliver in the field, return and reconcile.
 // Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { apiGet, apiPost, apiDelete, apiPatch, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
@@ -908,19 +909,55 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
               </div>
             )}
 
-            {/* Hidden A4 packing manifest — printed alone via printSheet(). */}
+            {/* Hidden A4 packing manifest — printed alone via printSheet().
+                Branded masthead (official emblem), meta grid, zebra stock table,
+                totals + float summary, signature block, KINGTECH footer. */}
             <div id="manifest-print" className="print-sheet absolute left-[-10000px] top-0 w-[794px] bg-white text-slate-900 p-2" aria-hidden>
-              <div className="border-b-4 border-double border-slate-800 pb-2 mb-3">
-                <p className="text-lg font-bold">{org?.name ?? 'Repent Enterprise'}</p>
-                <p className="text-sm font-semibold">Outreach Packing &amp; Loading Manifest — {t.code}</p>
-                <p className="text-xs text-slate-600">
-                  {t.destination}{t.vehiclePlate ? ` · Vehicle ${t.vehiclePlate}` : ''} · Team: {t.staff.name} · Loading from: {t.sourceLocation.name} · Created {formatDate(t.createdAt)}
-                </p>
+              {/* Masthead — official emblem + organization identity + trip code */}
+              <div className="flex items-center gap-4 border-b-4 border-double border-slate-800 pb-3">
+                <div className="h-[72px] w-[104px] shrink-0 rounded-md border border-slate-300 bg-white p-1.5">
+                  <Image
+                    src="/brand/logo-emblem-640.png"
+                    alt={org?.name ?? 'Repent Enterprise'}
+                    width={640} height={370}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xl font-extrabold uppercase tracking-wide leading-tight">{org?.name ?? 'Repent Enterprise'}</p>
+                  <p className="text-sm font-semibold text-slate-700">Outreach Packing &amp; Loading Manifest</p>
+                  <p className="text-xs text-slate-500">Prepared for the field team — verify every line before departure and on return.</p>
+                </div>
+                <div className="shrink-0 text-right border-l-2 border-slate-300 pl-4">
+                  <p className="text-2xl font-bold tracking-tight leading-none">{t.code}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 mt-1">
+                    {{ PLANNED: 'Planned', ACTIVE: 'Out in the field', RETURNED: 'Returned', COMPLETED: 'Completed', CANCELLED: 'Cancelled' }[t.status] ?? t.status}
+                  </p>
+                </div>
               </div>
-              <table className="w-full text-[11px]">
+
+              {/* Trip meta grid */}
+              <div className="grid grid-cols-3 gap-x-6 gap-y-1.5 border-b-2 border-slate-800 py-2.5">
+                {([
+                  ['Destination', t.destination],
+                  ['Vehicle', t.vehiclePlate ?? '—'],
+                  ['Team', t.staff.name],
+                  ['Loading from', t.sourceLocation.name],
+                  ['Created', formatDate(t.createdAt, true)],
+                  ['Cash float handed over', `${ccy} ${(t.cashFloat / 100).toFixed(2)}`],
+                ] as [string, string][]).map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+                    <p className="text-[12px] font-medium truncate">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Stock lines — zebra rows, print-safe light header */}
+              <table className="w-full text-[11px] mt-3 border-collapse">
                 <thead>
-                  <tr className="border-b-2 border-slate-800">
-                    <th className="px-1.5 py-1.5 font-bold text-left">#</th>
+                  <tr className="bg-slate-200 border-y-2 border-slate-800">
+                    <th className="px-1.5 py-1.5 font-bold text-left w-8">#</th>
                     <th className="px-1.5 py-1.5 font-bold text-left">Product</th>
                     <th className="px-1.5 py-1.5 font-bold text-left">SKU</th>
                     <th className="px-1.5 py-1.5 font-bold text-right">Qty loaded</th>
@@ -930,32 +967,51 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
                 </thead>
                 <tbody>
                   {t.lines.map((l, i) => (
-                    <tr key={l.id} className="border-b border-slate-200">
+                    <tr key={l.id} className="border-b border-slate-200 odd:bg-slate-50">
                       <td className="px-1.5 py-1.5">{i + 1}</td>
                       <td className="px-1.5 py-1.5">{l.productName}</td>
                       <td className="px-1.5 py-1.5">{l.sku}</td>
-                      <td className="px-1.5 py-1.5 text-right tabular-nums">{l.qtyLoaded}</td>
+                      <td className="px-1.5 py-1.5 text-right tabular-nums font-medium">{l.qtyLoaded}</td>
                       <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(l.unitPrice / 100).toFixed(2)}</td>
                       <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(l.unitPrice * l.qtyLoaded / 100).toFixed(2)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t-2 border-slate-800 font-bold">
-                    <td className="px-1.5 py-1.5" colSpan={3}>TOTAL</td>
+                  <tr className="border-t-2 border-slate-800 font-bold bg-slate-100">
+                    <td className="px-1.5 py-1.5" colSpan={3}>TOTAL LOADED</td>
                     <td className="px-1.5 py-1.5 text-right tabular-nums">{totalUnits}</td>
                     <td className="px-1.5 py-1.5" />
                     <td className="px-1.5 py-1.5 text-right tabular-nums">{ccy} {(t.lines.reduce((s, l) => s + l.unitPrice * l.qtyLoaded, 0) / 100).toFixed(2)}</td>
                   </tr>
                 </tbody>
               </table>
-              <p className="text-[11px] text-slate-700 mt-3">
-                Cash float handed to the team: {ccy} {(t.cashFloat / 100).toFixed(2)} · Note: {t.note ?? '—'}
-              </p>
-              <div className="flex gap-16 mt-10 pt-2">
-                <div className="flex-1"><div className="border-t border-slate-800 pt-1 text-[11px]">Team lead signature</div></div>
-                <div className="flex-1"><div className="border-t border-slate-800 pt-1 text-[11px]">Checked by (manager)</div></div>
+
+              {/* Summary — note + float on the left, load value box on the right */}
+              <div className="flex items-start justify-between gap-6 mt-3">
+                <div className="min-w-0 flex-1 text-[11px] leading-relaxed">
+                  <p><span className="font-semibold">Notes: </span>{t.note ?? '—'}</p>
+                  <p className="text-slate-600">The team carries the cash float above; all takings and unsold stock must be
+                    returned to {t.sourceLocation.name} and reconciled on the trip record.</p>
+                </div>
+                <div className="shrink-0 border-2 border-slate-800 rounded-md px-4 py-2 text-[11px]">
+                  <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Total load value</p>
+                  <p className="text-lg font-bold tabular-nums leading-tight">{ccy} {(t.lines.reduce((s, l) => s + l.unitPrice * l.qtyLoaded, 0) / 100).toFixed(2)}</p>
+                </div>
               </div>
+
+              {/* Signatures */}
+              <div className="flex gap-12 mt-14">
+                {['Team lead (received the load)', 'Checked by (manager)', 'Reconciled by (on return)'].map((label) => (
+                  <div key={label} className="flex-1">
+                    <div className="border-t border-slate-800 pt-1 flex items-baseline justify-between">
+                      <span className="text-[11px]">{label}</span>
+                      <span className="text-[10px] text-slate-500">date</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <p className="text-[10px] text-slate-500 mt-4 pt-2 border-t border-slate-300">
-                Printed {formatDate(new Date().toISOString())} by Repent Enterprise POS · Developed and Powered by KINGTECH PLC
+                Printed {formatDate(new Date().toISOString(), true)} by Repent Enterprise POS · Developed and Powered by KINGTECH PLC
               </p>
             </div>
           </div>
