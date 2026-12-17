@@ -36,7 +36,11 @@ export function GatewayReturn() {
   const { toast } = useToast();
   const [state, setState] = useState<ReturnState | null>(null);
   const [printing, setPrinting] = useState(false);
-  const reference = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('payref') : null;
+  // Captured ONCE per mount: the URL is scrubbed while processing, so reading it
+  // again on later renders would drop the reference and vanish the dialog.
+  const [reference] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('payref') : null
+  );
 
   useEffect(() => {
     if (!reference) return;
@@ -68,7 +72,6 @@ export function GatewayReturn() {
 
   if (!reference || !state) return null;
   const sale = state.phase === 'done' ? state.sale : null;
-
   const onPrint = async () => {
     if (!sale) return;
     if (pcfg.method === 'browser') { printReceipt(); return; }

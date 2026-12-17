@@ -127,6 +127,12 @@ export function AppShell() {
   const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, storefronts, activeStorefrontId, setActiveStorefront, view, setView, online, logout } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  // Captured ONCE: the hosted-checkout return (?payref=…) is scrubbed from the
+  // URL while processing — recomputing presence per render would unmount the
+  // result dialog mid-verification.
+  const [hasPayref] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('payref')
+  );
   // One-time probe: on branch-laptop installs (APP_MODE=local) badge the header
   // so staff can tell they are working against the local replica. Cloud hub → no badge.
   const [localTill, setLocalTill] = useState<{ codeTag: string | null } | null>(null);
@@ -198,10 +204,6 @@ export function AppShell() {
   if (!user) return <LoginScreen />;
 
   const ActiveModule = Modules[view] ?? Modules.dashboard;
-
-  // Hosted-checkout return (Paystack ?payref=…) — verified server-side before
-  // the result dialog renders, on top of whatever view is active.
-  const hasPayref = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('payref');
 
   // Desktop (lg+): fixed app shell — header, sidebar and footer stay in place;
   // only the main pane scrolls. Mobile keeps natural document scrolling.
