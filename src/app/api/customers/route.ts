@@ -59,7 +59,7 @@ export const GET = route({ permission: 'customers.view' }, async (ctx) => {
     where: {
       orgId,
       customerId: { in: customers.map((c) => c.id) },
-      status: { not: 'VOID' },
+      status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] },
     },
     _sum: { total: true },
   });

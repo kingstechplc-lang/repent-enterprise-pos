@@ -43,10 +43,10 @@ export const GET = route({ permission: 'integrations.manage' }, async (ctx) => {
 
   const providers: ProviderStatus[] = [
     providerStatus(
-      'payment_gateway',
-      'Payment Gateway (Card & Mobile Money)',
-      'Online card and MoMo payment collection at the POS.',
-      ['PAYMENT_GATEWAY_PROVIDER', 'PAYMENT_GATEWAY_BASE_URL', 'PAYMENT_GATEWAY_API_KEY', 'PAYMENT_GATEWAY_API_SECRET'],
+      'paystack',
+      'Paystack (Online Card & Mobile Money)',
+      'Gateway-verified MTN MoMo, Telecel Cash, AirtelTigo Money and card checkout at the POS (GHS).',
+      ['PAYSTACK_SECRET_KEY', 'NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY'],
     ),
     providerStatus(
       'sms',
@@ -70,6 +70,11 @@ export const GET = route({ permission: 'integrations.manage' }, async (ctx) => {
 
   return {
     providers,
+    paystackWebhook: {
+      path: '/api/payments/paystack/webhook',
+      signature: 'x-paystack-signature (HMAC-SHA512 of the raw body, keyed with PAYSTACK_WEBHOOK_SECRET when set — otherwise the secret key)',
+      registered: false, // flip when the live webhook is confirmed reachable
+    },
     accountingExport: {
       key: 'accounting_export',
       name: 'Accounting Data Export (CSV)',

@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from 
 import { LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal } from 'lucide-react';
 import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from './theme-toggle';
+import { GatewayReturn } from './gateway-return';
 
 // Module registry — each module is a self-contained view.
 const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
@@ -27,6 +28,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   'print-center': React.lazy(() => import('@/components/modules/print-center')),
   returns: React.lazy(() => import('@/components/modules/returns')),
   payments: React.lazy(() => import('@/components/modules/payments')),
+  'gateway-payments': React.lazy(() => import('@/components/modules/gateway-payments')),
   products: React.lazy(() => import('@/components/modules/products')),
   inventory: React.lazy(() => import('@/components/modules/inventory')),
   batches: React.lazy(() => import('@/components/modules/batches')),
@@ -197,6 +199,10 @@ export function AppShell() {
 
   const ActiveModule = Modules[view] ?? Modules.dashboard;
 
+  // Hosted-checkout return (Paystack ?payref=…) — verified server-side before
+  // the result dialog renders, on top of whatever view is active.
+  const hasPayref = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('payref');
+
   // Desktop (lg+): fixed app shell — header, sidebar and footer stay in place;
   // only the main pane scrolls. Mobile keeps natural document scrolling.
   return (
@@ -356,6 +362,9 @@ export function AppShell() {
           </Suspense>
         </main>
       </div>
+
+      {/* Paystack hosted-checkout return dialog (server-verified result) */}
+      {hasPayref && <GatewayReturn />}
 
       {/* Footer — pinned to the bottom of the viewport on desktop; natural bottom on mobile */}
       <footer className="mt-auto shrink-0 border-t border-navy-900 bg-navy-950">

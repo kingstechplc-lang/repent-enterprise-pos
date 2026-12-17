@@ -23,7 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
   ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
-  Banknote, Smartphone, Landmark,
+  Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio,
 } from 'lucide-react';
 
 type Boot = {
@@ -54,12 +54,36 @@ type ReceiptData = {
   id: string; code: string; createdAt: string; total: number; subtotal: number; discountTotal: number;
   taxTotal: number; changeDue: number; paidTotal: number; note: string | null; pointsEarned: number;
   lines: { id: string; productName: string; sku: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { id: string; method: string; amount: number; tendered: number | null; reference: string | null; status: string }[];
+  payments: { id: string; method: string; amount: number; tendered: number | null; reference: string | null; status: string; gatewayPaymentId?: string | null }[];
   branch: { name: string; address: string | null; phone: string | null };
   storefront: { name: string; code: string } | null;
   user: { name: string };
   customer: { name: string } | null;
   org: { name: string; receiptFooter: string | null; taxInclusive: boolean };
+};
+
+// ---- Paystack online payments (server-verified before the sale completes) ----
+type GatewayConfig = {
+  configured: boolean;
+  momoProviders: { code: string; label: string; prefixes: string[] }[];
+};
+type GatewayDialogState = {
+  channel: 'mobile_money' | 'checkout';
+  phase: 'collect' | 'waiting' | 'failed';
+  saleId?: string; // set when resuming a prepared pending sale (tray / retry)
+  saleCode?: string;
+  total?: number;
+  reference?: string;
+  displayText?: string;
+  momoProvider?: string;
+  phone?: string;
+  message?: string;
+};
+type PendingSaleRow = {
+  saleId: string; code: string; total: number; createdAt: string; cashier: string;
+  storefrontName: string | null; itemCount: number;
+  latestAttempt: { reference: string; status: string; channel: string | null; momoProvider: string | null; phone: string | null; expiresAt: string; failureReason: string | null } | null;
+  attempts: number;
 };
 
 function promoDiscountFor(promos: Boot['promotions'], p: Boot['products'][0], qty: number, unitPrice: number, subtreeMap?: Map<string, Set<string>>) {
@@ -110,7 +134,25 @@ export default function POSModule() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [resumeTarget, setResumeTarget] = useState<any | null>(null);
 
+  // ---- Paystack online payment state ----
+  const [gatewayCfg, setGatewayCfg] = useState<GatewayConfig | null>(null);
+  const [gateway, setGateway] = useState<GatewayDialogState | null>(null);
+  const [gatewayBusy, setGatewayBusy] = useState(false);
+  const [pendingTrayOpen, setPendingTrayOpen] = useState(false);
+  const [pendingSales, setPendingSales] = useState<PendingSaleRow[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+
   const branchId = user?.branchId ?? activeBranchId;
+
+  // ---- Paystack config probe (hides the gateway tiles when unconfigured) ----
+  useEffect(() => {
+    if (!online) { setGatewayCfg(null); return; }
+    let cancelled = false;
+    apiGet<GatewayConfig>('/api/payments/paystack/config')
+      .then((cfg) => { if (!cancelled) setGatewayCfg(cfg); })
+      .catch(() => { if (!cancelled) setGatewayCfg(null); });
+    return () => { cancelled = true; };
+  }, [online]);
 
   const loadBoot = useCallback(async () => {
     if (!branchId) return;
@@ -197,7 +239,7 @@ export default function POSModule() {
     }
   }, [boot, addToCart, toast]);
 
-  const scanEnabled = !!boot && !!activeRegisterSession && !payOpen && !receipt && !parkOpen && !regOpen && !confirmClear && !resumeTarget;
+  const scanEnabled = !!boot && !!activeRegisterSession && !payOpen && !receipt && !parkOpen && !regOpen && !confirmClear && !resumeTarget && !gateway && !pendingTrayOpen;
   useBarcodeScanner(onScan, scanEnabled);
 
   // ---- Search & filter ----
@@ -299,6 +341,133 @@ export default function POSModule() {
   }, [cart, boot]);
 
   const canDiscount = !!user && (user.isSuperAdmin || user.permissions.includes('sales.discount.apply'));
+
+  // ======================= Paystack online payments =======================
+  // The amount is always computed server-side from the prepared pending sale —
+  // the browser never submits an amount for online collection.
+
+  async function loadPendingSales(): Promise<PendingSaleRow[]> {
+    try {
+      const res = await apiGet<{ items: PendingSaleRow[] }>(`/api/payments/paystack/pending${branchId ? `?branchId=${branchId}` : ''}`);
+      setPendingSales(res.items);
+      return res.items;
+    } catch { return []; }
+  }
+
+  function completeGatewaySale(sale: any, queuedForCentralPrinting?: boolean) {
+    setReceipt(sale);
+    setReceiptQueued(!!queuedForCentralPrinting);
+    setCart([]); setCustomer(null); setLoyaltyRedeem(0);
+    setPayOpen(false); setGateway(null); setPendingTrayOpen(false);
+    // Peripheral auto-actions — same behaviour as a cash sale.
+    const dev = loadPrinterConfig();
+    if (dev.autoPrint && !queuedForCentralPrinting) {
+      if (dev.method === 'browser') window.setTimeout(() => printReceipt(), 500);
+      else void printReceiptRaw(sale, dev, boot?.org.currencySymbol).then((out) => { if (!out.ok) toast({ title: 'Receipt printer', description: out.message, variant: 'destructive' }); });
+    } else if (queuedForCentralPrinting) {
+      toast({ title: 'Receipt queued for central printing', description: 'The Receipt Print Center will print it in one batch.' });
+    }
+    loadBoot();
+  }
+
+  async function checkGatewayStatus(reference: string, source: 'poll' | 'redirect' = 'poll'): Promise<void> {
+    try {
+      const st = await apiGet<any>(`/api/payments/paystack/status/${encodeURIComponent(reference)}${source === 'redirect' ? '?source=redirect' : ''}`);
+      if (st.status === 'successful' && st.sale) {
+        completeGatewaySale(st.sale, !!st.queuedForCentralPrinting);
+        toast({ title: 'Payment confirmed', description: `${st.saleCode ?? st.sale.code} — GH₵ ${(st.amount / 100).toFixed(2)} received and verified.` });
+        return;
+      }
+      if (st.status === 'failed' || st.status === 'cancelled' || st.status === 'expired' || st.status === 'reversed') {
+        setGateway((g) => (g ? { ...g, phase: 'failed', reference: st.reference, message: st.failureReason ?? `Payment ${st.status}.` } : g));
+        return;
+      }
+      setGateway((g) => (g ? { ...g, displayText: st.displayText ?? g.displayText } : g));
+    } catch (err) {
+      // transient network error — keep waiting; the server keeps the attempt pending
+    }
+  }
+
+  async function startGatewayPayment(channel: 'mobile_money' | 'checkout', opts?: { momoProvider?: string; phone?: string; saleId?: string; saleCode?: string; total?: number }) {
+    if (!boot || !branchId) return;
+    setGatewayBusy(true);
+    try {
+      let saleId = opts?.saleId;
+      let saleCode = opts?.saleCode;
+      let total = opts?.total;
+      if (!saleId) {
+        const prepared = await apiPost<any>('/api/payments/paystack/prepare', {
+          branchId,
+          storefrontId: boot.storefront?.id ?? null,
+          registerSessionId: boot.activeRegisterSession?.id ?? null,
+          clientRef: newClientRef(),
+          customerId: customer?.id ?? null,
+          lines: cart.map((l) => ({ productId: l.productId, variantId: l.variantId, qty: l.qty, discount: l.discount || null })),
+          orderDiscount: 0,
+          loyaltyRedeemPoints: null,
+        });
+        saleId = prepared.saleId; saleCode = prepared.saleCode; total = prepared.total;
+      }
+      const init = await apiPost<any>('/api/payments/paystack/initialize', {
+        saleId, channel,
+        ...(channel === 'mobile_money' ? { momoProvider: opts?.momoProvider, phone: opts?.phone } : {}),
+      });
+      if (channel === 'checkout') {
+        // Hosted checkout: remember the reference, then leave for Paystack's page.
+        // The return handler (?payref=…) verifies server-side and shows the result.
+        try { sessionStorage.setItem('psk_pending_return', JSON.stringify({ reference: init.reference, saleId, saleCode })); } catch { /* private mode */ }
+        window.location.href = init.authorizationUrl;
+        return;
+      }
+      setGateway((g) => ({
+        ...(g ?? { channel, phase: 'waiting' }),
+        channel, phase: 'waiting', saleId, saleCode, total,
+        reference: init.reference, displayText: init.displayText,
+        momoProvider: opts?.momoProvider, phone: opts?.phone,
+      }));
+    } catch (err) {
+      const msg = errorMessage(err);
+      setGateway((g) => (g ? { ...g, phase: 'failed', message: msg } : { channel, phase: 'failed', message: msg }));
+    } finally {
+      setGatewayBusy(false);
+    }
+  }
+
+  async function cancelGatewayPayment(reference: string, saleId?: string, voidSale?: boolean) {
+    setGatewayBusy(true);
+    try {
+      await apiPost('/api/payments/paystack/cancel', { reference, ...(saleId ? { saleId } : {}), ...(voidSale ? { voidSale: true } : {}) });
+      if (voidSale) {
+        setGateway(null); setPendingTrayOpen(false);
+        toast({ title: 'Online sale voided', description: 'The unpaid sale was cancelled — the cart stays open so you can take payment another way, or clear it.' });
+        void loadPendingSales();
+        loadBoot();
+      } else {
+        setGateway((g) => (g ? { ...g, phase: 'failed', message: 'Payment attempt cancelled — retry with a new request, or void the sale.' } : g));
+        void loadPendingSales();
+      }
+    } catch (err) {
+      toast({ title: 'Could not cancel', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setGatewayBusy(false);
+    }
+  }
+
+  // Auto-poll while waiting for MoMo approval (server verifies on every check).
+  useEffect(() => {
+    if (!gateway || gateway.phase !== 'waiting' || !gateway.reference) return;
+    void checkGatewayStatus(gateway.reference);
+    const t = setInterval(() => { void checkGatewayStatus(gateway.reference!); }, 6000);
+    return () => clearInterval(t);
+  }, [gateway?.phase, gateway?.reference]);
+
+  // Pending-tray poll: refresh count for the badge.
+  useEffect(() => {
+    if (!online || !gatewayCfg?.configured || !branchId) return;
+    void loadPendingSales();
+    const t = setInterval(() => { void loadPendingSales(); }, 30000);
+    return () => clearInterval(t);
+  }, [online, gatewayCfg?.configured, branchId]);
 
   // ---- Checkout ----
   async function submitSale(payments: { method: string; amount: number; tendered?: number; reference?: string | null }[]) {
@@ -666,6 +835,18 @@ export default function POSModule() {
               <CreditCard className="h-4 w-4 mr-1" /> Pay
             </Button>
           </div>
+          {gatewayCfg?.configured && online && (
+            <Button
+              variant="outline" size="sm" className="w-full text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
+              onClick={() => { setPendingTrayOpen(true); setPendingLoading(true); void loadPendingSales().finally(() => setPendingLoading(false)); }}
+            >
+              <Radio className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+              Online payments pending
+              {pendingSales.length > 0 && (
+                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">{pendingSales.length}</span>
+              )}
+            </Button>
+          )}
           <Button
             variant="ghost" size="sm" className="w-full text-muted-foreground"
             onClick={() => setRegOpen(true)}
@@ -684,9 +865,40 @@ export default function POSModule() {
           subtotal={totals.subtotal} discount={totals.discount}
           methods={boot.paymentMethods} loyaltyRedeemAmount={loyaltyRedeem * boot.loyalty.pointValueMinor}
           submitting={submitting} online={online}
+          gatewayConfigured={!!gatewayCfg?.configured}
+          onGatewayPick={(channel) => { setPayOpen(false); setGateway({ channel, phase: 'collect' }); }}
           onSubmit={submitSale}
         />
       )}
+
+      {/* Paystack online payment dialog (MoMo push / hosted checkout) */}
+      {gateway && (
+        <GatewayPayDialog
+          state={gateway}
+          busy={gatewayBusy}
+          providers={gatewayCfg?.momoProviders ?? []}
+          cartTotal={totals.total}
+          onStart={(channel, provider, phone, saleId) => { void startGatewayPayment(channel, { momoProvider: provider, phone, saleId: gateway.saleId }); }}
+          onCheckNow={() => gateway.reference && void checkGatewayStatus(gateway.reference)}
+          onCancel={() => gateway.reference && void cancelGatewayPayment(gateway.reference)}
+          onRetry={() => setGateway((g) => (g ? { ...g, phase: 'collect', reference: undefined, displayText: undefined } : g))}
+          onVoid={() => void cancelGatewayPayment(gateway.reference ?? '', gateway.saleId, true)}
+          onClose={() => setGateway(null)}
+        />
+      )}
+
+      {/* Pending online payments tray */}
+      <PendingTrayDialog
+        open={pendingTrayOpen}
+        onOpenChange={(o) => { setPendingTrayOpen(o); if (o) void loadPendingSales(); }}
+        items={pendingSales}
+        loading={pendingLoading}
+        busy={gatewayBusy}
+        onCheck={async (row) => { setGatewayBusy(true); try { await checkGatewayStatus(row.latestAttempt?.reference ?? ''); } finally { setGatewayBusy(false); void loadPendingSales(); } }}
+        onRetry={(row) => { setPendingTrayOpen(false); setGateway({ channel: 'mobile_money', phase: 'collect', saleId: row.saleId, saleCode: row.code, total: row.total }); }}
+        onRetryCheckout={(row) => { setPendingTrayOpen(false); setGateway({ channel: 'checkout', phase: 'collect', saleId: row.saleId, saleCode: row.code, total: row.total }); }}
+        onVoid={async (row) => { await cancelGatewayPayment(row.latestAttempt?.reference ?? '', row.saleId, true); }}
+      />
 
       {/* Receipt dialog */}
       {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} currencySymbol={boot.org.currencySymbol} onClose={() => setReceipt(null)} />}
@@ -812,10 +1024,12 @@ function RegisterGate({ registers, shopName, onOpened }: { registers: { id: stri
 // ======================= Payment dialog =======================
 function PaymentDialog({
   open, onOpenChange, total, itemCount, subtotal, discount, methods, loyaltyRedeemAmount, onSubmit, submitting, online,
+  gatewayConfigured, onGatewayPick,
 }: {
   open: boolean; onOpenChange: (o: boolean) => void; total: number; itemCount: number; subtotal: number; discount: number;
   methods: Boot['paymentMethods']; loyaltyRedeemAmount: number;
   onSubmit: (payments: any[]) => Promise<void>; submitting: boolean; online: boolean;
+  gatewayConfigured: boolean; onGatewayPick: (channel: 'mobile_money' | 'checkout') => void;
 }) {
   const [rows, setRows] = useState<{ method: string; amount: number; tendered?: number; reference?: string }[]>(() => {
     const remaining = Math.max(0, total - loyaltyRedeemAmount);
@@ -963,6 +1177,48 @@ function PaymentDialog({
               })}
             </div>
           </div>
+
+          {/* Pay online — Paystack (server-verified gateway collection) */}
+          {gatewayConfigured && (
+            <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Pay online — Paystack (verified)
+              </p>
+              {loyaltyRedeemAmount > 0 ? (
+                <p className="text-[11px] text-emerald-900/70">Online collection is not offered when loyalty points are redeemed on this sale — remove the redemption to pay online, or take payment another way.</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onGatewayPick('mobile_money')}
+                      className="flex h-14 items-center gap-2.5 rounded-lg border border-emerald-300 bg-white px-3 text-sm font-medium text-emerald-900 transition-colors hover:bg-emerald-50"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                        <Smartphone className="h-5 w-5" />
+                      </span>
+                      <span className="truncate text-left">Mobile Money
+                        <span className="block text-[10px] font-normal text-muted-foreground">MTN · Telecel · AirtelTigo</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onGatewayPick('checkout')}
+                      className="flex h-14 items-center gap-2.5 rounded-lg border border-emerald-300 bg-white px-3 text-sm font-medium text-emerald-900 transition-colors hover:bg-emerald-50"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                        <ExternalLink className="h-5 w-5" />
+                      </span>
+                      <span className="truncate text-left">Card / Bank
+                        <span className="block text-[10px] font-normal text-muted-foreground">Paystack secure page</span>
+                      </span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-emerald-900/70">The customer approves a phone prompt (MoMo) or pays on Paystack&rsquo;s secure page. The sale only completes after Paystack verifies the payment server-side.</p>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Active payment editor */}
           {active && active.method === 'CASH' ? (
@@ -1132,9 +1388,11 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatMoney(sale.total)}</span></div>
             {sale.payments.map((p) => {
               const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+              const baseLabel = over ? 'Cash tendered' : p.method === 'MOMO' ? 'Mobile Money' : p.method === 'CARD' ? 'Card' : p.method;
+              const label = p.gatewayPaymentId && !over ? `${baseLabel} — Paystack ✓` : baseLabel;
               return (
                 <div key={p.id} className="flex justify-between">
-                  <span>{over ? 'Cash tendered' : <>{p.method === 'MOMO' ? 'Mobile Money' : p.method}{!over && p.reference ? ` (${p.reference})` : ''}</>}</span>
+                  <span>{label}{!over && p.reference ? ` (${p.reference})` : ''}</span>
                   <span>{formatMoney(over ? p.tendered! : p.amount)}</span>
                 </div>
               );
@@ -1284,6 +1542,234 @@ function RegisterDialog({ open, onOpenChange, sessionId, onClosed }: {
             </div>
           </div>
         )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ======================= Paystack online payment dialog =======================
+// Phase 'collect': pick the MoMo network + phone (or confirm hosted checkout).
+// Phase 'waiting': the customer approves on their phone — the POS polls the
+// server, which re-verifies with Paystack on every check.
+// Phase 'failed': retry (new attempt, new reference) or void the unpaid sale.
+function GatewayPayDialog({
+  state, busy, providers, cartTotal, onStart, onCheckNow, onCancel, onRetry, onVoid, onClose,
+}: {
+  state: GatewayDialogState;
+  busy: boolean;
+  providers: { code: string; label: string; prefixes: string[] }[];
+  cartTotal: number;
+  onStart: (channel: 'mobile_money' | 'checkout', provider?: string, phone?: string, saleId?: string) => void;
+  onCheckNow: () => void;
+  onCancel: () => void;
+  onRetry: () => void;
+  onVoid: () => void;
+  onClose: () => void;
+}) {
+  const [provider, setProvider] = useState(state.momoProvider ?? providers[0]?.code ?? 'mtn');
+  const [phone, setPhone] = useState(state.phone ?? '');
+  const amount = state.total ?? cartTotal;
+  const isResume = !!state.saleCode;
+
+  const phoneDigits = phone.replace(/[\s\-()]/g, '');
+  const phoneValid = /^(\+233|233|0)\d{9}$/.test(phoneDigits);
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader
+          title={state.phase === 'waiting' ? 'Waiting for approval' : state.phase === 'failed' ? 'Payment not completed' : 'Pay online — Paystack'}
+          icon={<ShieldCheck className="h-5 w-5" />}
+          tone="green"
+          description={<>{isResume ? <>Sale <span className="font-semibold text-white">{state.saleCode}</span> · </> : null}<span className="font-semibold text-white">{formatMoney(amount)}</span> to collect{state.reference ? <> · ref <span className="text-white/80">{state.reference}</span></> : null}</>}
+        />
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4" style={{ scrollbarWidth: 'thin' }}>
+          {state.phase === 'collect' && state.channel === 'mobile_money' && (
+            <>
+              <div className="space-y-1.5">
+                <Label>Customer&rsquo;s Mobile Money network</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {providers.map((p) => (
+                    <button
+                      key={p.code} type="button" aria-pressed={provider === p.code}
+                      onClick={() => setProvider(p.code)}
+                      className={`flex h-14 flex-col items-center justify-center rounded-lg border text-xs font-medium transition-colors ${
+                        provider === p.code ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'bg-card hover:bg-muted/50'
+                      }`}
+                    >
+                      <Smartphone className="mb-1 h-4 w-4" aria-hidden />
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="gw-phone">Customer&rsquo;s MoMo phone number</Label>
+                <Input
+                  id="gw-phone" inputMode="tel" autoComplete="off"
+                  value={phone} onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 024 123 4567" className="h-12 border-2 border-emerald-600 text-lg font-semibold"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Paystack will push an approval prompt to this phone. The customer confirms with their MoMo PIN — the sale completes only after Paystack verifies the payment.
+                </p>
+              </div>
+            </>
+          )}
+
+          {state.phase === 'collect' && state.channel === 'checkout' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-4 py-3">
+                <span className="text-sm font-medium">Amount to collect</span>
+                <span className="text-lg font-bold tabular-nums text-emerald-700">{formatMoney(amount)}</span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                A secure Paystack checkout page opens for the customer to pay by card, mobile money or bank transfer. When they finish, you return here automatically and the sale completes after Paystack verifies the payment.
+              </p>
+            </div>
+          )}
+
+          {state.phase === 'waiting' && (
+            <div className="space-y-4 text-center">
+              <div className="flex justify-center">
+                <Loader2 className="h-10 w-10 animate-spin text-emerald-600" aria-hidden />
+              </div>
+              <p className="text-sm font-medium">{state.displayText ?? 'Ask the customer to approve the payment prompt on their phone…'}</p>
+              {state.phone && <p className="text-xs text-muted-foreground">Sent to {state.phone} · {providers.find((p) => p.code === state.momoProvider)?.label ?? 'Mobile Money'}</p>}
+              <p className="text-[11px] text-muted-foreground">Checking with Paystack every few seconds — you can also check manually.</p>
+              <Button variant="outline" className="w-full" disabled={busy} onClick={onCheckNow}>
+                <RefreshCw className="h-4 w-4 mr-2" />Check payment status now
+              </Button>
+            </div>
+          )}
+
+          {state.phase === 'failed' && (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                <p className="font-semibold">This attempt did not complete</p>
+                <p className="mt-1 text-[13px]">{state.message ?? 'The payment was not completed.'}</p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The sale stays unpaid — nothing was deducted from stock and no money is owed. Retry with a new payment request, or void the sale and take payment another way.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {state.phase === 'collect' && state.channel === 'mobile_money' && (
+              <>
+                <Button variant="outline" onClick={onClose}>Back to sale</Button>
+                <Button
+                  className="bg-emerald-600 hover:bg-emerald-700 sm:min-w-56"
+                  disabled={busy || !phoneValid}
+                  onClick={() => onStart('mobile_money', provider, phoneDigits)}
+                >
+                  {busy ? 'Sending request…' : <><Smartphone className="h-4 w-4 mr-1.5" />Request {formatMoney(amount)}</>}
+                </Button>
+              </>
+            )}
+            {state.phase === 'collect' && state.channel === 'checkout' && (
+              <>
+                <Button variant="outline" onClick={onClose}>Back to sale</Button>
+                <Button className="bg-emerald-600 hover:bg-emerald-700 sm:min-w-56" disabled={busy} onClick={() => onStart('checkout')}>
+                  {busy ? 'Opening…' : <><ExternalLink className="h-4 w-4 mr-1.5" />Open Paystack checkout</>}
+                </Button>
+              </>
+            )}
+            {state.phase === 'waiting' && (
+              <>
+                <Button variant="outline" disabled={busy} onClick={onCancel}><Ban className="h-4 w-4 mr-1.5" />Cancel payment</Button>
+                <Button variant="outline" disabled={busy} onClick={onClose}>Work on another sale</Button>
+              </>
+            )}
+            {state.phase === 'failed' && (
+              <>
+                <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" disabled={busy} onClick={onVoid}>
+                  <Ban className="h-4 w-4 mr-1.5" />Void this sale
+                </Button>
+                <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={onRetry}>
+                  <RefreshCw className="h-4 w-4 mr-1.5" />Retry payment
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ======================= Pending online payments tray =======================
+function PendingTrayDialog({
+  open, onOpenChange, items, loading, busy, onCheck, onRetry, onRetryCheckout, onVoid,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  items: PendingSaleRow[];
+  loading: boolean;
+  busy: boolean;
+  onCheck: (row: PendingSaleRow) => Promise<void>;
+  onRetry: (row: PendingSaleRow) => void;
+  onRetryCheckout: (row: PendingSaleRow) => void;
+  onVoid: (row: PendingSaleRow) => Promise<void>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader
+          title="Pending online payments"
+          icon={<Radio className="h-5 w-5" />}
+          description="Unpaid sales waiting on a Paystack confirmation, retry or cancellation."
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6 py-4" style={{ scrollbarWidth: 'thin' }}>
+          {loading ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+          ) : items.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No pending online payments at this branch.</p>
+          ) : (
+            <ul className="space-y-3">
+              {items.map((row) => (
+                <li key={row.saleId} className="rounded-lg border p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{row.code}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(row.createdAt).toLocaleString('en-GB')} · {row.cashier}
+                        {row.storefrontName ? ` · ${row.storefrontName}` : ''} · {row.itemCount} item{row.itemCount === 1 ? '' : 's'}
+                      </p>
+                      {row.latestAttempt && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Last attempt: {row.latestAttempt.channel === 'mobile_money' ? (row.latestAttempt.momoProvider ?? 'MoMo') : 'Checkout'}
+                          {row.latestAttempt.phone ? ` ${row.latestAttempt.phone}` : ''} · {row.latestAttempt.status}
+                        </p>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-sm font-bold tabular-nums">{formatMoney(row.total)}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {row.latestAttempt && (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCheck(row)}>
+                        <RefreshCw className="h-3.5 w-3.5 mr-1" />Check status
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => onRetry(row)}>
+                      <Smartphone className="h-3.5 w-3.5 mr-1" />Retry MoMo
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => onRetryCheckout(row)}>
+                      <CreditCard className="h-3.5 w-3.5 mr-1" />Checkout
+                    </Button>
+                    <Button size="sm" variant="ghost" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" disabled={busy} onClick={() => void onVoid(row)}>
+                      <Ban className="h-3.5 w-3.5 mr-1" />Void
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -67,6 +67,9 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       include: { lines: true, payments: true, branch: true, customer: true },
     });
     if (existing) {
+      if (existing.status === 'PENDING_PAYMENT') {
+        throw new ApiError(409, 'PAYMENT_PENDING', 'This cart is awaiting an online payment — complete or cancel it from the POS online payment flow.');
+      }
       const queued = await db.receiptQueueItem.findUnique({ where: { saleId: existing.id } });
       return { replayed: true, sale: existing, queuedForCentralPrinting: !!queued };
     }

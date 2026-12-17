@@ -241,7 +241,7 @@ export interface ReceiptPrintData {
   pointsEarned: number;
   note: string | null;
   lines: { productName: string; sku?: string; qty: number; unitPrice: number; discount: number; lineTotal: number }[];
-  payments: { method: string; amount: number; tendered?: number | null; reference: string | null }[];
+  payments: { method: string; amount: number; tendered?: number | null; reference: string | null; gatewayPaymentId?: string | null }[];
   branch: { name: string; address?: string | null; phone?: string | null };
   storefront?: { name: string } | null;
   user: { name: string };
@@ -303,10 +303,13 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
     // print what the customer GAVE, not the allocated total — the CHANGE row
     // below then explains the difference.
     const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
+    // Gateway-verified payments are labelled Paystack so they can never be
+    // confused with manually-recorded MoMo/card transfers.
+    const gatewayTag = p.gatewayPaymentId ? ' - Paystack OK' : '';
     if (over) {
       e.row('Cash tendered', bare(p.tendered), cols);
     } else {
-      e.row(method + (p.reference ? ` (${p.reference})` : ''), bare(p.amount), cols);
+      e.row(method + gatewayTag + (p.reference ? ` (${p.reference})` : ''), bare(p.amount), cols);
     }
   }
   if (sale.changeDue > 0) e.bold(true).row('CHANGE', bare(sale.changeDue), cols).bold(false);

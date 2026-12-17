@@ -905,6 +905,7 @@ model Sale {
   payments            SalePayment[]
   returns             SaleReturn[]
   loyaltyTransactions LoyaltyTransaction[]
+  gatewayPayments     GatewayPayment[] @relation("SaleGatewayPayments")
 
   @@unique([orgId, code])
   @@unique([clientRef])
@@ -963,17 +964,96 @@ model ReceiptQueueItem {
 }
 
 // method: CASH | CARD | MOMO | BANK | CREDIT | LOYALTY ; status: CONFIRMED | PENDING_VERIFICATION
+// gatewayPaymentId is set ONLY for gateway-verified payments (Paystack) —
+// manually recorded card/momo/bank transfers never get it and stay
+// PENDING_VERIFICATION until statement reconciliation.
 model SalePayment {
-  id         String   @id @default(cuid())
-  saleId     String
-  method     String
-  amount     Int // applied amount (excludes change)
-  tendered   Int? // cash tendered (may exceed amount)
-  reference  String?
-  status     String   @default("CONFIRMED")
-  recordedBy String?
-  updatedAt  DateTime @default(now()) @updatedAt
-  sale       Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  id               String   @id @default(cuid())
+  saleId           String
+  method           String
+  amount           Int // applied amount (excludes change)
+  tendered         Int? // cash tendered (may exceed amount)
+  reference        String?
+  status           String   @default("CONFIRMED")
+  recordedBy       String?
+  gatewayPaymentId String?  @unique // gateway-verified payment link (Paystack)
+  updatedAt        DateTime @default(now()) @updatedAt
+  sale            Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  gatewayPayment   GatewayPayment? @relation("SalePaymentGateway", fields: [gatewayPaymentId], references: [id], onDelete: SetNull)
+}
+
+// =====================================================================
+// ONLINE PAYMENT GATEWAY (Paystack) — GHS card & mobile money collection
+// =====================================================================
+// One row per gateway payment attempt against a PENDING_PAYMENT sale.
+// The amount is ALWAYS computed server-side from the trusted sale record —
+// never from the browser. A sale is only completed (and stock only deducted)
+// by the server-side verified state machine in src/lib/payments/gateway.ts,
+// never by a redirect and never by an unverified webhook alone.
+// status: pending | processing | successful | failed | cancelled | expired | reversed
+model GatewayPayment {
+  id               String    @id @default(cuid())
+  orgId            String // scoping key (orgs are never deleted)
+  branchId         String
+  provider         String    @default("paystack")
+  reference        String    @unique // unique reference per attempt (also the Paystack reference)
+  saleId           String
+  mode             String    @default("charge") // charge (MoMo push) | checkout (hosted page)
+  channel          String? // mobile_money | card | bank | ussd | qr …(from Paystack verify)
+  momoProvider     String? // mtn | vod | atl — cashier-selected MoMo network
+  customerPhone    String?
+  customerEmail    String?
+  amount           Int // pesewas — trusted, computed from the sale server-side
+  currency         String    @default("GHS")
+  status           String    @default("pending")
+  providerStatus   String? // raw Paystack status: pay_offline | success | failed | abandoned | ongoing…
+  displayText      String? // provider instruction shown at the POS ("Approve on your phone…")
+  authorizationUrl String? // hosted checkout URL
+  providerRef      String? // Paystack transaction id
+  failureReason    String?
+  expiresAt        DateTime // after this an unpaid attempt is expired by the reconciler
+  paidAt           DateTime?
+  verifiedAt       DateTime?
+  lastCheckedAt    DateTime?
+  verifySource     String? // webhook | poll | redirect | reconcile | admin
+  webhookCount     Int       @default(0)
+  duplicateEvents  Int       @default(0)
+  rawSnapshot      String? // trimmed JSON of the last provider payload (never secrets)
+  salePaymentId    String?   @unique // set on the SalePayment created at completion
+  createdBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  sale        Sale            @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
+  salePayment SalePayment?    @relation("SalePaymentGateway")
+  refunds     GatewayRefund[]
+
+  @@index([orgId, status, createdAt])
+  @@index([orgId, createdAt])
+  @@index([saleId])
+  @@index([branchId, status, createdAt])
+}
+
+// Gateway refunds — provider-confirmed only. A refund is NEVER reported as
+// processed before Paystack confirms it (refund.processed webhook or the
+// refund status API). status: pending | processed | failed | abandoned
+model GatewayRefund {
+  id               String    @id @default(cuid())
+  gatewayPaymentId String
+  amount           Int // pesewas
+  status           String    @default("pending")
+  providerRef      String? // Paystack refund id
+  providerStatus   String?
+  note             String?
+  initiatedById    String?
+  confirmedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  payment GatewayPayment @relation(fields: [gatewayPaymentId], references: [id], onDelete: Cascade)
+
+  @@index([gatewayPaymentId])
+  @@index([status])
 }
 
 // status: COMPLETED

@@ -31,12 +31,12 @@ export const GET = route({ permission: 'registers.manage' }, async (ctx) => {
       select: { code: true, createdAt: true },
     }),
     db.sale.findFirst({
-      where: { registerSessionId: sessionId },
+      where: { registerSessionId: sessionId, status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } },
       orderBy: { createdAt: 'desc' },
       select: { code: true, createdAt: true },
     }),
     db.sale.aggregate({
-      where: { registerSessionId: sessionId, status: { not: 'VOID' } },
+      where: { registerSessionId: sessionId, status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } },
       _count: true,
       _sum: { total: true },
     }),

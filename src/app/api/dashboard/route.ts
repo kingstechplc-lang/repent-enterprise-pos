@@ -32,7 +32,7 @@ export const GET = route({ permission: 'dashboard.view' }, async (ctx) => {
       _sum: { amount: true },
     }),
     db.sale.findMany({
-      where: { orgId, ...(branchScope ? { branchId: branchScope } : {}), ...(sf ? { storefrontId: sf.id } : {}) },
+      where: { orgId, status: { in: ['COMPLETED', 'PARTIALLY_RETURNED', 'RETURNED'] }, ...(branchScope ? { branchId: branchScope } : {}), ...(sf ? { storefrontId: sf.id } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 8,
       include: { branch: { select: { name: true } }, storefront: { select: { name: true } }, user: { select: { name: true } } },

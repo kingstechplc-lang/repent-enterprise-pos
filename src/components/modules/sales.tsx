@@ -196,6 +196,7 @@ function StatusPill({ status }: { status: string }) {
     COMPLETED: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: <CheckCircle2 className="h-3.5 w-3.5" /> },
     PARTIALLY_RETURNED: { cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: <Undo2 className="h-3.5 w-3.5" /> },
     RETURNED: { cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: <Undo2 className="h-3.5 w-3.5" /> },
+    PENDING_PAYMENT: { cls: 'bg-gold-50 text-gold-800 border-gold-200', icon: <Clock3 className="h-3.5 w-3.5" /> },
     VOID: { cls: 'bg-rose-50 text-rose-700 border-rose-200', icon: <Ban className="h-3.5 w-3.5" /> },
     CANCELLED: { cls: 'bg-rose-50 text-rose-700 border-rose-200', icon: <Ban className="h-3.5 w-3.5" /> },
   };

@@ -57,7 +57,15 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
         lines: { select: { qty: true } },
       },
     }),
-    db.sale.aggregate({ where, _sum: { total: true } }),
+    db.sale.aggregate({
+      where: {
+        ...where,
+        // Revenue total excludes unpaid pending / voided sales unless the user
+        // explicitly filtered to one of those statuses.
+        ...(where.status ? {} : { status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } }),
+      },
+      _sum: { total: true },
+    }),
   ]);
 
   const items = sales.map((s) => ({

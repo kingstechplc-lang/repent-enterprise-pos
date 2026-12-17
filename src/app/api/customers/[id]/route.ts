@@ -56,13 +56,13 @@ async function loadDetail(orgId: string, customerId: string, sensitiveOk: boolea
 
   const [purchaseAgg, recentSales] = await Promise.all([
     db.sale.aggregate({
-      where: { customerId, status: { not: 'VOID' } },
+      where: { customerId, status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } },
       _count: true,
       _sum: { total: true },
       _max: { createdAt: true },
     }),
     db.sale.findMany({
-      where: { customerId, status: { not: 'VOID' } },
+      where: { customerId, status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: { id: true, code: true, createdAt: true, total: true, status: true, channel: true },

@@ -35,7 +35,7 @@ export const GET = route({ permission: 'customers.view' }, async (ctx) => {
     where: {
       customerId: { in: journeyCustomerIds },
       createdAt: { gte: cutoff },
-      status: { not: 'VOID' },
+      status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] },
     },
   });
   const activeLast90Days = recentBuyers.length;
@@ -69,7 +69,7 @@ export const GET = route({ permission: 'customers.view' }, async (ctx) => {
   const lastPurchase = pageIds.length
     ? await db.sale.groupBy({
         by: ['customerId'],
-        where: { customerId: { in: pageIds }, status: { not: 'VOID' } },
+        where: { customerId: { in: pageIds }, status: { notIn: ['VOID', 'PENDING_PAYMENT', 'CANCELLED'] } },
         _max: { createdAt: true },
       })
     : [];
