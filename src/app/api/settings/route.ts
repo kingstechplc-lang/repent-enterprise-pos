@@ -37,6 +37,14 @@ const settingSchemas: Record<string, z.ZodType> = {
     whatsappProvider: z.string().trim().max(60).nullable().optional(),
     emailProvider: z.string().trim().max(60).nullable().optional(),
     digitalReceiptsEnabled: z.boolean().optional(),
+    // Delivery-methods system (Administration → Notifications → Delivery
+    // Methods). In-app / Email toggles per business event.
+    events: z.record(z.string(), z.object({ inApp: z.boolean(), email: z.boolean() })).optional(),
+    emailRecipients: z.array(z.string().trim().max(190)).max(20, 'At most 20 email recipients.').optional(),
+  }).strict(),
+  images: z.object({
+    // Active image storage provider (Settings → Image Storage).
+    provider: z.enum(['DATABASE', 'VERCEL_BLOB', 'CLOUDINARY']).optional(),
   }).strict(),
   wholesale: z.object({
     requireApprovalOverMinor: z.number().int().min(0).max(1_000_000_000).optional(),
@@ -162,6 +170,12 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
       ? (() => { try { const v = JSON.parse(existing.value); return typeof v === 'object' && v !== null ? v : {}; } catch { return {}; } })()
       : {};
     const merged = { ...base, ...(parsed.data as Record<string, unknown>) };
+    // The notifications 'events' map merges PER EVENT KEY (a partial update
+    // like { events: { LOW_STOCK: {...} } } must not drop other events).
+    if (key === 'notifications' && (parsed.data as any).events !== undefined) {
+      const baseEvents = base.events && typeof base.events === 'object' ? (base.events as Record<string, unknown>) : {};
+      merged.events = { ...baseEvents, ...((parsed.data as any).events as Record<string, unknown>) };
+    }
     await db.setting.upsert({
       where: { orgId_key: { orgId, key } },
       update: { value: JSON.stringify(merged) },

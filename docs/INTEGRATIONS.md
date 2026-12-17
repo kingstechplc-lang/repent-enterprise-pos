@@ -25,7 +25,7 @@ These are the **exact** variables checked by the integrations status endpoint (`
 | **Payment Gateway (Card & Mobile Money)** | `PAYMENT_GATEWAY_PROVIDER` · `PAYMENT_GATEWAY_BASE_URL` · `PAYMENT_GATEWAY_API_KEY` · `PAYMENT_GATEWAY_API_SECRET` | Online card and MoMo payment collection at the POS |
 | **SMS Notifications** | `SMS_API_KEY` · `SMS_SENDER_ID` | Transaction alerts and customer messaging |
 | **WhatsApp Business** | `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_ID` | Digital receipts and customer engagement over WhatsApp |
-| **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for reports and digital receipts |
+| **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for notifications (In-app/Email delivery-methods system), reports and digital receipts — see [NOTIFICATIONS.md](NOTIFICATIONS.md) |
 | **Accounting Data Export (CSV)** | — (none) | Export sales, inventory and financial data for your accountant — available now from Reports & Analytics |
 
 A commented template for all of these ships in [`.env.example`](../.env.example).
@@ -42,13 +42,17 @@ A commented template for all of these ships in [`.env.example`](../.env.example)
 
 After setting variables, restart the app and open **Administration → Integrations**: the provider should report `CONFIGURED` with an empty missing-variables list. The module also shows the notification **channels** configured in org settings (SMS/WhatsApp/email provider selections and the digital-receipts toggle from Settings).
 
-## 5. Behaviour when unconfigured (what users see today)
+## 5. Image storage (separate provider contract)
+
+Product images use their own pluggable provider architecture (Settings → Image Storage): **Database** (built-in, zero setup), **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) and **Cloudinary** (`CLOUDINARY_*`). Costs, switching and architecture: [IMAGE-STORAGE.md](IMAGE-STORAGE.md).
+
+## 6. Behaviour when unconfigured (what users see today)
 
 | Area | Behaviour while NOT_CONFIGURED |
 |---|---|
 | POS payments | Cash works fully. Card / Mobile Money / Bank transfer are still selectable and are **recorded against their clearing accounts with a mandatory reference and *pending verification* status** — they reconcile when the bank/gateway statement arrives. Nothing is auto-approved. |
 | Offline | Only cash sales may be queued offline (non-cash needs online verification). |
-| Digital receipts | Receipts print locally (browser print). SMS/WhatsApp/email delivery simply does not run — no "message sent" claims. |
+| Digital receipts | Receipts print locally (browser print). SMS/WhatsApp/email delivery simply does not run — no "message sent" claims. Email NOTIFICATIONS honestly report NOT_CONFIGURED until SMTP is set (Administration → Notifications → Delivery Methods). |
 | Integrations module | Each provider shows status, purpose and the exact missing variables; the page states plainly that the adapter boundary is implemented but no live calls are made until credentials are verified. |
 | Accounting export | Fully available (CSV from Reports & Analytics) — no credentials required. |
 

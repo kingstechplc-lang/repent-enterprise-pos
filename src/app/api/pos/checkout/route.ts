@@ -7,6 +7,7 @@ import { route, validate, ApiError, audit, requireBranch } from '@/lib/api';
 import { db } from '@/lib/db';
 import { nextCode } from '@/lib/numbering';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
+import { checkStockAlerts } from '@/lib/notifications';
 import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
 import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
 import { resolveStorefront } from '@/lib/storefront';
@@ -472,6 +473,12 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     orgId, branchId, userId, action: 'sale.completed', entityType: 'Sale', entityId: result.sale.id,
     meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null, centralPrinting },
   });
+
+  // ---- Post-commit: low/out-of-stock alerts through the configured methods
+  // (in-app + optional SMTP email). Runs AFTER the sale is durably committed;
+  // checkStockAlerts never throws, so a notification failure can never
+  // affect the completed sale.
+  await checkStockAlerts(orgId, input.lines.map((l) => l.productId));
 
   return result;
 });

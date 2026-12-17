@@ -6,6 +6,7 @@ import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { nextCode } from '@/lib/numbering';
 import { applyStockMovement } from '@/lib/inventory';
+import { checkStockAlerts } from '@/lib/notifications';
 
 const schema = z.object({
   productId: z.string().min(1, 'Product is required.'),
@@ -103,6 +104,10 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
         delta: result.delta, balanceAfter: result.balanceAfter,
       },
     });
+
+    // Post-commit: dispatch low/out-of-stock alerts for the touched product
+    // through the admin-configured methods (never throws into this flow).
+    await checkStockAlerts(orgId, [input.productId]);
   }
 
   return {

@@ -16,6 +16,16 @@ const priceField = (label: string) =>
 const nullablePrice = (label: string) =>
   z.preprocess((v) => (v === '' ? null : v), priceField(label).nullish());
 
+/** Image URL: an http(s) URL, or a relative /api/images/... path (DATABASE provider uploads). */
+const imageUrlField = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
+  z.string().max(2048, 'Image URL is too long.')
+    .refine((s) => s === null || /^https?:\/\//i.test(s) || s.startsWith('/api/images/'), {
+      message: 'Image URL must start with http://, https:// or /api/images/.',
+    })
+    .nullish(),
+);
+
 async function loadProduct(orgId: string, id: string) {
   const product = await db.product.findUnique({ where: { id } });
   if (!product || product.orgId !== orgId) throw new ApiError(404, 'NOT_FOUND', 'Product not found.');
@@ -71,6 +81,7 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
     trackStock: product.trackStock,
     trackBatches: product.trackBatches,
     reorderLevel: product.reorderLevel,
+    imageUrl: product.imageUrl,
     isActive: product.isActive,
     isbn10: product.isbn10,
     isbn13: product.isbn13,
@@ -156,6 +167,7 @@ export const PATCH = route({ permission: 'products.update' }, async (ctx) => {
     trackStock: z.boolean().optional(),
     trackBatches: z.boolean().optional(),
     reorderLevel: z.number().int('Reorder level must be a whole number.').min(0, 'Reorder level cannot be negative.').max(10_000_000).optional(),
+    imageUrl: imageUrlField,
     isActive: z.boolean().optional(),
     isbn10: z.preprocess(
       (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
@@ -201,6 +213,7 @@ export const PATCH = route({ permission: 'products.update' }, async (ctx) => {
   if (input.trackStock !== undefined) data.trackStock = track('trackStock', existing.trackStock, input.trackStock);
   if (input.trackBatches !== undefined) data.trackBatches = track('trackBatches', existing.trackBatches, input.trackBatches);
   if (input.reorderLevel !== undefined) data.reorderLevel = track('reorderLevel', existing.reorderLevel, input.reorderLevel);
+  if (input.imageUrl !== undefined) data.imageUrl = track('imageUrl', existing.imageUrl, input.imageUrl ?? null);
   if (input.isbn10 !== undefined) data.isbn10 = track('isbn10', existing.isbn10, input.isbn10 ?? null);
   if (input.isbn13 !== undefined) data.isbn13 = track('isbn13', existing.isbn13, input.isbn13 ?? null);
   if (input.author !== undefined) data.author = track('author', existing.author, input.author ?? null);

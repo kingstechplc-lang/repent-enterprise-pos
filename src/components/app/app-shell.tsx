@@ -18,6 +18,7 @@ import { LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, Lapto
 import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from './theme-toggle';
 import { GatewayReturn } from './gateway-return';
+import { NotificationBell } from './notification-bell';
 
 // Module registry — each module is a self-contained view.
 const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
@@ -290,6 +291,8 @@ export function AppShell() {
               </Select>
             </div>
           )}
+
+          <NotificationBell />
 
           <ThemeToggle />
 

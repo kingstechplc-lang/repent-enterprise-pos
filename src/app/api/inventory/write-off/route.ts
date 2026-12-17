@@ -7,6 +7,7 @@ import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { nextCode } from '@/lib/numbering';
 import { applyStockMovement, allocateBatchesFEFO, type MovementType } from '@/lib/inventory';
+import { checkStockAlerts } from '@/lib/notifications';
 import { postJournal } from '@/lib/accounting';
 import { ACC } from '@/lib/types';
 
@@ -122,6 +123,10 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
       batchIds: result.batchIds, journalId: result.journalId || undefined,
     },
   });
+
+  // Post-commit: dispatch low/out-of-stock alerts for the written-off product
+  // through the admin-configured methods (never throws into this flow).
+  await checkStockAlerts(orgId, [input.productId]);
 
   return {
     code: result.code,

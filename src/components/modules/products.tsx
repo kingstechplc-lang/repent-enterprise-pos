@@ -4,7 +4,7 @@
 // and Categories (two-level tree with create/edit/deactivate guards).
 // Developed and Powered by KINGTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
+import { apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney, parseMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
@@ -23,8 +23,8 @@ import { useToast } from '@/hooks/use-toast';
 import { browserPrintHtml, printLabelsRaw, usePrinterConfig } from '@/lib/peripherals/printer';
 import { escapeHtml } from '@/lib/peripherals/escape-html';
 import {
-  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, Layers, Package,
-  Pencil, Plus, Power, PowerOff, Printer, Tag, X,
+  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, ImagePlus, Layers, Package,
+  Pencil, Plus, Power, PowerOff, Printer, Tag, Upload, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -46,6 +46,7 @@ type ProductRow = {
   costPrice?: number | null;
   retailPrice: number; wholesalePrice: number | null;
   trackStock: boolean; trackBatches: boolean; reorderLevel: number; isActive: boolean;
+  imageUrl: string | null;
   stockTotal: number; reservedTotal: number; isLowStock: boolean;
 };
 
@@ -249,9 +250,18 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =>
       {
         key: 'name', header: 'Product',
         render: (r) => (
-          <div className="min-w-0">
-            <p className="font-medium truncate">{r.name}</p>
-            {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
+          <div className="min-w-0 flex items-center gap-2.5">
+            {r.imageUrl ? (
+              <img src={r.imageUrl} alt="" aria-hidden className="h-9 w-9 shrink-0 rounded-md border object-contain bg-muted/40" loading="lazy" />
+            ) : (
+              <span className="h-9 w-9 shrink-0 rounded-md border bg-muted/40 flex items-center justify-center" aria-hidden>
+                <Package className="h-4 w-4 text-muted-foreground" />
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="font-medium truncate">{r.name}</p>
+              {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
+            </div>
           </div>
         ),
       },
@@ -394,6 +404,7 @@ type ProductForm = {
   isbn10: string; isbn13: string; author: string; publisher: string; edition: string;
   publicationYear: string; language: string;
   sizeLabel: string; ageRange: string; storageInstructions: string; stageTag: string;
+  imageUrl: string;
 };
 
 const emptyForm = (taxCats: TaxCategory[]): ProductForm => ({
@@ -404,6 +415,7 @@ const emptyForm = (taxCats: TaxCategory[]): ProductForm => ({
   trackBatches: false, reorderLevel: '',
   isbn10: '', isbn13: '', author: '', publisher: '', edition: '', publicationYear: '', language: '',
   sizeLabel: '', ageRange: '', storageInstructions: '', stageTag: 'none',
+  imageUrl: '',
 });
 
 const detailToForm = (d: ProductDetail, taxCats: TaxCategory[]): ProductForm => ({
@@ -415,6 +427,7 @@ const detailToForm = (d: ProductDetail, taxCats: TaxCategory[]): ProductForm => 
   edition: d.edition ?? '', publicationYear: d.publicationYear ?? '', language: d.language ?? '',
   sizeLabel: d.sizeLabel ?? '', ageRange: d.ageRange ?? '', storageInstructions: d.storageInstructions ?? '',
   stageTag: d.stageTag ?? 'none',
+  imageUrl: d.imageUrl ?? '',
 });
 
 function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost, onSaved }: {
@@ -432,6 +445,35 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
   const [busy, setBusy] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
   const [babyOpen, setBabyOpen] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  // Uploads a product image through the org's active image storage provider
+  // (Settings → Image Storage) and stores the returned URL on the form.
+  const uploadImage = async (file: File) => {
+    if (uploadingImage) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: 'Image too large', description: 'Images must be at most 5 MB. Compress it and try again.', variant: 'destructive' });
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('purpose', 'product');
+      const d = await apiUpload<{ id: string; url: string; provider: string }>('/api/images/upload', fd);
+      set('imageUrl', d.url);
+      toast({
+        title: 'Image uploaded',
+        description: `Stored via ${d.provider === 'DATABASE' ? 'the database (built-in)' : d.provider === 'VERCEL_BLOB' ? 'Vercel Blob' : 'Cloudinary'}. Save the product to apply it.`,
+      });
+    } catch (e) {
+      toast({ title: 'Upload failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setUploadingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -490,6 +532,7 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
         ageRange: clean(form.ageRange),
         storageInstructions: clean(form.storageInstructions),
         stageTag: form.stageTag === 'none' ? null : form.stageTag,
+        imageUrl: clean(form.imageUrl),
       };
       // Cost price is only editable/visible with inventory permission; never overwrite
       // it with a blind value.
@@ -569,6 +612,52 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
             </div>
             <Field label="Description">
               <Textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Optional details" maxLength={2000} />
+            </Field>
+            {/* -------- Product image (storage provider upload) -------- */}
+            <Field label="Product image" hint="Shown on the POS catalog tile. Upload (stored via your configured image provider) or paste an image URL.">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                <div className="h-20 w-20 shrink-0 rounded-lg border bg-muted/40 overflow-hidden flex items-center justify-center">
+                  {form.imageUrl ? (
+                    <img src={form.imageUrl} alt="Product preview" className="h-full w-full object-contain" />
+                  ) : (
+                    <ImagePlus className="h-6 w-6 text-muted-foreground" aria-hidden />
+                  )}
+                </div>
+                <div className="flex-1 w-full space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={imageInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      className="sr-only"
+                      aria-label="Upload product image"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void uploadImage(f);
+                      }}
+                    />
+                    <Button type="button" variant="outline" size="sm" onClick={() => imageInputRef.current?.click()} disabled={uploadingImage || busy}>
+                      <Upload className="h-3.5 w-3.5 mr-1" />{uploadingImage ? 'Uploading…' : 'Upload image'}
+                    </Button>
+                    {form.imageUrl && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => set('imageUrl', '')} disabled={busy}>
+                        <X className="h-3.5 w-3.5 mr-1" />Remove
+                      </Button>
+                    )}
+                  </div>
+                  <Input
+                    value={form.imageUrl.startsWith('/api/images/') ? '' : form.imageUrl}
+                    onChange={(e) => set('imageUrl', e.target.value)}
+                    placeholder="or paste an https:// image URL"
+                    className="bg-background"
+                    disabled={busy}
+                    maxLength={2048}
+                  />
+                  {form.imageUrl.startsWith('/api/images/') && (
+                    <p className="text-[11px] text-muted-foreground">Stored upload ({form.imageUrl}) — remove to clear.</p>
+                  )}
+                </div>
+              </div>
             </Field>
           </section>
 

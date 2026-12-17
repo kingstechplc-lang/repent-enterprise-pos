@@ -122,6 +122,7 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
       brand: p.brand,
       unit: p.unit,
       retailPrice: p.retailPrice,
+      imageUrl: p.imageUrl,
       categoryId: p.categoryId,
       categoryName: p.category?.name ?? null,
       taxRateBp: p.taxCategory?.rateBp ?? 0,

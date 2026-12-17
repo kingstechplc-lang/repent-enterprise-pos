@@ -1,12 +1,15 @@
 // Repent Enterprise — notifications: org-wide notices, newest first, with unread
 // count. Mark-read works per-id or all-at-once. Manual announcements are a
-// settings-manage capability. No delete — history is retained.
+// settings-manage capability and are dispatched through notify() so the
+// admin-configured methods (In-app / Email per event) apply. No delete —
+// history is retained.
 // Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { route, validate, audit, pagination, listResponse } from '@/lib/api';
+import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { NOTIFICATION_TYPES } from '@/lib/types';
+import { notify } from '@/lib/notifications';
 
 export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -63,24 +66,36 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const data = validate(createSchema, ctx.body);
 
-  const notification = await db.notification.create({
-    data: {
-      orgId,
-      title: data.title,
-      body: data.body,
-      type: data.type,
-      link: data.link ?? null,
-    },
+  // Dispatch through the shared path: the admin's per-event methods
+  // (In-app / Email) apply to announcements like any other event.
+  // The row stays org-wide (userId null) exactly like legacy announcements.
+  const result = await notify({
+    orgId,
+    event: 'ANNOUNCEMENT',
+    title: data.title,
+    body: data.body,
+    type: data.type, // keep the manager's chosen INFO/WARNING/CRITICAL severity
+    link: data.link ?? null,
   });
+
+  if (!result.inApp.created && !result.email.attempted) {
+    throw new ApiError(400, 'ALL_METHODS_OFF', 'Announcements have In-app and Email both turned off in Delivery Methods. Enable at least one method and try again.');
+  }
 
   await audit({
     orgId,
     userId: ctx.user.id,
     action: 'notification.created',
     entityType: 'Notification',
-    entityId: notification.id,
-    meta: { title: notification.title, type: notification.type },
+    entityId: result.inApp.notificationId ?? undefined,
+    meta: { title: data.title, type: data.type, emailStatus: result.email.attempted ? result.email.status : 'off' },
   });
 
-  return { id: notification.id, title: notification.title, type: notification.type, createdAt: notification.createdAt };
+  return {
+    id: result.inApp.notificationId ?? null,
+    title: data.title,
+    type: data.type,
+    emailStatus: result.email.attempted ? result.email.status : 'off',
+    createdAt: new Date().toISOString(),
+  };
 });

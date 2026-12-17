@@ -81,6 +81,7 @@ model Organization {
   parkedSales       ParkedSale[]
   aiConversations   AiConversation[]
   aiImages          AiImage[]
+  imageAssets       ImageAsset[]
   receiptQueueItems ReceiptQueueItem[]
 }
 
@@ -1627,21 +1628,31 @@ model PaymentMethod {
 // ====================== NOTIFICATIONS, SYNC, AUDIT ==========================
 
 // type: INFO | WARNING | CRITICAL | SYNC
+// event: business event that produced the row (LOW_STOCK | OUT_OF_STOCK |
+//        ANNOUNCEMENT | TEST | SYNC …). null = legacy rows created before the
+//        delivery-methods system.
+// emailStatus: honest per-row email delivery outcome when email was attempted:
+//        SENT | FAILED | NOT_CONFIGURED | NO_RECIPIENTS. null = no email attempt.
 model Notification {
-  id        String       @id @default(cuid())
-  orgId     String
-  userId    String?
-  title     String
-  body      String
-  type      String       @default("INFO")
-  link      String?
-  isRead    Boolean      @default(false)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @default(now()) @updatedAt
-  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String       @id @default(cuid())
+  orgId       String
+  userId      String?
+  title       String
+  body        String
+  type        String       @default("INFO")
+  event       String?
+  link        String?
+  dedupKey    String? // dedupe identity, e.g. `LOW_STOCK:<productId>`
+  emailStatus String?
+  emailError  String?
+  isRead      Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @default(now()) @updatedAt
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([orgId, isRead, createdAt])
+  @@index([orgId, event, dedupKey, createdAt])
 }
 
 model IdempotencyRecord {
@@ -1717,6 +1728,31 @@ model AiImage {
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([orgId, createdAt])
+}
+
+// ============================== IMAGE STORAGE ================================
+// Pluggable product-image storage (docs/IMAGE-STORAGE.md). provider records
+// WHERE the bytes live: DATABASE (base64 in data, served by /api/images/{id}),
+// VERCEL_BLOB or CLOUDINARY (bytes in the provider, url points to the CDN;
+// data stays null). The ImageAsset row is the bookkeeping record for usage
+// tracking and reconciliation regardless of provider.
+
+model ImageAsset {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String?
+  provider  String // DATABASE | VERCEL_BLOB | CLOUDINARY
+  key       String // DATABASE: id · VERCEL_BLOB: pathname · CLOUDINARY: public_id
+  filename  String
+  mime      String
+  size      Int // bytes
+  data      String? // base64 bytes — DATABASE provider only
+  url       String // final URL used by <img> tags (relative for DATABASE)
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, provider, createdAt])
 }
 
 // ====================== SERVER-TO-SERVER REPLICATION ========================

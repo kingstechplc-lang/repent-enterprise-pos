@@ -66,9 +66,15 @@ export function route(opts: RouteOptions, fn: HandlerFn) {
       const params = routeCtx?.params ? await routeCtx.params : {};
       let body: any = undefined;
       if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE') {
-        try {
-          body = await req.json();
-        } catch {
+        // JSON bodies only. Multipart/form-data uploads are read by the route
+        // handler itself (reading them here would disturb the request stream).
+        if ((req.headers.get('content-type') || '').includes('application/json')) {
+          try {
+            body = await req.json();
+          } catch {
+            body = {};
+          }
+        } else {
           body = {};
         }
       }

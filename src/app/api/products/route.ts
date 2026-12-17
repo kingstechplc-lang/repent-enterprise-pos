@@ -14,6 +14,16 @@ const optStr = (max: number) =>
 const priceField = (label: string) =>
   z.number().int(`${label} must be an integer amount of pesewas.`).min(0, `${label} cannot be negative.`).max(1_000_000_000, `${label} is too large.`);
 
+/** Image URL: an http(s) URL, or a relative /api/images/... path (DATABASE provider uploads). */
+const imageUrlField = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
+  z.string().max(2048, 'Image URL is too long.')
+    .refine((s) => s === null || /^https?:\/\//i.test(s) || s.startsWith('/api/images/'), {
+      message: 'Image URL must start with http://, https:// or /api/images/.',
+    })
+    .nullish(),
+);
+
 export const GET = route({ permission: 'products.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const q = ctx.searchParams.get('q')?.trim() ?? '';
@@ -86,6 +96,7 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
         trackStock: p.trackStock,
         trackBatches: p.trackBatches,
         reorderLevel: p.reorderLevel,
+        imageUrl: p.imageUrl,
         isActive: p.isActive,
         stockTotal: s.qty,
         reservedTotal: s.res,
@@ -117,6 +128,7 @@ export const POST = route({ permission: 'products.create' }, async (ctx) => {
     trackStock: z.boolean().optional(),
     trackBatches: z.boolean().optional(),
     reorderLevel: z.number().int('Reorder level must be a whole number.').min(0, 'Reorder level cannot be negative.').max(10_000_000).default(0),
+    imageUrl: imageUrlField,
     // Bookshop fields
     isbn10: z.preprocess(
       (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
@@ -178,6 +190,7 @@ export const POST = route({ permission: 'products.create' }, async (ctx) => {
         trackStock: input.trackStock ?? true,
         trackBatches: input.trackBatches ?? false,
         reorderLevel: input.reorderLevel,
+        imageUrl: input.imageUrl ?? null,
         isbn10: input.isbn10 ?? null,
         isbn13: input.isbn13 ?? null,
         author: input.author ?? null,

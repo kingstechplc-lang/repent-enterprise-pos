@@ -30,7 +30,7 @@ type Boot = {
   org: { name: string; currencySymbol: string; taxInclusive: boolean; receiptFooter: string | null };
   products: {
     id: string; name: string; sku: string; barcode: string | null; brand: string | null; unit: string;
-    retailPrice: number; categoryId: string | null; categoryName: string | null; taxRateBp: number;
+    retailPrice: number; imageUrl: string | null; categoryId: string | null; categoryName: string | null; taxRateBp: number;
     trackBatches: boolean; stock: number;
     variants: { id: string; sku: string; attributes: any; priceOverride: number | null }[];
   }[];
@@ -674,6 +674,9 @@ export default function POSModule() {
                   low ? 'border-amber-300' : ''
                 }`}
               >
+                {p.imageUrl ? (
+                  <img src={p.imageUrl} alt="" aria-hidden className="h-16 w-16 mx-auto mb-1.5 rounded-md border bg-muted/40 object-contain" loading="lazy" />
+                ) : null}
                 <p className="text-sm font-medium leading-tight line-clamp-2">{p.name}</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">{p.sku}</p>
                 <div className="flex items-center justify-between mt-1.5">

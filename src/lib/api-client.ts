@@ -16,7 +16,10 @@ export class ApiClientError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    // FormData bodies declare their own multipart content-type — never force JSON.
+    headers: init?.body instanceof FormData
+      ? (init?.headers ?? {})
+      : { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     credentials: 'same-origin',
   });
   let body: any = null;
@@ -38,6 +41,9 @@ export const apiPatch = <T,>(path: string, data?: unknown) =>
   request<T>(path, { method: 'PATCH', body: JSON.stringify(data ?? {}) });
 export const apiDelete = <T,>(path: string, data?: unknown) =>
   request<T>(path, { method: 'DELETE', body: JSON.stringify(data ?? {}) });
+/** Multipart upload (e.g. image files) — the browser sets the content-type. */
+export const apiUpload = <T,>(path: string, form: FormData) =>
+  request<T>(path, { method: 'POST', body: form });
 
 export function qs(params: Record<string, string | number | boolean | null | undefined>): string {
   const sp = new URLSearchParams();
