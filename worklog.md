@@ -1368,3 +1368,99 @@ statement. Including change amount."
 - Sales History receipt for RCP-000026 shows the same tendered/change.
 - Shop printing setting restored to "Own thermal printer" after the
   test (queue drained, no residual central shops).
+
+---
+
+## Task 40 — Paystack payment gateway integration (server-verified GHS MoMo & card checkout)
+
+**Commits:** 76da3ee (integration), 4709722 (additive-only schema fix), f57b7c4 (payref mount-capture fix) · **Deployed:** production READY (schema applied in-build via scripts/apply-schema.mjs — "Your database is now in sync").
+
+### A. Implementation (production-ready; NOT yet operational for live collection — no credentials configured; see docs/PAYSTACK_INTEGRATION.md)
+- **Server-only Paystack client** (`src/lib/paystack.ts`): `/charge` MoMo push with
+  Ghana provider codes mtn/vod/atl (verified against real production Ghana
+  integrations + v2 docs), hosted `/transaction/initialize`, `/transaction/verify`,
+  refunds; 20s timeouts; network failures NEVER map to payment failure; integer
+  pesewas end-to-end (Paystack's smallest GHS unit — exact, no float math);
+  unique reference per attempt (PSK-<saleCode>-<rand>, Paystack-safe charset).
+- **Trusted-amount core** (`src/lib/payments/gateway.ts`): choosing an online
+  payment creates a `PENDING_PAYMENT` sale priced SERVER-SIDE (mirrors checkout
+  validation: category entitlements, discount permissions, promotions, tax);
+  no stock/journal/loyalty touch until verified completion.
+  `finalizeGatewaySale` completes the sale in ONE transaction behind an atomic
+  pending→successful claim: stock deduction (FEFO, shop-first), gateway-linked
+  CONFIRMED SalePayment, register totals, loyalty earn, central receipt queue,
+  double-entry journal. Exactly-once: duplicate webhooks/polls can never
+  double-complete, duplicate a payment, or move stock twice.
+- **Verified state machine** (`syncGatewayPayment`): every path (webhook, POS
+  poll, redirect return, admin re-verify, reconcile sweep) re-checks with
+  Paystack and validates reference + amount (pesewas) + currency (GHS) + status
+  before completion; success mismatch → attempt failed + CRITICAL notification,
+  sale never completes; abandoned → cancelled/expired (30-min TTL); reversed →
+  reversed; provider unreachable → stays pending (recovery).
+- **Signed webhook** (`/api/payments/paystack/webhook`): RAW-body HMAC-SHA512 vs
+  `x-paystack-signature` (PAYSTACK_WEBHOOK_SECRET ?? secret key), timing-safe;
+  invalid → 401 + audit; duplicates counted, idempotent no-op; charge.success
+  NEVER trusted alone — always re-verified; refund.processed/pending/failed
+  handled (incl. dashboard-initiated refunds); unconfigured → 503 so Paystack
+  retries rather than dropping events.
+- **POS flow**: payment dialog shows "Pay online — Paystack (verified)" tiles
+  (MoMo: network picker + phone with prefix validation; Card/Bank: hosted
+  checkout) ONLY when configured; MoMo wait dialog auto-polls (server verifies
+  every check) with Check-now/Cancel; retry/void on failure; pending tray with
+  badge + check/retry/void; `?payref=` return dialog renders the verified
+  result + printable receipt (captured once per mount after the scrub bug fix).
+- **Online Payments admin module** (Sales group; payments.gateway.view/manage
+  permissions, granted to SUPER_ADMIN + BRANCH_MANAGER): KPIs (today/all-time
+  collected, awaiting, failed/expired), status+search filters, per-payment
+  reconciliation detail (verify source, webhook/duplicate counts, provider
+  payload), per-row re-verify, Reconcile-pending sweep, provider-confirmed
+  refunds (never marked processed before Paystack confirms), cancel attempts.
+- **Honesty preserved**: manual cash/bank/MoMo unchanged and never labelled
+  gateway-verified (gateway payments carry gatewayPaymentId + "Paystack ✓" on
+  receipts incl. ESC/POS); revenue queries (dashboard recent, sales totals,
+  register session stats, customer spend, journey buyers) now exclude
+  PENDING_PAYMENT/CANCELLED sales; checkout replay guard rejects pending
+  clientRefs; returns already blocked on non-completed sales; loyalty redeem
+  not offered on gateway sales (earn still works) — documented limitation.
+- **Docs** `docs/PAYSTACK_INTEGRATION.md`: onboarding, test/live keys, webhook
+  registration (live URL + events), Vercel env setup (secrets marked
+  sensitive, server-only), deployment, 17-case sandbox test matrix, go-live
+  checklist (incl. controlled live payment), reconciliation routine,
+  troubleshooting table, known limitations, explicit operational-status
+  disclaimer. `.env.example`: PAYSTACK_SECRET_KEY / NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY /
+  PAYSTACK_WEBHOOK_SECRET placeholders (+ legacy generic vars retired).
+
+### B. Schema (applied on Neon in-build, additive-only)
+- GatewayPayment (per-attempt reference, mode/channel/momoProvider/phone,
+  amount/currency, status + providerStatus/displayText/failureReason, TTL
+  expiresAt, paid/verified/lastChecked/verifySource, webhookCount/
+  duplicateEvents, rawSnapshot, sale + plain salePaymentId link, 4 indexes),
+  GatewayRefund (pending|processed|failed, providerRef, confirmedAt),
+  SalePayment.gatewayPaymentId plain link (relation/unique dropped to keep
+  `prisma db push` additive-only — no relation is traversed in code),
+  Sale.gatewayPayments relation; SALE_STATUS += PENDING_PAYMENT/CANCELLED;
+  permissions += payments.gateway.view/manage.
+
+### C. Verification performed
+- Scratch logic harness (not repo code): phone normalization 7/7, network
+  prefixes 7/7, pesewas integer assertions (rejects float/zero), reference
+  charset + 500 unique, webhook HMAC-SHA512 (valid/absent/bad/tampered/wrong
+  secret) — ALL PASS.
+- Production E2E (f57b7c4, live): cash sale RCP-000027 golden path intact
+  (receipt TOTAL/KINGTECH/cart cleared; stock 95→94); prepare → RCP-000028
+  PENDING_PAYMENT with server-priced 300 pesewas; initialize → honest 503
+  PAYSTACK_NOT_CONFIGURED (no attempt row); void → sale CANCELLED, tray empty,
+  ZERO stock deducted (invariant: unpaid sales never move stock); unauth
+  401s (config/initialize/status); webhook unsigned/wrong-signature → 503
+  not-configured (cannot be validly signed; Paystack retries), admin re-verify
+  400 without reference; reconcile 503 unconfigured; Integrations Paystack
+  card NOT_CONFIGURED (missing vars listed); config endpoint configured:false
+  + mtn/vod/atl; POS tiles/tray hidden unconfigured; ?payref= handler dialog +
+  honest not-found + URL scrubbed; Sales History pills (completed/cancelled);
+  zero browser console errors across the session.
+- **NOT verified (requires credentials, honestly documented):** sandbox
+  scenarios 1–4/11–14/17 of the test matrix (real MTN/Telecel/AirtelTigo/card
+  flows, forged mismatches via provider, refund confirmation) and the live
+  webhook. The integration must NOT be declared operational until test keys
+  are configured, the 17-case matrix passes, the live webhook is confirmed and
+  a controlled live payment completes — per the go-live checklist in the doc.
