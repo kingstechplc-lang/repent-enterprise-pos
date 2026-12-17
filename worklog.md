@@ -1464,3 +1464,31 @@ statement. Including change amount."
   webhook. The integration must NOT be declared operational until test keys
   are configured, the 17-case matrix passes, the live webhook is confirmed and
   a controlled live payment completes — per the go-live checklist in the doc.
+
+## Task 41 — Stage 0: E-commerce platform audit (branch feature/repent-enterprise-ecommerce)
+
+- Owner's e-commerce master prompt (uploaded 2026-12-17) demands an integrated platform
+  built on the operational POS with a STRICT Stage 0 audit-first rule: audit, report
+  verified findings, STOP and wait for approval. No e-commerce code may be written.
+- Audit executed read-only: 3 parallel deep audits (application/auth/RBAC; full 81-model
+  Prisma domain audit; payments/integrations/deployment) cross-checked by direct
+  verification. Baseline confirmed: repo main @ 29f4365 == Vercel production
+  (READY/PROMOTED, HTTP 200); Next 16.1.1 / React 19 / Prisma 6.11.1 / Neon; 126 API
+  routes, 37 modules, single hash-routed SPA at /; all money integer pesewas; additive
+  db-push lifecycle with in-build apply-schema.
+- Deliverable: docs/ECOMMERCE-STAGE0-AUDIT.md covering all 21 required report items —
+  verified architecture findings (incl. dead Product.imageUrl / InventoryBalance.reserved
+  fields, no row locking in the checkout path = oversell race window, "Storefront" naming
+  collision), one-app multi-subdomain feasibility (VERDICT: feasible; no middleware today;
+  host-only session cookies give free staff/customer isolation), env-driven domain
+  strategy, additive-only schema plan (Ecommerce*/Shop* naming), reservation-based shared
+  inventory + atomic conditional updates for the online path, staffless reuse of the
+  Task 40 Paystack trust chain, security risk register, testing strategy, Stages 1-10
+  roadmap, 14 owner decisions.
+- Honest status: NOT verified — production DB contents (no DB credentials in this
+  environment), Paystack sandbox/live flows (no keys yet, carried from Task 40),
+  service-worker behavior against a future storefront on real devices, remote branches
+  beyond main.
+- main untouched (production stays at Task 40 state). feature/repent-enterprise-ecommerce
+  created from 29f4365 as the recovery point; this commit adds only the audit doc +
+  worklog entry. STOPPED per spec §31 — awaiting owner approval before Stage 1.
