@@ -976,10 +976,9 @@ model SalePayment {
   reference        String?
   status           String   @default("CONFIRMED")
   recordedBy       String?
-  gatewayPaymentId String?  @unique // gateway-verified payment link (Paystack)
-  updatedAt        DateTime @default(now()) @updatedAt
-  sale            Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  gatewayPayment   GatewayPayment? @relation("SalePaymentGateway", fields: [gatewayPaymentId], references: [id], onDelete: SetNull)
+  gatewayPaymentId String? // gateway-verified payment link (Paystack) — plain id, no FK (keeps db push additive-only)
+  updatedAt         DateTime @default(now()) @updatedAt
+  sale            Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
 }
 
 // =====================================================================
@@ -1019,13 +1018,12 @@ model GatewayPayment {
   webhookCount     Int       @default(0)
   duplicateEvents  Int       @default(0)
   rawSnapshot      String? // trimmed JSON of the last provider payload (never secrets)
-  salePaymentId    String?   @unique // set on the SalePayment created at completion
+  salePaymentId    String? // id of the SalePayment row created at completion (plain link)
   createdBy        String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   sale        Sale            @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
-  salePayment SalePayment?    @relation("SalePaymentGateway")
   refunds     GatewayRefund[]
 
   @@index([orgId, status, createdAt])
