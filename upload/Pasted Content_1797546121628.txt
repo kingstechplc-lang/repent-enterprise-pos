@@ -1,0 +1,1573 @@
+REPENT ENTERPRISE
+
+COMPLETE E-COMMERCE PLATFORM – DEVELOPMENT MASTER PROMPT
+
+Product: REPENT ENTERPRISE E-Commerce Platform
+Business: REPENT ENTERPRISE
+Technology Partner: KINGSTECH PLC
+Existing POS Repository: https://github.com/kingstechplc-lang/repent-enterprise-pos
+Existing Production POS: https://repent-enterprise-pos.vercel.app
+Database: Existing Neon PostgreSQL database
+Hosting: Vercel
+Development Environment: Existing GitHub repository and Z.ai Agent
+
+---
+
+1. YOUR ROLE
+
+Act as a principal software architect, senior full-stack engineer, e-commerce systems specialist, database architect, payment integration engineer, cybersecurity engineer, UI/UX designer, DevOps engineer, and QA automation specialist.
+
+You are responsible for designing and implementing a complete, modern, secure, scalable, production-ready e-commerce platform for REPENT ENTERPRISE.
+
+This is not a request to create a simple online catalogue or a basic shopping website.
+
+Build a professional commercial e-commerce platform that integrates deeply with the existing REPENT ENTERPRISE POS and its business operations.
+
+The final system must support real customers shopping online while allowing REPENT ENTERPRISE to manage online and physical shop operations from one unified business platform.
+
+Critical instruction: Do not begin coding immediately. First inspect the existing repository, understand the current POS architecture, review the integrations work and its implementation status, and prepare an evidence-based implementation plan.
+
+---
+
+2. PROJECT OBJECTIVE
+
+Develop a fully functional e-commerce platform that allows customers to:
+
+- Visit the REPENT ENTERPRISE online store.
+- Browse available products and categories.
+- Search and filter products.
+- View detailed product information.
+- Add products to a shopping cart.
+- Checkout securely.
+- Pay online or select Cash on Delivery where permitted.
+- Select delivery or shop collection.
+- Create customer accounts or checkout as guests.
+- Track orders.
+- View their order history.
+- Receive order notifications.
+- Contact the business for support.
+
+The business must be able to manage online orders through the existing POS and administrative infrastructure.
+
+The e-commerce platform must use shared inventory so that online and physical shop sales cannot independently oversell the same stock.
+
+The system must be suitable for expansion into additional branches, warehouses, delivery operations, product categories, and business services.
+
+---
+
+3. EXISTING SYSTEM AND NON-NEGOTIABLE REQUIREMENTS
+
+The existing REPENT ENTERPRISE POS is already operational and deployed.
+
+Existing deployment:
+
+https://repent-enterprise-pos.vercel.app
+
+GitHub repository:
+
+https://github.com/kingstechplc-lang/repent-enterprise-pos
+
+Your first responsibility is to preserve the existing system.
+
+3.1 Mandatory preservation
+
+Do not destroy, replace, or unnecessarily rewrite existing:
+
+- Authentication and user accounts.
+- Role-based access control.
+- Product management.
+- Product categories.
+- Inventory management.
+- Stock adjustments.
+- Branch management.
+- Warehouse management, if implemented.
+- Suppliers and purchasing.
+- POS sales.
+- Customer management.
+- Customer credit management.
+- Payments and financial records.
+- Receipts and invoices.
+- Expenses.
+- Cash management.
+- Reports.
+- Audit logs.
+- Existing integrations.
+- Existing business settings.
+
+These are examples of areas to inspect, not an assumption that every feature is already implemented.
+
+Reuse existing functionality wherever possible.
+
+Do not create duplicate product, customer, inventory, payment, or order-management infrastructure without a documented architectural reason.
+
+3.2 Existing integrations
+
+The payment, email, SMS, WhatsApp, webhook, and other integration infrastructure is being handled as a separate development initiative.
+
+Before implementing any e-commerce communication or payment feature:
+
+1. Inspect the existing integrations architecture.
+2. Identify available providers and reusable services.
+3. Review their configuration and verification status.
+4. Reuse the existing integration layer.
+5. Do not create competing payment or notification implementations.
+6. Do not duplicate provider credentials or configuration unnecessarily.
+
+E-commerce must consume the integrations infrastructure through secure server-side services.
+
+3.3 Safe development
+
+- Create a dedicated feature branch.
+- Establish a Git recovery point.
+- Use safe database migrations.
+- Never delete production data.
+- Never expose secret keys.
+- Never make destructive production schema changes.
+- Do not overwrite existing working functionality.
+- Run regression tests after significant changes.
+- Use preview deployments before production deployment.
+
+---
+
+4. CONFIRMED BUSINESS AND ARCHITECTURAL DECISIONS
+
+Implement according to these decisions.
+
+Area| Decision
+Architecture| Fully integrated with existing POS
+Storefront| Public online storefront
+Inventory| Shared POS and e-commerce inventory
+Payments| Online payment and Cash on Delivery
+Delivery| Delivery and shop collection
+Customer accounts| Guest checkout and registered accounts
+Product management| Shared product management
+Order management| Centralized POS/admin order management
+Branding| REPENT ENTERPRISE
+Database| Existing Neon PostgreSQL
+Hosting| Vercel
+Future expansion| Multi-branch and scalable architecture
+
+These decisions are approved requirements. Do not repeatedly ask the business owner to reconfirm them.
+
+---
+
+5. REQUIRED SYSTEM ARCHITECTURE
+
+Build a unified architecture.
+
+The public storefront, customer account portal, POS, and administrative portal must operate as connected parts of the same application ecosystem.
+
+Conceptual architecture:
+
+CUSTOMERS
+|
+v
+REPENT ENTERPRISE ONLINE STORE
+|
++---- Product Catalogue
++---- Shopping Cart
++---- Checkout
++---- Customer Accounts
++---- Order Tracking
+|
+v
+ECOMMERCE APPLICATION SERVICES
+|
++---- Product Service
++---- Pricing Service
++---- Cart Service
++---- Checkout Service
++---- Order Service
++---- Payment Service
++---- Delivery Service
++---- Notification Service
+|
+v
+SHARED POS BUSINESS INFRASTRUCTURE
+|
++---- Products
++---- Inventory
++---- Branches
++---- Warehouses
++---- Customers
++---- Payments
++---- Financial Records
++---- Staff and Permissions
+|
+v
+NEON POSTGRESQL
+
+External services must be accessed through the existing integrations architecture.
+
+Architectural requirements
+
+- Maintain clear separation between POS and e-commerce business workflows.
+- Share common business data.
+- Use reusable service layers.
+- Use server-side validation.
+- Maintain transactional consistency.
+- Prevent duplicate orders and payments.
+- Support multiple branches.
+- Support future expansion without rebuilding the foundation.
+- Maintain compatibility with Vercel deployment.
+
+Do not create a separate e-commerce database unless an architectural assessment establishes a compelling technical reason and the owner approves it.
+
+---
+
+6. CUSTOMER-FACING STOREFRONT
+
+Create a beautiful, modern, professional, mobile-first storefront.
+
+The design should communicate reliability, convenience, quality, and professionalism.
+
+It must be responsive across:
+
+- Android phones.
+- iPhones.
+- Tablets.
+- Laptops.
+- Desktop computers.
+
+6.1 Homepage
+
+Include:
+
+- Professional navigation bar.
+- REPENT ENTERPRISE logo and branding.
+- Search bar.
+- Product categories.
+- Promotional hero section.
+- Featured products.
+- Best-selling products.
+- New arrivals.
+- Special offers.
+- Recommended products.
+- Shopping cart indicator.
+- Customer account access.
+- Delivery and collection information.
+- Business contact information.
+- Footer with important links.
+
+The homepage content should be manageable through the admin portal.
+
+6.2 Product categories
+
+Support the actual product categories maintained by the business, including relevant categories such as:
+
+- Provisions and groceries.
+- Beverages.
+- Books and stationery.
+- Mother and baby care.
+- Antenatal and postnatal products.
+- Household products.
+- Personal care.
+- General merchandise.
+
+Do not hardcode these as the only permitted categories. Administrators must be able to create, edit, organize, activate, and deactivate categories.
+
+Support category hierarchy and subcategories where appropriate.
+
+6.3 Product catalogue
+
+Each product listing should support:
+
+- Product image.
+- Product name.
+- Selling price.
+- Discounted price where applicable.
+- Availability status.
+- Short description.
+- Category.
+- Product tags.
+- Rating and reviews, if enabled.
+- Quick-view functionality.
+- Add-to-cart action.
+
+Only products approved for online publication should appear in the public store.
+
+6.4 Product details
+
+Each product detail page should support:
+
+- Multiple product images.
+- Product name.
+- SKU or product code.
+- Full description.
+- Selling price.
+- Promotional price.
+- Available stock status.
+- Product variations.
+- Product specifications.
+- Quantity selector.
+- Add-to-cart button.
+- Related products.
+- Delivery and collection information.
+- Customer reviews where enabled.
+
+Support product variations where relevant, such as size, colour, brand, packaging, weight, and other configurable attributes.
+
+Do not expose internal purchasing costs, supplier prices, profit margins, or confidential inventory information to customers.
+
+6.5 Search and filtering
+
+Implement:
+
+- Product name search.
+- SKU search where appropriate.
+- Category filters.
+- Brand filters.
+- Price range.
+- Availability filters.
+- Popularity sorting.
+- Price ascending and descending.
+- Newest products.
+- Relevant search suggestions.
+
+Search must be efficient and secure.
+
+6.6 Shopping cart
+
+Implement a persistent shopping cart.
+
+Features:
+
+- Add products.
+- Remove products.
+- Change quantities.
+- Update cart automatically.
+- Display subtotal.
+- Display discounts.
+- Display delivery charges where calculable.
+- Display estimated total.
+- Validate product availability.
+- Handle price changes.
+- Prevent purchasing unavailable products.
+- Preserve the cart for registered customers.
+- Support guest cart sessions.
+
+Do not trust prices or totals submitted by the browser. Recalculate all amounts on the server using current authorized product and pricing data.
+
+---
+
+7. CUSTOMER ACCOUNTS AND AUTHENTICATION
+
+Support both guest checkout and registered customers.
+
+7.1 Guest checkout
+
+Allow customers to purchase without creating an account.
+
+Collect only the information required to process the order:
+
+- Customer name.
+- Phone number.
+- Email address where available or required.
+- Delivery address where delivery is selected.
+- Relevant delivery instructions.
+
+Allow customers to create an account after completing a guest purchase where appropriate.
+
+7.2 Registered customer accounts
+
+Provide a customer portal with:
+
+- Registration.
+- Login.
+- Secure password recovery.
+- Profile management.
+- Saved addresses.
+- Order history.
+- Order details.
+- Order tracking.
+- Payment history.
+- Order cancellation requests, subject to policy.
+- Customer support access.
+- Notification preferences.
+
+Customer accounts must be securely separated from staff accounts and administration permissions.
+
+Do not expose POS administration capabilities through customer authentication.
+
+---
+
+8. CHECKOUT SYSTEM
+
+Build a streamlined, secure checkout process.
+
+Suggested checkout steps:
+
+1. Review cart.
+2. Enter customer information.
+3. Select delivery or shop collection.
+4. Enter or select delivery address where applicable.
+5. Review delivery charges.
+6. Select payment method.
+7. Review order summary.
+8. Confirm order.
+9. Display order confirmation.
+
+Checkout validation
+
+Before order creation, verify:
+
+- Product is active.
+- Product is approved for online sale.
+- Product price is current.
+- Product is available.
+- Quantity is valid.
+- Inventory can be reserved or deducted according to the approved stock policy.
+- Delivery option is available.
+- Delivery location is serviceable.
+- Payment method is enabled.
+- Total is calculated correctly.
+
+Use database transactions and appropriate stock concurrency controls.
+
+Prevent two customers from purchasing the same unavailable stock.
+
+---
+
+9. PAYMENT METHODS
+
+Reuse the existing integration infrastructure.
+
+Support online payment and Cash on Delivery.
+
+9.1 Online payment
+
+Integrate through the established payment gateway abstraction.
+
+Candidate providers include:
+
+- Paystack.
+- Hubtel.
+- Flutterwave.
+- Other approved providers supported by the existing integrations layer.
+
+Support payment methods enabled by the merchant and provider, including:
+
+- MTN Mobile Money.
+- Telecel Cash.
+- AirtelTigo Money.
+- Visa.
+- Mastercard.
+
+The system must not assume every provider supports every payment method.
+
+9.2 Payment workflow
+
+Implement:
+
+- Secure payment initialization.
+- Unique transaction reference.
+- Server-side payment verification.
+- Webhook processing.
+- Signature validation.
+- Idempotency.
+- Duplicate notification prevention.
+- Payment status tracking.
+- Failed payment handling.
+- Pending payment handling.
+- Refund workflow where supported.
+- Payment reconciliation.
+
+Never mark an order as paid merely because the customer returns to a success page.
+
+Only trusted server-side verification should confirm payment.
+
+9.3 Cash on Delivery
+
+Allow Cash on Delivery when enabled by the administrator.
+
+Support:
+
+- COD availability rules.
+- COD order confirmation.
+- COD amount due.
+- Order delivery confirmation.
+- Cash collection status.
+- Staff accountability.
+- COD reconciliation.
+- COD restrictions by branch or delivery area.
+
+Do not automatically mark a COD order as paid before actual collection.
+
+9.4 Financial consistency
+
+Every online payment and COD collection must be correctly represented in the existing financial infrastructure.
+
+Avoid duplicate income records, duplicate payment records, or inconsistent POS accounting.
+
+---
+
+10. DELIVERY AND SHOP COLLECTION
+
+Build a flexible delivery and collection management system.
+
+10.1 Delivery
+
+Customers should be able to select delivery where available.
+
+Support:
+
+- Delivery addresses.
+- Customer contact information.
+- Delivery instructions.
+- Delivery zones.
+- Delivery fees.
+- Free delivery thresholds where configured.
+- Minimum order amounts where configured.
+- Estimated delivery times.
+- Delivery status.
+- Assigned delivery personnel.
+- Delivery confirmation.
+- Failed delivery handling.
+
+Administrators should be able to configure delivery zones and charges.
+
+Design the system so delivery charges can be based on zones, fixed rates, order value, or other approved pricing rules.
+
+Do not invent delivery prices or promise delivery availability without an applicable business configuration.
+
+10.2 Shop collection
+
+Customers must be able to choose collection from an available physical branch.
+
+Support:
+
+- Branch selection.
+- Branch collection availability.
+- Collection instructions.
+- Collection time or estimated readiness.
+- Collection status.
+- Collection verification.
+- Staff handover confirmation.
+
+Only branches configured to support collection should appear.
+
+10.3 Delivery management
+
+Create a delivery management workflow for administrators and authorized staff.
+
+Suggested statuses:
+
+- Awaiting Processing.
+- Preparing.
+- Ready for Dispatch.
+- Assigned to Delivery.
+- Out for Delivery.
+- Delivered.
+- Delivery Failed.
+- Returned.
+
+For collection:
+
+- Awaiting Processing.
+- Preparing.
+- Ready for Collection.
+- Collected.
+- Collection Cancelled.
+
+Allow configurable workflows where necessary.
+
+---
+
+11. SHARED INVENTORY MANAGEMENT
+
+This is one of the most important parts of the project.
+
+The e-commerce platform must use the same inventory system as the existing POS.
+
+Do not build an independent online stock system.
+
+Requirements
+
+- Shared product records.
+- Shared SKU.
+- Shared branch stock.
+- Shared warehouse stock where implemented.
+- Shared stock adjustments.
+- Shared stock movement history.
+- Real-time or appropriately consistent stock availability.
+- Online stock reservation.
+- Reservation expiry.
+- Order cancellation stock release.
+- Refund and return stock handling.
+- Low-stock alerts.
+- Prevention of overselling.
+
+Inventory policy
+
+Inspect the existing stock movement and reservation architecture first.
+
+Implement an explicit stock lifecycle.
+
+For example:
+
+Available Stock = Physical Stock - Active Reservations - Other Committed Stock
+
+Do not deduct stock twice.
+
+Define clearly when stock is:
+
+1. Reserved.
+2. Committed to a confirmed order.
+3. Deducted from available inventory.
+4. Released after cancellation or reservation expiry.
+5. Restocked after an eligible return.
+
+Use safe transactions and concurrency protection.
+
+The exact accounting treatment must match the existing POS inventory design.
+
+Stock allocation
+
+Support branch-based stock allocation.
+
+If the customer chooses shop collection, use the selected collection branch.
+
+If delivery is selected, use a configured fulfilment branch or warehouse.
+
+Do not automatically fulfil from an arbitrary branch.
+
+---
+
+12. CENTRALIZED ONLINE ORDER MANAGEMENT
+
+Online orders must appear in the existing POS/admin environment.
+
+Do not build an isolated order-management system that staff must access separately without a clear reason.
+
+Create an e-commerce order management module within the existing administrative system.
+
+Order dashboard
+
+Display:
+
+- Total online orders.
+- New orders.
+- Pending payments.
+- Paid orders.
+- Orders being processed.
+- Ready for collection.
+- Out for delivery.
+- Completed orders.
+- Cancelled orders.
+- Refunded orders.
+- COD orders awaiting collection.
+- Failed orders.
+
+Order management features
+
+Authorized staff should be able to:
+
+- View all online orders.
+- Search orders.
+- Filter by date.
+- Filter by status.
+- Filter by branch.
+- Filter by payment method.
+- View customer details.
+- View ordered products.
+- View payment status.
+- View fulfilment details.
+- Update order status.
+- Assign fulfilment branch.
+- Assign delivery personnel.
+- Add internal notes.
+- Print order documents.
+- Process eligible cancellations.
+- Initiate refunds through authorized workflows.
+- Review order history and audit records.
+
+POS integration
+
+Determine the appropriate way to represent online sales in the existing POS.
+
+The integration must ensure:
+
+- No duplicate sales.
+- Correct payment records.
+- Correct inventory movements.
+- Correct branch attribution.
+- Correct revenue reporting.
+- Correct tax treatment where configured.
+- Proper audit history.
+
+Online orders must be distinguishable from physical POS sales in reporting.
+
+---
+
+13. ADMINISTRATIVE E-COMMERCE MANAGEMENT
+
+Extend the existing administrative portal using the current design system and RBAC.
+
+Create an e-commerce management section.
+
+13.1 Store settings
+
+Manage:
+
+- Store name.
+- Logo.
+- Store description.
+- Contact information.
+- Store operating status.
+- Currency.
+- Store timezone.
+- Public contact details.
+- Store policies.
+- Social media links.
+- SEO defaults.
+
+Use REPENT ENTERPRISE branding.
+
+13.2 Product publishing
+
+Administrators should control whether products are available online.
+
+Support:
+
+- Publish/unpublish.
+- Featured products.
+- Promotional products.
+- Product visibility.
+- Online descriptions.
+- Product images.
+- Online pricing where permitted.
+- SEO metadata.
+- Product ordering.
+
+Do not allow public customers to access inactive or unpublished products through direct URLs or APIs.
+
+13.3 Promotions and discounts
+
+Build configurable promotional functionality:
+
+- Percentage discounts.
+- Fixed-amount discounts.
+- Coupon codes.
+- Start and expiry dates.
+- Usage limits.
+- Minimum order values.
+- Product-specific discounts.
+- Category-specific discounts.
+- Customer eligibility rules where appropriate.
+
+Validate all promotions on the server.
+
+Prevent coupon abuse and unauthorized stacking.
+
+13.4 Homepage content management
+
+Allow authorized administrators to manage:
+
+- Hero banners.
+- Promotional sections.
+- Featured categories.
+- Featured products.
+- Announcement messages.
+- Promotional campaigns.
+
+Use validated media uploads and safe content rendering.
+
+13.5 Customer management
+
+Support:
+
+- Customer profiles.
+- Order history.
+- Contact details.
+- Account status.
+- Customer communication preferences.
+- Customer support notes where permitted.
+
+Apply appropriate privacy and access controls.
+
+13.6 Reviews and ratings
+
+Where enabled, support:
+
+- Product ratings.
+- Customer reviews.
+- Review moderation.
+- Approval and rejection.
+- Verified-purchase indicators.
+- Reporting inappropriate reviews.
+
+Do not allow arbitrary users to create misleading verified-purchase reviews.
+
+---
+
+14. RETURNS, REFUNDS AND CANCELLATIONS
+
+Implement a structured order after-sales workflow.
+
+Support:
+
+- Customer cancellation requests.
+- Staff-approved cancellations.
+- Return requests.
+- Return reasons.
+- Return approval.
+- Return inspection.
+- Refund requests.
+- Partial refunds where supported.
+- Full refunds.
+- Refund status.
+- Restocking decisions.
+- Refund audit history.
+
+The system must distinguish between:
+
+- Cancellation before fulfilment.
+- Cancellation after fulfilment begins.
+- Return after delivery.
+- Refund without physical return where authorized.
+
+Do not automatically restock returned products until the applicable return and inspection policy permits it.
+
+Payment refunds must use the existing payment integration infrastructure.
+
+---
+
+15. NOTIFICATIONS AND COMMUNICATION
+
+Use the separate integrations module.
+
+Support notifications through available configured providers.
+
+Possible channels:
+
+- Email.
+- SMS.
+- WhatsApp.
+
+Notification events may include:
+
+- Order confirmation.
+- Payment confirmation.
+- Payment failure.
+- Order processing.
+- Order ready for collection.
+- Dispatch notification.
+- Delivery confirmation.
+- Cancellation.
+- Refund update.
+- Customer account notifications.
+
+Provide reusable notification templates.
+
+Support:
+
+- Template management.
+- Delivery logs.
+- Retry handling.
+- Failed notification monitoring.
+- Customer notification preferences.
+- Consent management.
+
+Do not send marketing messages without appropriate consent.
+
+Do not block an otherwise valid order simply because an optional notification provider is temporarily unavailable.
+
+---
+
+16. SEARCH ENGINE OPTIMIZATION AND ONLINE DISCOVERABILITY
+
+Build SEO functionality into the storefront.
+
+Include:
+
+- SEO-friendly URLs.
+- Product metadata.
+- Category metadata.
+- Meta titles.
+- Meta descriptions.
+- Canonical URLs.
+- Open Graph metadata.
+- Social sharing previews.
+- XML sitemap.
+- Robots.txt.
+- Structured data for products where accurate.
+- Image alt text.
+- Fast page loading.
+- Search engine index controls.
+
+Do not publish private customer data or internal business information through public metadata or structured data.
+
+Only expose accurate product prices and availability.
+
+---
+
+17. DESIGN AND USER EXPERIENCE
+
+The storefront must look like a professional commercial e-commerce brand.
+
+Design requirements:
+
+- Modern and attractive.
+- Clean layouts.
+- Professional typography.
+- Consistent spacing.
+- Clear product imagery.
+- Intuitive navigation.
+- Accessible contrast.
+- Responsive product grids.
+- Smooth but restrained animations.
+- Clear checkout steps.
+- Helpful empty states.
+- Loading indicators.
+- Error handling.
+- Mobile-friendly navigation.
+- Accessible forms and controls.
+
+Do not use a generic unfinished template.
+
+Use the actual REPENT ENTERPRISE branding and logo assets available in the repository.
+
+The customer experience should be simple enough for ordinary smartphone users.
+
+Avoid unnecessarily complicated checkout.
+
+---
+
+18. SECURITY AND PRIVACY
+
+Treat security as a core requirement.
+
+Implement:
+
+- Secure authentication.
+- Secure session management.
+- Server-side authorization.
+- Input validation.
+- Output sanitization.
+- CSRF protection where applicable.
+- Rate limiting.
+- Secure password handling.
+- Secure payment verification.
+- Webhook signature validation.
+- Idempotency.
+- SQL injection protection.
+- XSS protection.
+- Secure file uploads.
+- Secure environment variables.
+- Appropriate customer data access controls.
+- Audit logging.
+- Secure error handling.
+
+Do not expose:
+
+- Payment secrets.
+- Database credentials.
+- Internal cost prices.
+- Profit margins.
+- Staff information.
+- Other customers' data.
+- Private order information.
+
+Implement least-privilege access.
+
+Ensure guest customers can only access their own orders using an appropriately secure verification mechanism.
+
+Apply appropriate data protection practices and review applicable Ghanaian data protection obligations before launch.
+
+---
+
+19. DATABASE DESIGN AND MIGRATIONS
+
+Inspect the current Prisma schema and database before proposing changes.
+
+Reuse existing entities wherever possible.
+
+Potential additional models may include:
+
+- EcommerceStoreSettings.
+- EcommerceProductSettings.
+- ProductImage.
+- ProductVariant.
+- ShoppingCart.
+- ShoppingCartItem.
+- CustomerAddress.
+- EcommerceOrder.
+- EcommerceOrderItem.
+- EcommerceOrderStatusHistory.
+- InventoryReservation.
+- DeliveryZone.
+- DeliveryRate.
+- DeliveryAssignment.
+- CollectionLocation.
+- EcommerceCoupon.
+- CouponRedemption.
+- ProductReview.
+- ProductReviewModeration.
+- ReturnRequest.
+- ReturnItem.
+- RefundRequest.
+- StoreBanner.
+- StoreContentSection.
+- CustomerNotificationPreference.
+
+These are architectural candidates, not instructions to create duplicate tables.
+
+For every proposed model:
+
+1. Check whether an equivalent model already exists.
+2. Check its relationships.
+3. Check existing indexes and constraints.
+4. Determine whether extension is safer than replacement.
+5. Document the reason for any new model.
+
+Use appropriate:
+
+- Foreign keys.
+- Unique constraints.
+- Indexes.
+- Decimal precision for monetary values.
+- Transaction boundaries.
+- Audit fields.
+- Created and updated timestamps.
+- Soft deletion where appropriate.
+
+Never use floating-point arithmetic for financial calculations.
+
+All migrations must be safe, reviewed, and compatible with existing production data.
+
+---
+
+20. PERFORMANCE AND SCALABILITY
+
+Build for reliable commercial usage.
+
+Requirements:
+
+- Optimized database queries.
+- Pagination.
+- Efficient product search.
+- Image optimization.
+- Caching where safe.
+- Server-side rendering or appropriate rendering strategy.
+- Responsive loading states.
+- Lazy loading.
+- Efficient API endpoints.
+- Background processing for suitable tasks.
+- Rate limiting.
+- Database connection management compatible with Neon and Vercel.
+
+Do not cache inventory or pricing in a way that can lead to incorrect checkout results.
+
+Design for future expansion into multiple branches, larger product catalogues, increased orders, and more customers.
+
+---
+
+21. REPORTING AND ANALYTICS
+
+Extend the existing reporting system.
+
+Provide e-commerce reporting such as:
+
+- Total online sales.
+- Online order count.
+- Average order value.
+- Orders by status.
+- Sales by product.
+- Sales by category.
+- Sales by branch.
+- Sales by payment method.
+- COD collections.
+- Delivery performance.
+- Collection performance.
+- Cancelled orders.
+- Returned products.
+- Refunds.
+- Best-selling products.
+- Low-stock products.
+- Online versus physical POS sales.
+
+Ensure reports reconcile with the existing financial and inventory systems.
+
+Do not count pending or failed payments as completed revenue.
+
+Provide date filters and export functionality where supported.
+
+---
+
+22. ACCESS CONTROL AND STAFF PERMISSIONS
+
+Reuse the existing authentication and RBAC infrastructure.
+
+Do not create a separate incompatible permission system.
+
+Possible permissions include:
+
+- ecommerce.dashboard.view
+- ecommerce.store.manage
+- ecommerce.products.view
+- ecommerce.products.manage
+- ecommerce.orders.view
+- ecommerce.orders.manage
+- ecommerce.orders.process
+- ecommerce.orders.cancel
+- ecommerce.payments.view
+- ecommerce.refunds.manage
+- ecommerce.delivery.manage
+- ecommerce.collection.manage
+- ecommerce.promotions.manage
+- ecommerce.customers.view
+- ecommerce.customers.manage
+- ecommerce.reviews.manage
+- ecommerce.reports.view
+- ecommerce.settings.manage
+
+Map these to the existing permission conventions.
+
+Enforce authorization on the server, not merely by hiding interface elements.
+
+---
+
+23. TESTING AND QUALITY ASSURANCE
+
+Do not declare the platform production-ready simply because the pages render.
+
+Implement automated tests and conduct end-to-end verification.
+
+23.1 Storefront tests
+
+- Homepage loads.
+- Product catalogue loads.
+- Product details load.
+- Search works.
+- Filters work.
+- Unpublished products are inaccessible.
+- Product variations work.
+- Cart operations work.
+- Cart persistence works.
+
+23.2 Checkout tests
+
+- Guest checkout.
+- Registered customer checkout.
+- Invalid customer information.
+- Invalid quantities.
+- Price changes.
+- Out-of-stock products.
+- Delivery selection.
+- Collection selection.
+- Delivery fee calculation.
+- Coupon validation.
+- Duplicate submission prevention.
+
+23.3 Payment tests
+
+- Payment initialization.
+- Successful payment verification.
+- Failed payment.
+- Pending payment.
+- Invalid webhook signature.
+- Duplicate webhook.
+- Incorrect amount.
+- Incorrect currency.
+- Refund workflow.
+- Payment provider outage.
+- COD collection.
+
+Use provider sandbox environments.
+
+Never use real customer charges for testing without explicit authorization.
+
+23.4 Inventory tests
+
+- Shared POS inventory.
+- Online order reservation.
+- Concurrent checkout.
+- Reservation expiry.
+- Order cancellation.
+- Stock release.
+- Returns and restocking.
+- Multi-branch stock allocation.
+- Overselling prevention.
+
+23.5 POS regression tests
+
+Verify that existing POS functionality remains operational:
+
+- Staff login.
+- Permissions.
+- Product management.
+- Stock management.
+- Purchases.
+- Physical sales.
+- Customer credit.
+- Payments.
+- Receipts.
+- Expenses.
+- Reports.
+- Branch operations.
+- Existing integrations.
+
+23.6 Security tests
+
+Test:
+
+- Unauthorized access.
+- Cross-customer order access.
+- Admin API access.
+- Payment manipulation.
+- Price manipulation.
+- Coupon abuse.
+- Webhook replay.
+- Malicious uploads.
+- Input injection.
+- Rate limiting.
+
+Produce a test report with actual results.
+
+---
+
+24. DEVELOPMENT STAGES
+
+Implement this project in controlled stages.
+
+Do not attempt the entire project in one uncontrolled development operation.
+
+STAGE 0 – EXISTING SYSTEM AUDIT
+
+Inspect:
+
+- Repository structure.
+- Framework and dependencies.
+- Existing POS architecture.
+- Database schema.
+- Product and inventory models.
+- Customer models.
+- Branch and warehouse models.
+- Payment services.
+- Integrations infrastructure.
+- Authentication and permissions.
+- Existing UI components.
+- Existing reports.
+- Deployment configuration.
+
+Deliver:
+
+1. Existing architecture report.
+2. Existing features inventory.
+3. Reusable services.
+4. Missing infrastructure.
+5. Potential conflicts.
+6. Proposed database changes.
+7. Proposed e-commerce architecture.
+8. Risk assessment.
+9. Development roadmap.
+10. Testing strategy.
+
+Do not implement e-commerce features during Stage 0.
+
+Wait for approval before Stage 1.
+
+STAGE 1 – ARCHITECTURE AND FOUNDATION
+
+Build the e-commerce foundation:
+
+- Route architecture.
+- Service architecture.
+- Database extensions.
+- Shared product integration.
+- Shared customer integration.
+- Shared inventory integration.
+- E-commerce configuration.
+- RBAC integration.
+- Store settings.
+
+Test the foundation before proceeding.
+
+STAGE 2 – PUBLIC STOREFRONT
+
+Implement:
+
+- Homepage.
+- Navigation.
+- Categories.
+- Product catalogue.
+- Product details.
+- Search.
+- Filters.
+- Responsive design.
+- SEO foundation.
+
+STAGE 3 – CART AND CUSTOMER ACCOUNTS
+
+Implement:
+
+- Guest cart.
+- Persistent cart.
+- Customer registration.
+- Login.
+- Profile.
+- Saved addresses.
+- Order history foundation.
+
+STAGE 4 – CHECKOUT AND ORDER MANAGEMENT
+
+Implement:
+
+- Checkout.
+- Server-side pricing.
+- Delivery selection.
+- Collection selection.
+- Order creation.
+- Order status management.
+- POS/admin order dashboard.
+
+STAGE 5 – PAYMENTS AND INTEGRATIONS
+
+Reuse the established integrations infrastructure.
+
+Implement and test:
+
+- Online payments.
+- Payment verification.
+- Webhooks.
+- COD.
+- Payment reconciliation.
+- Email notifications.
+- SMS notifications.
+- WhatsApp notifications where configured.
+
+Do not duplicate the integrations project.
+
+STAGE 6 – INVENTORY AND FULFILMENT
+
+Implement and test:
+
+- Shared inventory reservations.
+- Branch allocation.
+- Warehouse allocation where supported.
+- Delivery zones.
+- Delivery management.
+- Collection management.
+- Stock release.
+- Returns and restocking.
+
+STAGE 7 – ADVANCED E-COMMERCE FEATURES
+
+Implement:
+
+- Coupons.
+- Promotions.
+- Homepage content management.
+- Reviews.
+- Ratings.
+- Returns.
+- Refund management.
+- SEO enhancements.
+- Analytics and reports.
+
+STAGE 8 – SECURITY AND COMPLETE QA
+
+Conduct:
+
+- Full regression testing.
+- Security testing.
+- Payment testing.
+- Inventory concurrency testing.
+- Mobile testing.
+- Performance testing.
+- Database integrity checks.
+- Financial reconciliation.
+
+Resolve critical and high-severity issues before production launch.
+
+STAGE 9 – DEPLOYMENT AND PRODUCTION READINESS
+
+Prepare:
+
+- Production environment configuration.
+- Vercel deployment.
+- Neon migration strategy.
+- Domain configuration guidance.
+- SSL verification.
+- Environment variable documentation.
+- Backup and recovery procedures.
+- Monitoring.
+- Operational documentation.
+
+Use preview deployment before production.
+
+Do not switch production traffic until approved.
+
+STAGE 10 – HANDOVER
+
+Deliver:
+
+- Completed source code.
+- Updated GitHub repository.
+- Deployment URL.
+- Database migration summary.
+- Admin usage guide.
+- Customer usage guide.
+- Environment variable documentation.
+- Integration documentation.
+- Test reports.
+- Known limitations.
+- Maintenance recommendations.
+
+---
+
+25. REQUIRED DOCUMENTATION
+
+Create and maintain appropriate documentation:
+
+- docs/ECOMMERCE-OVERVIEW.md
+- docs/ECOMMERCE-ARCHITECTURE.md
+- docs/STOREFRONT.md
+- docs/CUSTOMER-ACCOUNTS.md
+- docs/CART-AND-CHECKOUT.md
+- docs/ORDER-MANAGEMENT.md
+- docs/SHARED-INVENTORY.md
+- docs/PAYMENT-INTEGRATION.md
+- docs/DELIVERY-AND-COLLECTION.md
+- docs/RETURNS-AND-REFUNDS.md
+- docs/ECOMMERCE-SECURITY.md
+- docs/ECOMMERCE-RBAC.md
+- docs/ECOMMERCE-TESTING.md
+- docs/ECOMMERCE-DEPLOYMENT.md
+- docs/ECOMMERCE-TROUBLESHOOTING.md
+- docs/ECOMMERCE-OPERATIONS.md
+
+Document actual implementation rather than planned functionality.
+
+---
+
+26. GIT AND DEPLOYMENT REQUIREMENTS
+
+Use the existing repository:
+
+https://github.com/kingstechplc-lang/repent-enterprise-pos
+
+Create a dedicated feature branch, for example:
+
+feature/repent-enterprise-ecommerce
+
+Requirements:
+
+- Establish a recovery point.
+- Commit logically separated changes.
+- Use clear commit messages.
+- Run tests before pushing.
+- Review database migrations.
+- Avoid committing secrets.
+- Maintain compatibility with the current POS deployment.
+- Use Vercel preview deployments.
+- Keep production stable during development.
+
+Do not introduce a separate repository unless the existing architecture makes it necessary and the owner approves.
+
+The existing production POS must continue operating throughout development.
+
+---
+
+27. ACCEPTANCE CRITERIA
+
+The project is considered complete only when:
+
+1. The public storefront is operational.
+2. Customers can browse published products.
+3. Product information comes from shared POS product data.
+4. Customers can search and filter products.
+5. Shopping carts function correctly.
+6. Guest checkout works.
+7. Registered customer checkout works.
+8. Online payments are verified securely.
+9. Cash on Delivery works according to business rules.
+10. Customers can select delivery or shop collection.
+11. Orders appear in the existing administration/POS environment.
+12. Shared inventory is correctly maintained.
+13. Overselling is prevented.
+14. Branch fulfilment works correctly.
+15. Authorized staff can process orders.
+16. Customers can track orders.
+17. Notifications use the established integrations.
+18. Returns and refunds are handled correctly.
+19. Financial and inventory records reconcile.
+20. Existing POS functionality remains operational.
+21. Security tests pass.
+22. Regression tests pass.
+23. The system is deployed and documented.
+24. The business owner receives a verified handover.
+
+Never report a feature as complete merely because its interface exists.
+
+Clearly distinguish:
+
+- Designed.
+- Implemented.
+- Configured.
+- Tested.
+- Verified.
+- Production-ready.
+
+---
+
+28. FIRST EXECUTION INSTRUCTION
+
+Start with STAGE 0 ONLY.
+
+Inspect the entire existing REPENT ENTERPRISE POS repository and the current integrations implementation.
+
+Do not begin building the storefront, shopping cart, checkout, order management, or new database tables until the audit is complete.
+
+Your first response must contain:
+
+1. Repository and technology verification.
+2. Existing POS architecture.
+3. Existing product and inventory architecture.
+4. Existing customer and branch architecture.
+5. Existing payment and integrations architecture.
+6. Existing RBAC and authentication architecture.
+7. Existing features that can be reused.
+8. Missing e-commerce capabilities.
+9. Database changes proposed.
+10. Shared inventory strategy.
+11. Payment and checkout strategy.
+12. Delivery and collection strategy.
+13. Security risks.
+14. Testing strategy.
+15. Stage-by-stage implementation plan.
+16. Estimated implementation complexity and dependencies.
+17. Questions that genuinely require business-owner decisions.
+
+Clearly identify anything you could not verify.
+
+Do not fabricate repository findings, test results, database models, or deployment status.
+
+After delivering the Stage 0 report, STOP and WAIT for my approval.
+
+---
+
+29. FINAL DEVELOPMENT DIRECTIVE
+
+Build REPENT ENTERPRISE into a professional, fully integrated retail and e-commerce ecosystem.
+
+The POS must remain the operational foundation for physical business operations.
+
+The e-commerce platform must extend that foundation, not compete with it.
+
+Customers should experience a modern and convenient online shopping platform.
+
+Staff should manage physical and online operations from the existing business management environment.
+
+Inventory, products, customers, orders, payments, branches, and financial records must remain consistent.
+
+Use the existing integrations infrastructure.
+
+Maintain security, scalability, reliability, and professional design throughout.
+
+Brand attribution:
+
+REPENT ENTERPRISE
+Developed & Powered by KINGSTECH PLC.
+
+Begin with Stage 0. Audit first. Report findings. Wait for approval.
