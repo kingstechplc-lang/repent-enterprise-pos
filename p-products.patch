@@ -2,17 +2,17 @@ diff --git a/src/components/modules/products.tsx b/src/components/modules/produc
 index 4319ef4..4ac0bc7 100755
 --- a/src/components/modules/products.tsx
 +++ b/src/components/modules/products.tsx
-@@ -7 +7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+@@ -7 +7 @@
 -import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 +import { apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
-@@ -26,2 +26,2 @@ import {
+@@ -26,2 +26,2 @@
 -  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, Layers, Package,
 -  Pencil, Plus, Power, PowerOff, Printer, Tag, X,
 +  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, ImagePlus, Layers, Package,
 +  Pencil, Plus, Power, PowerOff, Printer, Tag, Upload, X,
-@@ -48,0 +49 @@ type ProductRow = {
+@@ -48,0 +49 @@
 +  imageUrl: string | null;
-@@ -252,3 +253,12 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =
+@@ -252,3 +253,12 @@
 -          <div className="min-w-0">
 -            <p className="font-medium truncate">{r.name}</p>
 -            {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
@@ -28,13 +28,13 @@ index 4319ef4..4ac0bc7 100755
 +              <p className="font-medium truncate">{r.name}</p>
 +              {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
 +            </div>
-@@ -396,0 +407 @@ type ProductForm = {
+@@ -396,0 +407 @@
 +  imageUrl: string;
-@@ -406,0 +418 @@ const emptyForm = (taxCats: TaxCategory[]): ProductForm => ({
+@@ -406,0 +418 @@
 +  imageUrl: '',
-@@ -417,0 +430 @@ const detailToForm = (d: ProductDetail, taxCats: TaxCategory[]): ProductForm =
+@@ -417,0 +430 @@
 +  imageUrl: d.imageUrl ?? '',
-@@ -434,0 +448,29 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
+@@ -434,0 +448,29 @@
 +  const [uploadingImage, setUploadingImage] = useState(false);
 +  const imageInputRef = useRef<HTMLInputElement>(null);
 +
@@ -64,9 +64,9 @@ index 4319ef4..4ac0bc7 100755
 +      if (imageInputRef.current) imageInputRef.current.value = '';
 +    }
 +  };
-@@ -492,0 +535 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
+@@ -492,0 +535 @@
 +        imageUrl: clean(form.imageUrl),
-@@ -572,0 +616,46 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
+@@ -572,0 +616,46 @@
 +            {/* -------- Product image (storage provider upload) -------- */}
 +            <Field label="Product image" hint="Shown on the POS catalog tile. Upload (stored via your configured image provider) or paste an image URL.">
 +              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">

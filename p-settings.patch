@@ -1,0 +1,143 @@
+diff --git a/src/components/modules/settings.tsx b/src/components/modules/settings.tsx
+index c0926f9..e5c6e63 100755
+--- a/src/components/modules/settings.tsx
++++ b/src/components/modules/settings.tsx
+@@ -9 +9 @@
+-import { PageHeader, Loading, EmptyState, MoneyInput, Field } from '../app/shared';
++import { PageHeader, Loading, EmptyState, MoneyInput, Field, Badge2 } from '../app/shared';
+@@ -23,0 +24 @@
++import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+@@ -25 +26 @@
+-import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle, Lock } from 'lucide-react';
++import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle, Lock, ImageIcon, HardDrive } from 'lucide-react';
+@@ -99,0 +101,2 @@
++        <ImageStorageCard saving={saving === 'images'}
++          onSave={(provider) => patch('images', { setting: { key: 'images', value: { provider } } }, 'Image storage provider updated.')} />
+@@ -632,0 +636,127 @@
++
++// ---------------- Image Storage ----------------
++
++type ImageStatus = {
++  activeProvider: string;
++  providers: {
++    key: string; name: string; configured: boolean;
++    requiredVars: string[]; missingVars: string[]; costNote: string;
++  }[];
++  usage: { totalAssets: number; totalBytes: number; byProvider: Record<string, { count: number; bytes: number }> };
++  limits: { maxBytes: number; allowedMimes: string[] };
++};
++
++function humanBytes(n: number): string {
++  if (n < 1024) return `${n} B`;
++  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
++  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
++  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
++}
++
++function ImageStorageCard({ saving, onSave }: {
++  saving: boolean;
++  onSave: (provider: string) => void;
++}) {
++  const { toast } = useToast();
++  const [status, setStatus] = useState<ImageStatus | null>(null);
++  const [selected, setSelected] = useState<string>('DATABASE');
++  const [loadError, setLoadError] = useState<string | null>(null);
++  const [loadingStatus, setLoadingStatus] = useState(true);
++
++  const load = useCallback(async () => {
++    setLoadingStatus(true);
++    try {
++      const d = await apiGet<ImageStatus>('/api/images/status');
++      setStatus(d);
++      setSelected(d.activeProvider);
++      setLoadError(null);
++    } catch (err) {
++      setLoadError(errorMessage(err));
++    } finally {
++      setLoadingStatus(false);
++    }
++  }, []);
++
++  useEffect(() => { void load(); }, [load]);
++
++  const dirty = status ? selected !== status.activeProvider : false;
++
++  return (
++    <Card>
++      <CardHeader className="pb-2">
++        <CardTitle className="text-sm font-medium flex items-center gap-2">
++          <ImageIcon className="h-4 w-4" />Image Storage
++        </CardTitle>
++      </CardHeader>
++      <CardContent className="space-y-4">
++        {loadError ? (
++          <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
++            <p className="text-xs text-amber-900">Could not load image storage status: {loadError}</p>
++            <Button size="sm" variant="outline" onClick={() => void load()}>Retry</Button>
++          </div>
++        ) : !status ? (
++          <p className="text-sm text-muted-foreground">Loading storage status…</p>
++        ) : (
++          <>
++            <Field
++              label="Active provider"
++              hint="Where new product images are uploaded. The database option needs no setup; Vercel Blob is recommended for this deployment once its token is configured."
++            >
++              <Select value={selected} onValueChange={setSelected}>
++                <SelectTrigger className="bg-background w-full" aria-label="Active image storage provider"><SelectValue /></SelectTrigger>
++                <SelectContent>
++                  {status.providers.map((p) => (
++                    <SelectItem key={p.key} value={p.key} disabled={!p.configured}>
++                      {p.name}{!p.configured ? ' (not configured)' : ''}
++                    </SelectItem>
++                  ))}
++                </SelectContent>
++              </Select>
++            </Field>
++
++            <div className="grid gap-3">
++              {status.providers.map((p) => (
++                <div
++                  key={p.key}
++                  className={`rounded-lg border p-3 ${p.key === status.activeProvider ? 'border-emerald-300 bg-emerald-50/40' : ''}`}
++                >
++                  <div className="flex items-center justify-between gap-2 flex-wrap">
++                    <p className="text-sm font-medium flex items-center gap-1.5">
++                      <HardDrive className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
++                      {p.name}
++                      {p.key === status.activeProvider && <Badge2 tone="green">active</Badge2>}
++                    </p>
++                    {p.configured
++                      ? <Badge2 tone="green">CONFIGURED</Badge2>
++                      : <Badge2 tone="amber">NOT_CONFIGURED{p.missingVars.length > 0 ? ` — ${p.missingVars.join(', ')}` : ''}</Badge2>}
++                  </div>
++                  <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">{p.costNote}</p>
++                </div>
++              ))}
++            </div>
++
++            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2.5">
++              <div className="text-xs text-muted-foreground">
++                <p className="font-medium text-foreground">Usage</p>
++                <p>
++                  {status.usage.totalAssets} stored image{status.usage.totalAssets === 1 ? '' : 's'} · {humanBytes(status.usage.totalBytes)} recorded ·
++                  uploads up to {Math.round(status.limits.maxBytes / (1024 * 1024))} MB (JPEG, PNG, WebP, GIF)
++                </p>
++              </div>
++              <p className="text-[11px] text-muted-foreground max-w-md">
++                Approximate cost notes above — check each provider&apos;s current pricing before committing. Database storage counts against your
++                PostgreSQL plan capacity.
++              </p>
++            </div>
++
++            <div className="flex justify-end">
++              <Button disabled={saving || !dirty} onClick={() => onSave(selected)}>
++                <Save className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save provider'}
++              </Button>
++            </div>
++          </>
++        )}
++      </CardContent>
++    </Card>
++  );
++}

@@ -1,0 +1,17 @@
+diff --git a/docs/INTEGRATIONS.md b/docs/INTEGRATIONS.md
+index b8272fa..a961c9e 100755
+--- a/docs/INTEGRATIONS.md
++++ b/docs/INTEGRATIONS.md
+@@ -28 +28 @@
+-| **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for reports and digital receipts |
++| **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for notifications (In-app/Email delivery-methods system), reports and digital receipts — see [NOTIFICATIONS.md](NOTIFICATIONS.md) |
+@@ -45 +45,5 @@
+-## 5. Behaviour when unconfigured (what users see today)
++## 5. Image storage (separate provider contract)
++
++Product images use their own pluggable provider architecture (Settings → Image Storage): **Database** (built-in, zero setup), **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) and **Cloudinary** (`CLOUDINARY_*`). Costs, switching and architecture: [IMAGE-STORAGE.md](IMAGE-STORAGE.md).
++
++## 6. Behaviour when unconfigured (what users see today)
+@@ -51 +55 @@
+-| Digital receipts | Receipts print locally (browser print). SMS/WhatsApp/email delivery simply does not run — no "message sent" claims. |
++| Digital receipts | Receipts print locally (browser print). SMS/WhatsApp/email delivery simply does not run — no "message sent" claims. Email NOTIFICATIONS honestly report NOT_CONFIGURED until SMTP is set (Administration → Notifications → Delivery Methods). |
