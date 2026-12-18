@@ -1566,3 +1566,74 @@ statement. Including change amount."
 SMTP_* are set in Vercel env (admin UI shows the exact missing vars);
 image storage operational on the DATABASE provider immediately (zero setup),
 VERCEL_BLOB/CLOUDINARY selectable once their env vars exist.
+
+---
+
+## Task 41b — Stage 1 production E2E COMPLETED (access restored; Task 41's "blocked" status superseded)
+
+**Access:** the team's production domain `repent-enterprise-pos.vercel.app` is registered on
+the project and is EXEMPT from the SSO gate (protection = all_except_custom_domains) —
+no project settings were changed and no bypass was used. Full browser E2E ran against
+production HEAD 7eb87d2. **ZERO browser console/page errors and ZERO Vercel runtime
+errors across the entire session.**
+
+### A. Notification system — every path verified live
+- Bell renders in the header (11 legacy unread); popover shows rows with type icons,
+  honest timestamps, unread dots, Mark-all + View-all. Mark-all-read → PATCH 200 →
+  badge cleared (11→0). Badge refresh: on-action + 60 s poll.
+- Delivery Methods (Notifications module): all 8 per-event toggles render with correct
+  defaults (LOW/OUT/ANNOUNCEMENT in-app only; TEST in-app+email); honest banner:
+  "Email (SMTP) is not configured yet — … Set SMTP_HOST, SMTP_PORT, SMTP_USER,
+  SMTP_PASS …". Cost/usage text correct.
+- Config round-trip: toggled Announcements Email ON + saved 2 recipients → PATCH 200
+  → full reload → both persisted; all other toggles untouched.
+- Send test (POST /api/notifications/send-test 200): in-app TEST row created with
+  honest "✉ Email not configured" badge (email attempted, NOT_CONFIGURED recorded —
+  never fakes success); bell 0→1.
+- Hook matrix (org-wide on-hand vs reorder, 12 h dedup):
+  1. Stock-IN via /api/inventory/adjust DELTA +12 (ADJ-000001, Kasoa Shop Floor,
+     reorder 0) → NO alert (correct: qty 12 > 0, reorder 0).
+  2. Product edit reorder→15 (PATCH 200) → NO alert (edits fire no hook — correct).
+  3. UI Adjust −1 (12→11) → LOW_STOCK via adjust hook: bell 1→2, amber WARNING,
+     message exact: "…is at 11 on hand — at or below its reorder level of 15."
+  4. POS cash sale RCP-000029 (1 × E2E @ GH₵ 5.00, tendered GH₵ 20, CHANGE GH₵ 15,
+     KINGTECH footer): checkout 200 WITH the Stage 1 hook in the flow — till not
+     slowed/broken; LOW_STOCK correctly DEDUPED (same product+event inside 12 h →
+     no duplicate row; bell stayed 2). Task 39's tendered/change clarity intact.
+  5. UI Write-off 10 (→0, reason "E2E cleanup…") → OUT_OF_STOCK via write-off hook:
+     bell 2→3, red CRITICAL, "has no stock left on hand. Reorder to avoid missed
+     sales." Different event ⇒ not deduped — correct.
+- Mobile 390 px: bell + badge visible, no horizontal overflow, hamburger nav, footer
+  wraps cleanly. Cosmetic-only notes (non-blocking): unread badge sits close to the
+  bell's rounded corner; long product cells wrap tall on narrow screens.
+
+### B. Image storage — every path verified live
+- Settings → Image Storage card: Database (built-in) active + CONFIGURED; Vercel Blob
+  NOT_CONFIGURED — BLOB_READ_WRITE_TOKEN; Cloudinary NOT_CONFIGURED —
+  CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET; cost-aware copy
+  (Neon ≈0.5 GB free, Blob ≈1 GB allowance, Cloudinary ≈25 GB-month credits); usage
+  line "0 stored images · 0 B recorded · uploads up to 5 MB (JPEG, PNG, WebP, GIF)".
+- Upload round-trip (DATABASE provider): 29 KB PNG via product form → POST
+  /api/images/upload 200 → ImageAsset row → GET /api/images/{id} 200 (bytes served,
+  image renders) → form preview with stored path + Remove → products list thumbnail
+  (imageless rows correctly show gray placeholders) → POS catalog tile with the image
+  and honest stock text ("11 left" → "0 left" as stock moved). Two assets were created
+  (first attach also fired an upload — both served 200; product bound to the second;
+  first remains an orphaned-but-honest ledger row).
+- Cleanup: E2E test stock fully written off (WOF posted with balanced journal),
+  "E2E Image Test Product" DEACTIVATED (PATCH 200, hidden from active lists). The
+  TEST/LOW_STOCK/OUT_OF_STOCK notification rows remain as the real audit trail of
+  this verification (they are genuine system records).
+
+### C. Data-state observations (not bugs; for awareness)
+- Production has ZERO suppliers seeded ({"items":[]}) — the PO→GRN stock-in path
+  needs a supplier first; Goods Receipts only receive against approved POs (no
+  direct receive — by design). New-product stock-in today = supplier+PO cycle or the
+  adjust endpoint (used here with the real admin session). Consider seeding 1–2
+  suppliers when convenient.
+- Receipt numbering is live at RCP-000029 / ADJ-000001 / WOF-000002 for this org.
+
+**Verdict: Stage 1 (notification system + image storage) is production-verified
+end-to-end. All hooks, dedup, honest statuses, admin configuration and UI surfaces
+behave exactly as designed. Footer credit "Developed and Powered by KINGTECH PLC"
+present everywhere including the new surfaces.**
