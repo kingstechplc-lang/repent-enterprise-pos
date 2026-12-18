@@ -1,0 +1,115 @@
+diff --git a/src/components/modules/products.tsx b/src/components/modules/products.tsx
+index 4319ef4..4ac0bc7 100755
+--- a/src/components/modules/products.tsx
++++ b/src/components/modules/products.tsx
+@@ -7 +7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+-import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
++import { apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
+@@ -26,2 +26,2 @@ import {
+-  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, Layers, Package,
+-  Pencil, Plus, Power, PowerOff, Printer, Tag, X,
++  AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, ImagePlus, Layers, Package,
++  Pencil, Plus, Power, PowerOff, Printer, Tag, Upload, X,
+@@ -48,0 +49 @@ type ProductRow = {
++  imageUrl: string | null;
+@@ -252,3 +253,12 @@ function ProductsTab({ cats, reloadCats }: { cats: Category[]; reloadCats: () =
+-          <div className="min-w-0">
+-            <p className="font-medium truncate">{r.name}</p>
+-            {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
++          <div className="min-w-0 flex items-center gap-2.5">
++            {r.imageUrl ? (
++              <img src={r.imageUrl} alt="" aria-hidden className="h-9 w-9 shrink-0 rounded-md border object-contain bg-muted/40" loading="lazy" />
++            ) : (
++              <span className="h-9 w-9 shrink-0 rounded-md border bg-muted/40 flex items-center justify-center" aria-hidden>
++                <Package className="h-4 w-4 text-muted-foreground" />
++              </span>
++            )}
++            <div className="min-w-0">
++              <p className="font-medium truncate">{r.name}</p>
++              {r.barcode && <p className="text-xs text-muted-foreground font-mono">{r.barcode}</p>}
++            </div>
+@@ -396,0 +407 @@ type ProductForm = {
++  imageUrl: string;
+@@ -406,0 +418 @@ const emptyForm = (taxCats: TaxCategory[]): ProductForm => ({
++  imageUrl: '',
+@@ -417,0 +430 @@ const detailToForm = (d: ProductDetail, taxCats: TaxCategory[]): ProductForm =
++  imageUrl: d.imageUrl ?? '',
+@@ -434,0 +448,29 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
++  const [uploadingImage, setUploadingImage] = useState(false);
++  const imageInputRef = useRef<HTMLInputElement>(null);
++
++  // Uploads a product image through the org's active image storage provider
++  // (Settings → Image Storage) and stores the returned URL on the form.
++  const uploadImage = async (file: File) => {
++    if (uploadingImage) return;
++    if (file.size > 5 * 1024 * 1024) {
++      toast({ title: 'Image too large', description: 'Images must be at most 5 MB. Compress it and try again.', variant: 'destructive' });
++      return;
++    }
++    setUploadingImage(true);
++    try {
++      const fd = new FormData();
++      fd.append('file', file);
++      fd.append('purpose', 'product');
++      const d = await apiUpload<{ id: string; url: string; provider: string }>('/api/images/upload', fd);
++      set('imageUrl', d.url);
++      toast({
++        title: 'Image uploaded',
++        description: `Stored via ${d.provider === 'DATABASE' ? 'the database (built-in)' : d.provider === 'VERCEL_BLOB' ? 'Vercel Blob' : 'Cloudinary'}. Save the product to apply it.`,
++      });
++    } catch (e) {
++      toast({ title: 'Upload failed', description: errorMessage(e), variant: 'destructive' });
++    } finally {
++      setUploadingImage(false);
++      if (imageInputRef.current) imageInputRef.current.value = '';
++    }
++  };
+@@ -492,0 +535 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
++        imageUrl: clean(form.imageUrl),
+@@ -572,0 +616,46 @@ function ProductFormDialog({ open, onOpenChange, editId, cats, taxCats, showCost
++            {/* -------- Product image (storage provider upload) -------- */}
++            <Field label="Product image" hint="Shown on the POS catalog tile. Upload (stored via your configured image provider) or paste an image URL.">
++              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
++                <div className="h-20 w-20 shrink-0 rounded-lg border bg-muted/40 overflow-hidden flex items-center justify-center">
++                  {form.imageUrl ? (
++                    <img src={form.imageUrl} alt="Product preview" className="h-full w-full object-contain" />
++                  ) : (
++                    <ImagePlus className="h-6 w-6 text-muted-foreground" aria-hidden />
++                  )}
++                </div>
++                <div className="flex-1 w-full space-y-2">
++                  <div className="flex flex-wrap items-center gap-2">
++                    <input
++                      ref={imageInputRef}
++                      type="file"
++                      accept="image/jpeg,image/png,image/webp,image/gif"
++                      className="sr-only"
++                      aria-label="Upload product image"
++                      onChange={(e) => {
++                        const f = e.target.files?.[0];
++                        if (f) void uploadImage(f);
++                      }}
++                    />
++                    <Button type="button" variant="outline" size="sm" onClick={() => imageInputRef.current?.click()} disabled={uploadingImage || busy}>
++                      <Upload className="h-3.5 w-3.5 mr-1" />{uploadingImage ? 'Uploading…' : 'Upload image'}
++                    </Button>
++                    {form.imageUrl && (
++                      <Button type="button" variant="ghost" size="sm" onClick={() => set('imageUrl', '')} disabled={busy}>
++                        <X className="h-3.5 w-3.5 mr-1" />Remove
++                      </Button>
++                    )}
++                  </div>
++                  <Input
++                    value={form.imageUrl.startsWith('/api/images/') ? '' : form.imageUrl}
++                    onChange={(e) => set('imageUrl', e.target.value)}
++                    placeholder="or paste an https:// image URL"
++                    className="bg-background"
++                    disabled={busy}
++                    maxLength={2048}
++                  />
++                  {form.imageUrl.startsWith('/api/images/') && (
++                    <p className="text-[11px] text-muted-foreground">Stored upload ({form.imageUrl}) — remove to clear.</p>
++                  )}
++                </div>
++              </div>
++            </Field>

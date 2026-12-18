@@ -1,0 +1,20 @@
+diff --git a/src/components/app/app-shell.tsx b/src/components/app/app-shell.tsx
+index 327ff2c..9928094 100755
+--- a/src/components/app/app-shell.tsx
++++ b/src/components/app/app-shell.tsx
+@@ -20,0 +21 @@ import { GatewayReturn } from './gateway-return';
++import { NotificationBell } from './notification-bell';
+@@ -293,0 +295,2 @@ export function AppShell() {
++          <NotificationBell />
++
+diff --git a/src/components/modules/pos.tsx b/src/components/modules/pos.tsx
+index 82f7579..63a4c18 100755
+--- a/src/components/modules/pos.tsx
++++ b/src/components/modules/pos.tsx
+@@ -33 +33 @@ type Boot = {
+-    retailPrice: number; categoryId: string | null; categoryName: string | null; taxRateBp: number;
++    retailPrice: number; imageUrl: string | null; categoryId: string | null; categoryName: string | null; taxRateBp: number;
+@@ -676,0 +677,3 @@ export default function POSModule() {
++                {p.imageUrl ? (
++                  <img src={p.imageUrl} alt="" aria-hidden className="h-16 w-16 mx-auto mb-1.5 rounded-md border bg-muted/40 object-contain" loading="lazy" />
++                ) : null}
