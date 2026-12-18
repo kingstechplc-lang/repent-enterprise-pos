@@ -101,16 +101,18 @@ export default async function ShopHomePage({
           <div>
             <h1 className="text-2xl font-bold leading-tight sm:text-4xl">Everything you love about our shops — online.</h1>
             <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
-              Browse our catalogue, check prices and availability, then order by phone
+              Browse our catalogue and check prices and availability
               {org.phone ? (
                 <>
-                  {' '}on{' '}
+                  , then order by phone on{' '}
                   <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 underline decoration-emerald-400 underline-offset-4 hover:text-emerald-200">
                     {org.phone}
                   </a>
                 </>
-              ) : null}
-              . Fast, friendly service from {org.name}.
+              ) : (
+                '. '
+              )}
+              Fast, friendly service from {org.name}.
             </p>
           </div>
           {org.address ? (
