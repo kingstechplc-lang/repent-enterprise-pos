@@ -270,7 +270,7 @@ index 0000000..2d2274d
 +// The ACTIVE provider is an admin choice (Settings → Image Storage, stored in
 +// the 'images' Setting row as { provider }). Default: DATABASE. Selecting a
 +// provider whose credentials are missing never fakes success — uploads fail
-+// with PROVIDER_NOT_CONFIGURED and the exact missing variables.
+++ with PROVIDER_NOT_CONFIGURED and the exact missing variables.
 +import { db } from '@/lib/db';
 +import { databaseImageProvider } from './database';
 +import { vercelBlobImageProvider } from './vercel-blob';
