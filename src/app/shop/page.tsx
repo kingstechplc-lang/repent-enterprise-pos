@@ -29,6 +29,7 @@ import {
   ShopFooter,
   ShopHeader,
   ShopPagination,
+  shopCartCount,
   shopPrefix,
 } from './_lib';
 import { SortSelect } from './client-islands';
@@ -80,12 +81,13 @@ export default async function ShopHomePage({
     listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
   ]);
 
+  const cartCount = await shopCartCount(org.id);
   const symbol = org.currencySymbol || 'GH₵';
   const base = shopSeoBase();
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <ShopHeader org={org} categories={categories} prefix={prefix} />
+      <ShopHeader org={org} categories={categories} prefix={prefix} cartCount={cartCount} />
 
       {/* Hero — real org identity only. */}
       <section className="bg-gradient-to-br from-[#0F1D3A] via-[#12305e] to-[#0F1D3A] text-white">

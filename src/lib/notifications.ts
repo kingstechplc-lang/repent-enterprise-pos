@@ -16,7 +16,7 @@ import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
 import { sendEmail, emailEnvelope, smtpConfigured, smtpFromAddress } from '@/lib/email';
 
-export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST'] as const;
+export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export type EventMethods = { inApp: boolean; email: boolean };
@@ -42,6 +42,11 @@ export const EVENT_META: Record<NotificationEvent, { label: string; type: string
     type: 'INFO',
     description: 'One-off test deliveries used to verify the chosen methods.',
   },
+  NEW_ORDER: {
+    label: 'New online order',
+    type: 'INFO',
+    description: 'A customer places an order on the public storefront (Stage 3 order queue).',
+  },
 };
 
 export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
@@ -49,6 +54,7 @@ export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
   OUT_OF_STOCK: { inApp: true, email: false },
   ANNOUNCEMENT: { inApp: true, email: false },
   TEST: { inApp: true, email: true },
+  NEW_ORDER: { inApp: true, email: false },
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

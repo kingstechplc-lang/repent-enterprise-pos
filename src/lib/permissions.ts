@@ -88,6 +88,8 @@ export const PERMISSIONS: Record<string, string> = {
   'sync.manage': 'Review offline sync conflicts',
   'ecommerce.catalog.view': 'View the online shop catalog (publish state, slugs, settings)',
   'ecommerce.catalog.manage': 'Publish/unpublish online catalog items and manage shop settings',
+  'ecommerce.orders.view': 'View online shop orders (Stage 3 order queue)',
+  'ecommerce.orders.manage': 'Confirm, fulfil and cancel online shop orders',
 };
 
 export const ROLE_DEFAULTS: Record<string, { description: string; permissions: string[] }> = {

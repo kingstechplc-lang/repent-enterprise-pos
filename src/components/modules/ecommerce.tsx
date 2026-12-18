@@ -1,25 +1,33 @@
 'use client';
-// Repent Enterprise — Online Shop publishing module (e-commerce Stage 2).
+// Repent Enterprise — Online Shop module (e-commerce Stage 2 + Stage 3).
 // Developed and Powered by KINGTECH PLC.
 //
-// The Stage 2 admin surface for the public storefront: the shop master
-// switch, the product publish table (slug / online copy / online price
-// override / SEO fields / featured / sort), the category publish list with
-// browse slugs, and the per-product multi-image gallery manager (uploads go
-// through the org's active Stage 1 image provider; DATABASE bytes die with
-// removal — external provider bytes honestly remain in the bucket).
+// Stage 2 admin surface: the shop master switch, the product publish table
+// (slug / online copy / online price override / SEO fields / featured / sort),
+// the category publish list with browse slugs, and the per-product multi-image
+// gallery manager (uploads go through the org's active Stage 1 image provider;
+// DATABASE bytes die with removal — external provider bytes honestly remain
+// in the bucket).
+// Stage 3 admin surface: the ORDERS queue — every order-intent placed on the
+// public storefront, worked through the state machine (PENDING → CONFIRMED →
+// READY → COMPLETED, or CANCELLED with a mandatory reason), with a full
+// timeline of events and audited transitions.
 //
 // Permissions (enforced server-side; mirrored here for honest buttons):
-//   view   → ecommerce.catalog.view (page entry)
-//   manage → ecommerce.catalog.manage (publish toggles, edits, slugs, SEO)
-//   images → products.update (cover/gallery changes write Product.imageUrl —
-//            the same gate as the products form's image upload)
+//   view    → ecommerce.catalog.view (page entry) + ecommerce.orders.view (Orders tab)
+//   manage  → ecommerce.catalog.manage (publish toggles, edits, slugs, SEO)
+//   orders  → ecommerce.orders.manage (confirm / ready / complete / cancel)
+//   images  → products.update (cover/gallery changes write Product.imageUrl —
+//             the same gate as the products form's image upload)
+// NOTE: the nav item gates on ecommerce.catalog.view; grant orders-only staff
+// that permission too (or wait for the Stage 4 nav composition refinement).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
-  Badge2, ConfirmDialog, DataTable, EmptyState, Field, FormDialog, Loading, Money, MoneyInput, PageHeader, SearchInput,
+  Badge2, ConfirmDialog, DataTable, EmptyState, Field, FormDialog, Loading, Money, MoneyInput, PageHeader, PaginationBar, SearchInput,
+  formatDate, useList,
   type Column,
 } from '@/components/app/shared';
 import { Button } from '@/components/ui/button';
@@ -30,7 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import {
-  ArrowDown, ArrowUp, ExternalLink, Globe, ImagePlus, Info, Loader2, Pencil, Power, PowerOff, Star, Trash2, Upload,
+  ArrowDown, ArrowUp, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, Pencil, Phone, Power, PowerOff, Star, Trash2, Upload, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -81,6 +89,62 @@ type GalleryImage = {
   createdAt: string;
 };
 
+type ShopOrderRow = {
+  id: string;
+  number: string;
+  status: 'PENDING' | 'CONFIRMED' | 'READY' | 'COMPLETED' | 'CANCELLED';
+  fulfilment: 'PICKUP' | 'DELIVERY';
+  customerName: string;
+  customerPhone: string;
+  itemsTotal: number;
+  itemCount: number;
+  createdAt: string;
+};
+
+type ShopOrderEventRow = {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  note: string | null;
+  createdAt: string;
+  user: { name: string } | null;
+};
+
+type ShopOrderDetail = {
+  id: string;
+  number: string;
+  status: ShopOrderRow['status'];
+  fulfilment: 'PICKUP' | 'DELIVERY';
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  address: string | null;
+  note: string | null;
+  itemsTotal: number;
+  itemCount: number;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: { id: string; name: string; slug: string | null; unitPrice: number; quantity: number; lineTotal: number }[];
+  events: ShopOrderEventRow[];
+};
+
+const ORDER_STATUS_TONE: Record<ShopOrderRow['status'], 'amber' | 'sky' | 'navy' | 'green' | 'rose'> = {
+  PENDING: 'amber',
+  CONFIRMED: 'sky',
+  READY: 'navy',
+  COMPLETED: 'green',
+  CANCELLED: 'rose',
+};
+
+const ORDER_STATUS_LABEL: Record<ShopOrderRow['status'], string> = {
+  PENDING: 'Pending',
+  CONFIRMED: 'Confirmed',
+  READY: 'Ready',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const validSlug = (s: string) => s.length >= 2 && s.length <= 120 && SLUG_RE.test(s);
 
@@ -90,12 +154,14 @@ export default function EcommerceModule() {
   const { user } = useApp();
   const canManage = can(user, 'ecommerce.catalog.manage');
   const canManageImages = can(user, 'products.update');
+  const canViewOrders = can(user, 'ecommerce.orders.view');
+  const canManageOrders = can(user, 'ecommerce.orders.manage');
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Online Shop"
-        description="Publish products to the public storefront, manage slugs, prices, SEO copy and images."
+        description="Publish products to the public storefront, manage slugs, prices, SEO copy and images, and work the online order queue."
         actions={
           <Button variant="outline" size="sm" asChild>
             <a href="/shop" target="_blank" rel="noopener">
@@ -105,11 +171,17 @@ export default function EcommerceModule() {
         }
       />
       <ShopStatusCard canManage={canManage} />
-      <Tabs defaultValue="products">
+      <Tabs defaultValue={canViewOrders ? 'orders' : 'products'}>
         <TabsList>
+          {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
           <TabsTrigger value="products">Products</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
         </TabsList>
+        {canViewOrders && (
+          <TabsContent value="orders" className="mt-4">
+            <OrdersPanel canManage={canManageOrders} />
+          </TabsContent>
+        )}
         <TabsContent value="products" className="mt-4">
           <ProductsPanel canManage={canManage} canManageImages={canManageImages} />
         </TabsContent>
@@ -921,6 +993,350 @@ function CategoryEditDialog({ category, onOpenChange, onSaved }: { category: Cat
           <Input inputMode="numeric" value={sortOrder} onChange={(e) => setSortOrder(e.target.value.replace(/[^0-9]/g, ''))} placeholder="0" />
         </Field>
       </div>
+    </FormDialog>
+  );
+}
+
+// ============================== stage 3: orders queue ==============================
+
+const ORDER_STATUS_FILTERS: { value: string; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'CONFIRMED', label: 'Confirmed' },
+  { value: 'READY', label: 'Ready' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+
+function OrdersPanel({ canManage }: { canManage: boolean }) {
+  const [status, setStatus] = useState('');
+  const list = useList<ShopOrderRow>('/api/ecommerce/orders', { status: status || undefined }, [status]);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  const columns: Column<ShopOrderRow>[] = [
+    {
+      key: 'number',
+      header: 'Order',
+      render: (o) => (
+        <div>
+          <p className="font-semibold tabular-nums">{o.number}</p>
+          <p className="text-[11px] text-muted-foreground">{formatDate(o.createdAt)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (o) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium">{o.customerName}</p>
+          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Phone className="h-3 w-3" aria-hidden /> {o.customerPhone}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'fulfilment',
+      header: 'Fulfilment',
+      render: (o) =>
+        o.fulfilment === 'DELIVERY' ? (
+          <Badge2 tone="navy"><MapPin className="mr-1 inline h-3 w-3" />Delivery</Badge2>
+        ) : (
+          <Badge2 tone="slate">Pickup</Badge2>
+        ),
+    },
+    { key: 'items', header: 'Items', render: (o) => <span className="tabular-nums">{o.itemCount}</span> },
+    { key: 'total', header: 'Total', render: (o) => <Money minor={o.itemsTotal} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (o) => <Badge2 tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge2>,
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (o) => (
+        <Button size="sm" variant="outline" onClick={() => setDetailId(o.id)}>
+          Open
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter orders by status">
+          {ORDER_STATUS_FILTERS.map((f) => (
+            <button
+              key={f.value || 'all'}
+              type="button"
+              onClick={() => { setStatus(f.value); list.setPage(1); }}
+              aria-pressed={status === f.value}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                status === f.value
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-border bg-background text-muted-foreground hover:border-emerald-300 hover:text-emerald-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <SearchInput value={list.q} onChange={list.setQ} placeholder="Search order number, name or phone…" />
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title="No online orders yet"
+            description="Orders customers place on the public storefront appear here. Flip the shop on (above), publish products, and the queue fills as customers order."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="orders" />
+
+      {detailId && (
+        <OrderDetailDialog
+          id={detailId}
+          canManage={canManage}
+          onOpenChange={(open) => { if (!open) setDetailId(null); }}
+          onChanged={() => list.refresh()}
+        />
+      )}
+    </div>
+  );
+}
+
+function OrderDetailDialog({
+  id,
+  canManage,
+  onOpenChange,
+  onChanged,
+}: {
+  id: string;
+  canManage: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
+}) {
+  const { toast } = useToast();
+  const [order, setOrder] = useState<ShopOrderDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setOrder(await apiGet<ShopOrderDetail>(`/api/ecommerce/orders/${id}`));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const transition = async (status: ShopOrderRow['status'], note?: string, cancelReasonText?: string) => {
+    setBusy(true);
+    try {
+      const updated = await apiPatch<ShopOrderDetail>(`/api/ecommerce/orders/${id}`, {
+        status,
+        ...(note ? { note } : {}),
+        ...(cancelReasonText ? { cancelReason: cancelReasonText } : {}),
+      });
+      setOrder(updated);
+      setCancelOpen(false);
+      setCancelReason('');
+      toast({
+        title: `Order ${updated.number} — ${ORDER_STATUS_LABEL[updated.status]}`,
+        description:
+          updated.status === 'CANCELLED'
+            ? 'The customer record keeps the cancellation reason.'
+            : 'Transition recorded in the order timeline.',
+      });
+      onChanged();
+    } catch (e) {
+      toast({ title: 'Could not update the order', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const live = order && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      wide
+      title={order ? `Order ${order.number}` : 'Order'}
+      description={order ? `Placed ${formatDate(order.createdAt)} from the online shop` : undefined}
+    >
+      {error ? (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </p>
+      ) : !order ? (
+        <Loading rows={4} />
+      ) : (
+        <div className="space-y-5">
+          {/* status + actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3">
+            <Badge2 tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge2>
+            {canManage && live && (
+              <div className="flex flex-wrap gap-2">
+                {order.status === 'PENDING' && (
+                  <Button size="sm" disabled={busy} onClick={() => transition('CONFIRMED', 'Confirmed by phone')}>
+                    <ClipboardList className="h-4 w-4" /> Confirm
+                  </Button>
+                )}
+                {order.status === 'CONFIRMED' && (
+                  <Button size="sm" disabled={busy} onClick={() => transition('READY', 'Prepared and ready')}>
+                    <ClipboardList className="h-4 w-4" /> Mark ready
+                  </Button>
+                )}
+                {order.status === 'READY' && (
+                  <Button size="sm" disabled={busy} onClick={() => transition('COMPLETED', order.fulfilment === 'PICKUP' ? 'Collected by customer' : 'Delivered')}>
+                    <ClipboardList className="h-4 w-4" /> Complete
+                  </Button>
+                )}
+                <Button size="sm" variant="destructive" disabled={busy} onClick={() => setCancelOpen((v) => !v)}>
+                  <X className="h-4 w-4" /> Cancel…
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {cancelOpen && canManage && live && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+              <Field label="Cancellation reason" hint="Recorded on the order — the customer may ask why." required>
+                <Textarea
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  rows={2}
+                  maxLength={300}
+                  placeholder="e.g. Customer unreachable, out of stock, duplicate…"
+                />
+              </Field>
+              <div className="mt-2 flex justify-end gap-2">
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setCancelOpen(false)}>Keep order</Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={busy || cancelReason.trim().length < 3}
+                  onClick={() => transition('CANCELLED', undefined, cancelReason.trim())}
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Cancel order
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {order.status === 'CANCELLED' && order.cancelReason && (
+            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              Cancelled: {order.cancelReason}
+            </p>
+          )}
+
+          {/* customer + fulfilment */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Customer</p>
+              <p className="mt-1 text-sm font-semibold">{order.customerName}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                <Phone className="h-3 w-3" aria-hidden />
+                <a href={`tel:${order.customerPhone}`} className="font-medium text-emerald-700 hover:underline">{order.customerPhone}</a>
+              </p>
+              {order.customerEmail ? <p className="text-xs text-muted-foreground">{order.customerEmail}</p> : null}
+              {order.note ? (
+                <p className="mt-2 rounded bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground">“{order.note}”</p>
+              ) : null}
+            </div>
+            <div className="rounded-lg border p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Fulfilment</p>
+              <p className="mt-1 text-sm font-semibold">
+                {order.fulfilment === 'DELIVERY' ? 'Delivery' : 'Pickup in shop'}
+              </p>
+              {order.fulfilment === 'DELIVERY' && order.address ? (
+                <p className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
+                  <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden /> {order.address}
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">Collect at our shop after confirmation.</p>
+              )}
+            </div>
+          </div>
+
+          {/* items */}
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Items ({order.itemCount}) — snapshots priced at placement
+            </p>
+            <div className="mt-2 overflow-hidden rounded-lg border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Product</th>
+                    <th className="px-3 py-2 text-right font-semibold">Unit</th>
+                    <th className="px-3 py-2 text-right font-semibold">Qty</th>
+                    <th className="px-3 py-2 text-right font-semibold">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {order.items.map((it) => (
+                    <tr key={it.id} className="border-t">
+                      <td className="px-3 py-2">{it.name}</td>
+                      <td className="px-3 py-2 text-right tabular-nums"><Money minor={it.unitPrice} /></td>
+                      <td className="px-3 py-2 text-right tabular-nums">{it.quantity}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums"><Money minor={it.lineTotal} /></td>
+                    </tr>
+                  ))}
+                  <tr className="border-t bg-muted/40">
+                    <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Items total
+                    </td>
+                    <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal} /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone-based rates.
+            </p>
+          </div>
+
+          {/* timeline */}
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Timeline</p>
+            <ol className="mt-2 space-y-2 border-l-2 pl-4">
+              {order.events.map((ev) => (
+                <li key={ev.id} className="relative text-xs">
+                  <span aria-hidden className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-background bg-emerald-500" />
+                  <p className="font-semibold">
+                    {ev.fromStatus ? `${ORDER_STATUS_LABEL[ev.fromStatus as ShopOrderRow['status']] ?? ev.fromStatus} → ${ORDER_STATUS_LABEL[ev.toStatus as ShopOrderRow['status']] ?? ev.toStatus}` : ORDER_STATUS_LABEL[ev.toStatus as ShopOrderRow['status']] ?? ev.toStatus}
+                    <span className="ml-2 font-normal text-muted-foreground">{formatDate(ev.createdAt)}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    {ev.user ? `by ${ev.user.name}` : 'placed by the customer'}
+                    {ev.note ? ` — ${ev.note}` : ''}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
     </FormDialog>
   );
 }

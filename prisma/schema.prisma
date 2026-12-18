@@ -84,6 +84,8 @@ model Organization {
   imageAssets       ImageAsset[]
   ecommerceProductSettings  EcommerceProductSettings[]
   ecommerceCategorySettings EcommerceCategorySettings[]
+  shopCarts         ShopCart[]
+  shopOrders        ShopOrder[]
   receiptQueueItems ReceiptQueueItem[]
 }
 
@@ -267,6 +269,7 @@ model User {
   wholesaleOrdersPacked     WholesaleOrder[]       @relation("WSOPackedBy")
   wholesaleOrdersDispatched WholesaleOrder[]       @relation("WSODispatchedBy")
   wholesaleOrderEvents      WholesaleOrderEvent[]
+  shopOrderEvents           ShopOrderEvent[] // Stage 3 online-order timeline (staff transitions)
   expensesSubmitted         Expense[]              @relation("ExpSubmittedBy")
   expensesApproved          Expense[]              @relation("ExpApprovedBy")
   journalEntries            JournalEntry[]
@@ -453,6 +456,8 @@ model Product {
   outreachTripLines   OutreachTripLine[]
   ecommerceSettings    EcommerceProductSettings?
   imageAssets          ImageAsset[] // Stage 2 online gallery (cover stays imageUrl)
+  shopCartItems        ShopCartItem[] // Stage 3 guest carts
+  shopOrderItems       ShopOrderItem[] // Stage 3 order-intent snapshots (product nullable on the item, history survives)
 
   @@unique([orgId, sku])
   @@index([orgId, barcode])
@@ -1903,4 +1908,127 @@ model SyncDevice {
 
   @@unique([codeTag])
   @@unique([orgId, name])
+}
+
+// ---------------------------------------------------------------------------
+// E-COMMERCE STAGE 3 — guest carts, order-intent capture, public rate ledger
+// (docs/ECOMMERCE-STAGE3-ORDERS.md). All additive; POS untouched.
+// ---------------------------------------------------------------------------
+
+// A GUEST CART, persisted server-side per visitor. The cart is identified by an
+// opaque random token carried in an httpOnly cookie (src/lib/ecommerce/cart.ts);
+// the browser never sends item data — every mutation re-validates against the
+// published catalog and prices are ALWAYS server-computed on read.
+model ShopCart {
+  id        String   @id @default(cuid())
+  orgId     String
+  token     String   @unique // cookie token (random 32-byte hex) — never guessable
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  items ShopCartItem[]
+
+  @@index([orgId, updatedAt])
+}
+
+// One line per product per cart. Quantities are clamped 1..999 server-side;
+// lines are capped at 50 per cart. Deleted with their cart (ephemeral by design).
+model ShopCartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  productId String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart    ShopCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+}
+
+// ORDER-INTENT capture (Stage 3): a customer places an order from the public
+// storefront; staff work the queue in the POS (#/ecommerce → Orders) and
+// confirm fulfilment details by phone. No stock is reserved here (Stage 4's
+// reservation work) and no payment is taken online (Stage 4–5) — this model is
+// the honest, staff-fulfillable intent record. Line items are SNAPSHOT copies
+// (name, unit price, line total) so later price changes or product deletion
+// never rewrite history. Delivery fees/zones arrive in Stage 6; the honest
+// contract today: items total only, delivery arranged on confirmation.
+model ShopOrder {
+  id             String   @id @default(cuid())
+  orgId          String
+  number         String   @unique // ORD-000001 (atomic numbering, offline-safe)
+  status         String   @default("PENDING") // PENDING|CONFIRMED|READY|COMPLETED|CANCELLED
+  fulfilment     String // PICKUP|DELIVERY
+  customerName   String
+  customerPhone  String
+  customerEmail  String?
+  address        String? // required when fulfilment = DELIVERY
+  note           String?
+  itemsTotal     Int // pesewas, server-computed snapshot at placement
+  itemCount      Int
+  cancelReason   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  org    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  items  ShopOrderItem[]
+  events ShopOrderEvent[]
+
+  @@index([orgId, status, createdAt])
+  @@index([orgId, createdAt])
+}
+
+// Snapshot line: product is nullable (SetNull) so deleting a product keeps the
+// order's historical record intact; name/price/total were copied at placement.
+model ShopOrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  productId String?
+  name      String
+  slug      String?
+  unitPrice Int // pesewas snapshot
+  quantity  Int
+  lineTotal Int // pesewas snapshot
+
+  order   ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Status timeline: PLACED event (actor = customer placement, actorId null) plus
+// one row per staff transition with the acting user — a full, auditable trail.
+model ShopOrderEvent {
+  id         String    @id @default(cuid())
+  orderId    String
+  fromStatus String?
+  toStatus   String
+  note       String?
+  actorId    String?
+  createdAt  DateTime  @default(now())
+
+  order ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+// DB-backed rate ledger for SENSITIVE PUBLIC MUTATIONS (Stage 1's documented
+// promise: the in-memory limiter is per-instance only; cart writes and order
+// placement must be enforceable across ALL serverless instances). Each check
+// counts rows in the window and prunes expired ones opportunistically.
+model PublicAction {
+  id        String   @id @default(cuid())
+  bucket    String // e.g. public.shop.cart | public.shop.order
+  key       String // client IP (or cart token) — never personal data
+  createdAt DateTime @default(now())
+  // Org-less by design — same as LoginAttempt: an infrastructure rate ledger,
+  // not business data. Pruned by window on every check.
+
+  @@index([bucket, key, createdAt])
+  @@index([bucket, createdAt])
 }

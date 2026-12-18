@@ -18,6 +18,7 @@ import { formatMoney } from '@/lib/money';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
+import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 
 export type PublicOrgBranding = {
   id: string;
@@ -64,6 +65,19 @@ export async function shopPrefix(): Promise<string> {
   return host === configured ? '' : '/shop';
 }
 
+/** Cart item count for the header badge — read-only, cookie-scoped, honest:
+ *  unavailable lines never inflate the count (they can't be ordered). */
+export async function shopCartCount(orgId: string): Promise<number> {
+  const token = await cartTokenFromCookies();
+  if (!token) return 0;
+  try {
+    const cart = await getCartByToken(orgId, token);
+    return cart.itemCount;
+  } catch {
+    return 0; // a broken read must never take the whole page down
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Chrome: header, chips nav, footer
 // ---------------------------------------------------------------------------
@@ -73,11 +87,13 @@ export function ShopHeader({
   categories,
   prefix,
   activeCategoryId,
+  cartCount,
 }: {
   org: PublicOrgBranding;
   categories: ShopCategory[];
   prefix: string;
   activeCategoryId?: string;
+  cartCount?: number;
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0F1D3A] text-white shadow-sm">
@@ -100,35 +116,57 @@ export function ShopHeader({
             </span>
           </Link>
 
-          {/* Search — plain GET form: works with or without JavaScript. */}
-          <form
-            action={`${prefix}/search`}
-            method="get"
-            role="search"
-            className="flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15 focus-within:ring-emerald-300 sm:w-64"
-          >
-            <label htmlFor="shop-search" className="sr-only">
-              Search products
-            </label>
-            <input
-              id="shop-search"
-              name="q"
-              type="search"
-              placeholder="Search products…"
-              autoComplete="off"
-              className="w-full bg-transparent text-sm text-white placeholder:text-slate-300/80 focus:outline-none"
-            />
-            <button
-              type="submit"
-              aria-label="Search"
-              className="rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            {/* Search — plain GET form: works with or without JavaScript. */}
+            <form
+                           action={`${prefix}/search`}
+              method="get"
+              role="search"
+              className="flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15 focus-within:ring-emerald-300 sm:w-64"
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+              <label htmlFor="shop-search" className="sr-only">
+                Search products
+              </label>
+              <input
+                id="shop-search"
+                name="q"
+                type="search"
+                placeholder="Search products…"
+                autoComplete="off"
+                className="w-full bg-transparent text-sm text-white placeholder:text-slate-300/80 focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Search"
+                className="rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            </form>
+
+            {/* Cart — Stage 3. A plain link (works JS-off); the count is
+                server-rendered from the httpOnly cookie cart. */}
+            <Link
+              href={`${prefix}/cart`}
+              className="relative flex flex-shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/15 transition hover:bg-emerald-400 hover:text-[#0F1D3A] hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+              aria-label={cartCount && cartCount > 0 ? `Cart — ${cartCount} item${cartCount === 1 ? '' : 's'}` : 'View cart'}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 8H6" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
+                <circle cx="16.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
               </svg>
-            </button>
-          </form>
+              <span className="hidden sm:inline">Cart</span>
+              {cartCount && cartCount > 0 ? (
+                <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-emerald-400 px-1 text-center text-[10px] font-bold leading-[18px] text-[#0F1D3A]">
+                  {cartCount > 99 ? '99+' : cartCount}
+                </span>
+              ) : null}
+            </Link>
+          </div>
         </div>
 
         {/* Category chips — published categories only; linked when a slug exists. */}

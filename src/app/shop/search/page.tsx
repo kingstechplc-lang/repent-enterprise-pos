@@ -22,6 +22,7 @@ import {
   ShopFooter,
   ShopHeader,
   ShopPagination,
+  shopCartCount,
   shopPrefix,
 } from '../_lib';
 import { SortSelect } from '../client-islands';
@@ -65,7 +66,7 @@ export default async function ShopSearchPage({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <ShopHeader org={org} categories={categories} prefix={prefix} />
+      <ShopHeader org={org} categories={categories} prefix={prefix} cartCount={await shopCartCount(org.id)} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         {!q ? (

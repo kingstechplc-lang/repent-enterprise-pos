@@ -40,4 +40,5 @@ export const CODE_PREFIX = {
   invoice: ['INVOICE', 'INV'],
   creditNote: ['CREDITNOTE', 'CN'],
   expense: [],
+  shopOrder: ['SHOPORDER', 'ORD'],
 } as const;

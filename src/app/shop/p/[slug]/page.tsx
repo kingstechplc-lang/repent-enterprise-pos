@@ -10,8 +10,9 @@
 // NEVER cost/supplier/reorder/stock figures. Metadata uses the admin-authored
 // SEO copy when present; Product + BreadcrumbList structured data is emitted
 // with real fields only (availability mirrors the badge; offers carry the
-// org currency). Conversion today = the org's real phone number (call to
-// order); online cart/checkout is Stage 3–4 — never faked here.
+// org currency). Conversion (Stage 3): add-to-cart → cart → order-intent
+// placement (staff confirm by phone); calling to order remains a secondary
+// honest path when the org phone is set.
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {
@@ -30,9 +31,10 @@ import {
   ShopFooter,
   ShopHeader,
   StockBadge,
+  shopCartCount,
   shopPrefix,
 } from '../../_lib';
-import { ProductGallery } from '../../client-islands';
+import { AddToCartForm, ProductGallery } from '../../client-islands';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,6 +95,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
   // are independent by design: a product can be published while its category
   // is not — then there is no browse link, just the plain name.
   const productCategory = product.categoryId ? categories.find((c) => c.id === product.categoryId) ?? null : null;
+  const cartCount = await shopCartCount(org.id);
 
   const symbol = org.currencySymbol || 'GH₵';
   const base = shopSeoBase();
@@ -105,7 +108,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <ShopHeader org={org} categories={categories} prefix={prefix} />
+      <ShopHeader org={org} categories={categories} prefix={prefix} cartCount={cartCount} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <Breadcrumbs items={breadcrumbItems} />
@@ -139,6 +142,11 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
               <StockBadge inStock={product.inStock} />
             </div>
 
+            {/* Stage 3 conversion: add-to-cart (order-intent path). */}
+            <div className="mt-5">
+              <AddToCartForm slug={product.slug} inStock={product.inStock} />
+            </div>
+
             {product.description ? (
               <div className="prose prose-slate mt-6 max-w-none">
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">About this product</h2>
@@ -148,12 +156,12 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
               </div>
             ) : null}
 
-            {/* Call to order — the honest Stage 2 conversion path. */}
+            {/* Call to order — the secondary honest path (only with a real phone). */}
             {org.phone ? (
-              <div className="mt-8 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-                <h2 className="text-sm font-bold text-emerald-900">Order this item</h2>
+              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+                <h2 className="text-sm font-bold text-emerald-900">Prefer to call?</h2>
                 <p className="mt-1 text-sm text-emerald-800">
-                  Call{' '}
+                  Order directly on{' '}
                   <a
                     href={`tel:${org.phone}`}
                     className="font-bold text-emerald-900 underline decoration-emerald-500 decoration-2 underline-offset-4 hover:text-emerald-700"
@@ -162,7 +170,6 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
                   </a>{' '}
                   and mention <span className="font-semibold">{product.name}</span> — our team will arrange it for you.
                 </p>
-                <p className="mt-2 text-xs text-emerald-700">Online checkout and delivery arrive in a coming stage.</p>
               </div>
             ) : null}
           </div>
