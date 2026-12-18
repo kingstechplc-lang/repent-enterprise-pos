@@ -53,7 +53,6 @@ export async function cartTokenFromCookies(): Promise<string | null> {
 }
 
 export type CartLine = {
-  productId: string;
   slug: string;
   name: string;
   brand: string | null;
@@ -123,7 +122,6 @@ async function projectCart(cartId: string): Promise<PublicCart> {
       // No longer published/active — keep an honest unavailable line ONLY if
       // we can still name it; else drop it silently (product gone hard).
       lines.push({
-        productId: p.id,
         slug: settings?.slug ?? '',
         name: p.name,
         brand: p.brand,
@@ -139,7 +137,6 @@ async function projectCart(cartId: string): Promise<PublicCart> {
     const inStock = p.trackStock ? (stock.get(p.id) ?? false) : true;
     const unitPrice = settings.onlinePriceOverride ?? p.retailPrice;
     lines.push({
-      productId: p.id,
       slug: settings.slug,
       name: p.name,
       brand: p.brand,
