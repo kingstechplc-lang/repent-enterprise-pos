@@ -1,0 +1,732 @@
+diff --git a/src/lib/api-client.ts b/src/lib/api-client.ts
+index 8a7007b..7e1a750 100755
+--- a/src/lib/api-client.ts
++++ b/src/lib/api-client.ts
+@@ -19 +19,4 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
+-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
++    // FormData bodies declare their own multipart content-type — never force JSON.
++    headers: init?.body instanceof FormData
++      ? (init?.headers ?? {})
++      : { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+@@ -40,0 +44,3 @@ export const apiDelete = <T,>(path: string, data?: unknown) =>
++/** Multipart upload (e.g. image files) — the browser sets the content-type. */
++export const apiUpload = <T,>(path: string, form: FormData) =>
++  request<T>(path, { method: 'POST', body: form });
+diff --git a/src/lib/api.ts b/src/lib/api.ts
+index 547b735..9bbc1e9 100755
+--- a/src/lib/api.ts
++++ b/src/lib/api.ts
+@@ -69,3 +69,9 @@ export function route(opts: RouteOptions, fn: HandlerFn) {
+-        try {
+-          body = await req.json();
+-        } catch {
++        // JSON bodies only. Multipart/form-data uploads are read by the route
++        // handler itself (reading them here would disturb the request stream).
++        if ((req.headers.get('content-type') || '').includes('application/json')) {
++          try {
++            body = await req.json();
++          } catch {
++            body = {};
++          }
++        } else {
+diff --git a/src/lib/email.ts b/src/lib/email.ts
+new file mode 100644
+index 0000000..6b6e703
+--- /dev/null
++++ b/src/lib/email.ts
+@@ -0,0 +1,128 @@
++// Repent Enterprise — SMTP email delivery (nodemailer).
++// Developed and Powered by KINGTECH PLC.
++//
++// HONEST BOUNDARY: email works ONLY when the SMTP_* environment variables are
++// configured. With no credentials, every send returns NOT_CONFIGURED — the
++// system never pretends an email was sent.
++//
++// Environment contract (see .env.example):
++//   SMTP_HOST   SMTP server hostname, e.g. smtp.zoho.com
++//   SMTP_PORT   TLS port (587) or implicit-TLS port (465)
++//   SMTP_USER   mailbox username (usually the full address)
++//   SMTP_PASS   mailbox password / app password
++//   SMTP_FROM   optional From header (defaults to SMTP_USER)
++//   SMTP_SECURE optional: 'true' forces implicit TLS regardless of port
++import nodemailer from 'nodemailer';
++
++export type EmailStatus = 'SENT' | 'FAILED' | 'NOT_CONFIGURED';
++
++export type EmailResult = {
++  status: EmailStatus;
++  /** host actually used, for honest status reporting (null when unconfigured) */
++  host: string | null;
++  from: string | null;
++  accepted: string[];
++  rejected: string[];
++  error?: string;
++};
++
++export function smtpConfigured(): boolean {
++  return Boolean(
++    process.env.SMTP_HOST?.trim() &&
++    process.env.SMTP_PORT?.trim() &&
++    process.env.SMTP_USER?.trim() &&
++    process.env.SMTP_PASS?.trim(),
++  );
++}
++
++export function smtpFromAddress(): string {
++  return process.env.SMTP_FROM?.trim() || process.env.SMTP_USER || '';
++}
++
++function buildTransporter() {
++  const host = process.env.SMTP_HOST!.trim();
++  const port = parseInt(process.env.SMTP_PORT!.trim(), 10);
++  const secure = process.env.SMTP_SECURE?.trim() === 'true' || port === 465;
++  return nodemailer.createTransport({
++    host,
++    port,
++    secure,
++    auth: { user: process.env.SMTP_USER!.trim(), pass: process.env.SMTP_PASS! },
++    // Serverless guard: never hang the request on a dead SMTP server.
++    connectionTimeout: 10_000,
++    greetingTimeout: 10_000,
++    socketTimeout: 15_000,
++  });
++}
++
++/**
++ * Sends a plain email to the given recipients. NEVER THROWS — failures are
++ * returned as { status: 'FAILED', error } so callers can record an honest
++ * outcome instead of crashing the surrounding business flow.
++ */
++export async function sendEmail(opts: {
++  to: string[];
++  subject: string;
++  text: string;
++  html?: string;
++}): Promise<EmailResult> {
++  if (!smtpConfigured()) {
++    return { status: 'NOT_CONFIGURED', host: null, from: null, accepted: [], rejected: [] };
++  }
++  const to = opts.to.filter((a) => a.trim() !== '');
++  if (to.length === 0) {
++    return { status: 'FAILED', host: null, from: null, accepted: [], rejected: [], error: 'No recipients supplied.' };
++  }
++  try {
++    const transporter = buildTransporter();
++    const info = await transporter.sendMail({
++      from: smtpFromAddress(),
++      to,
++      subject: opts.subject,
++      text: opts.text,
++      ...(opts.html ? { html: opts.html } : {}),
++    });
++    return {
++      status: info.accepted && info.accepted.length > 0 ? 'SENT' : 'FAILED',
++      host: process.env.SMTP_HOST!.trim(),
++      from: smtpFromAddress(),
++      accepted: info.accepted ?? [],
++      rejected: info.rejected ?? [],
++      error: info.accepted && info.accepted.length > 0 ? undefined : 'SMTP server accepted no recipients.',
++    };
++  } catch (err: any) {
++    return {
++      status: 'FAILED',
++      host: process.env.SMTP_HOST?.trim() ?? null,
++      from: null,
++      accepted: [],
++      rejected: [],
++      error: err?.message ? String(err.message).slice(0, 400) : 'Unknown SMTP error.',
++    };
++  }
++}
++
++/** Renders a simple branded email envelope (KINGTECH credit, org colors kept neutral). */
++export function emailEnvelope(orgName: string, title: string, bodyHtml: string): string {
++  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
++  return `<!DOCTYPE html>
++<html><body style="margin:0;padding:0;background:#f4f5f7;">
++  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px;">
++    <tr><td align="center">
++      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e3e6ea;">
++        <tr><td style="background:#0f2447;padding:18px 24px;">
++          <p style="margin:0;color:#ffffff;font-size:16px;font-weight:600;font-family:Arial,Helvetica,sans-serif;">${esc(orgName)}</p>
++          <p style="margin:2px 0 0;color:#d9c46a;font-size:11px;font-family:Arial,Helvetica,sans-serif;">POS &amp; Retail Management System</p>
++        </td></tr>
++        <tr><td style="padding:24px;font-family:Arial,Helvetica,sans-serif;">
++          <h2 style="margin:0 0 12px;font-size:17px;color:#1a2433;">${esc(title)}</h2>
++          <div style="font-size:14px;color:#33415c;line-height:1.6;">${bodyHtml}</div>
++        </td></tr>
++        <tr><td style="padding:14px 24px;background:#f8f9fb;font-size:11px;color:#7c8698;font-family:Arial,Helvetica,sans-serif;">
++          Sent automatically by ${esc(orgName)} &middot; Developed and Powered by <span style="color:#b3942a;font-weight:600;">KINGTECH PLC</span>
++        </td></tr>
++      </table>
++    </td></tr>
++  </table>
++</body></html>`;
++}
+diff --git a/src/lib/images/cloudinary.ts b/src/lib/images/cloudinary.ts
+new file mode 100644
+index 0000000..3852067
+--- /dev/null
++++ b/src/lib/images/cloudinary.ts
+@@ -0,0 +1,57 @@
++// Repent Enterprise — image provider: Cloudinary.
++// Developed and Powered by KINGTECH PLC.
++//
++// Third-party image CDN. Generous free tier (25 credits ≈ 25 GB-month across
++// storage, bandwidth and transformations — approximate; check Cloudinary
++// pricing for current limits), plus on-the-fly image optimization/transforms
++// on the delivered URLs. Requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY
++// and CLOUDINARY_API_SECRET. The upload uses Cloudinary's signed REST API —
++// no vendor SDK dependency.
++import { createHash } from 'crypto';
++import type { ImageProvider, UploadResult } from './types';
++
++const FOLDER = 'repent-enterprise';
++
++export const cloudinaryImageProvider: ImageProvider = {
++  key: 'CLOUDINARY',
++  name: 'Cloudinary',
++  requiredVars: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'],
++  costNote:
++    'Image CDN with a generous free tier (≈25 GB-month equivalent credits); paid plans beyond that (approximate — check Cloudinary pricing). Adds automatic optimization and resize transforms. Keeps image bytes OUT of your database.',
++  isConfigured: () =>
++    Boolean(
++      process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
++      process.env.CLOUDINARY_API_KEY?.trim() &&
++      process.env.CLOUDINARY_API_SECRET?.trim(),
++    ),
++  async upload(input, ctx): Promise<UploadResult> {
++    const cloud = process.env.CLOUDINARY_CLOUD_NAME!.trim();
++    const apiKey = process.env.CLOUDINARY_API_KEY!.trim();
++    const apiSecret = process.env.CLOUDINARY_API_SECRET!;
++    const timestamp = Math.floor(Date.now() / 1000);
++    const publicId = `${ctx.assetId}`;
++
++    // Signed upload: params sorted alphabetically, k=v joined with '&', then
++    // the API secret appended — sha1 hex per Cloudinary's signature spec.
++    const toSign = `folder=${FOLDER}&public_id=${publicId}&timestamp=${timestamp}`;
++    const signature = createHash('sha1').update(`${toSign}${apiSecret}`).digest('hex');
++
++    const form = new FormData();
++    form.append('file', new Blob([new Uint8Array(input.bytes)], { type: input.mime }), input.filename);
++    form.append('api_key', apiKey);
++    form.append('timestamp', String(timestamp));
++    form.append('folder', FOLDER);
++    form.append('public_id', publicId);
++    form.append('signature', signature);
++
++    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, {
++      method: 'POST',
++      body: form,
++    });
++    const json: any = await res.json().catch(() => null);
++    if (!res.ok || !json?.secure_url) {
++      throw new Error(json?.error?.message ? String(json.error.message).slice(0, 300) : `Cloudinary upload failed (HTTP ${res.status}).`);
++    }
++    return { key: String(json.public_id ?? publicId), url: String(json.secure_url) };
++  },
++};
+diff --git a/src/lib/images/database.ts b/src/lib/images/database.ts
+new file mode 100644
+index 0000000..167cb34
+--- /dev/null
++++ b/src/lib/images/database.ts
+@@ -0,0 +1,25 @@
++// Repent Enterprise — image provider: DATABASE (default).
++// Developed and Powered by KINGTECH PLC.
++//
++// Stores the image bytes base64-encoded inside the ImageAsset row and serves
++// them through /api/images/{id}. Zero setup, zero external accounts, zero
++// extra cost beyond the Neon PostgreSQL storage the org already pays for —
++// the honest always-works default. Cost grows with the catalog, so heavy
++// catalogs should move to a storage provider (see docs/IMAGE-STORAGE.md).
++import type { ImageProvider, UploadInput, UploadResult } from './types';
++
++export const databaseImageProvider: ImageProvider = {
++  key: 'DATABASE',
++  name: 'Database (built-in)',
++  requiredVars: [],
++  costNote:
++    'No extra service or account — images live inside your PostgreSQL database and count against its storage capacity (Neon free plans start at 0.5 GB). Best for small catalogs; switch to a storage provider as usage grows.',
++  isConfigured: () => true,
++  async upload(input: UploadInput, ctx: { assetId: string; orgId: string }): Promise<UploadResult> {
++    return {
++      key: ctx.assetId,
++      url: `/api/images/${ctx.assetId}`,
++      data: input.bytes.toString('base64'),
++    };
++  },
++};
+diff --git a/src/lib/images/index.ts b/src/lib/images/index.ts
+new file mode 100644
+index 0000000..2d2274d
+--- /dev/null
++++ b/src/lib/images/index.ts
+@@ -0,0 +1,109 @@
++// Repent Enterprise — image storage registry: active-provider resolution,
++// honest status reporting and the upload entrypoint used by the API routes.
++// Developed and Powered by KINGTECH PLC.
++//
++// The ACTIVE provider is an admin choice (Settings → Image Storage, stored in
++// the 'images' Setting row as { provider }). Default: DATABASE. Selecting a
++// provider whose credentials are missing never fakes success — uploads fail
++// with PROVIDER_NOT_CONFIGURED and the exact missing variables.
++import { db } from '@/lib/db';
++import { databaseImageProvider } from './database';
++import { vercelBlobImageProvider } from './vercel-blob';
++import { cloudinaryImageProvider } from './cloudinary';
++import type { ImageProvider, ImageProviderKey, UploadInput, UploadResult } from './types';
++import { IMAGE_PROVIDERS, IMAGE_UPLOAD_LIMITS } from './types';
++
++export { IMAGE_UPLOAD_LIMITS, sanitizeFilename } from './types';
++export type { ImageProviderKey, ImageProvider } from './types';
++
++const PROVIDERS: Record<ImageProviderKey, ImageProvider> = {
++  DATABASE: databaseImageProvider,
++  VERCEL_BLOB: vercelBlobImageProvider,
++  CLOUDINARY: cloudinaryImageProvider,
++};
++
++export function allProviders(): ImageProvider[] {
++  return IMAGE_PROVIDERS.map((k) => PROVIDERS[k]);
++}
++
++export function providerByKey(key: ImageProviderKey): ImageProvider {
++  return PROVIDERS[key];
++}
++
++/** Reads the admin-selected provider key from the 'images' Setting row. */
++export async function getActiveProviderKey(orgId: string): Promise<ImageProviderKey> {
++  const row = await db.setting.findUnique({ where: { orgId_key: { orgId, key: 'images' } } });
++  if (row) {
++    try {
++      const v = JSON.parse(row.value);
++      if (v && typeof v === 'object' && typeof (v as any).provider === 'string') {
++        const key = (v as any).provider as ImageProviderKey;
++        if (IMAGE_PROVIDERS.includes(key)) return key;
++      }
++    } catch { /* fall through to default */ }
++  }
++  return 'DATABASE';
++}
++
++export function providerStatus(p: ImageProvider) {
++  const missingVars = p.requiredVars.filter((v) => !(process.env[v] && process.env[v]!.trim() !== ''));
++  return {
++    key: p.key,
++    name: p.name,
++    configured: missingVars.length === 0,
++    requiredVars: p.requiredVars,
++    missingVars,
++    costNote: p.costNote,
++  };
++}
++
++/**
++ * Uploads bytes through the ACTIVE provider and records the ImageAsset row.
++ * Returns the asset (id + url) for the caller to attach (e.g. Product.imageUrl).
++ * Caller supplies a pre-generated asset id (randomUUID) so DATABASE-keyed
++ * providers can name the object deterministically before any write happens.
++ */
++export async function storeImage(opts: {
++  orgId: string;
++  userId: string;
++  input: UploadInput;
++  assetId: string;
++}): Promise<{ id: string; url: string; provider: ImageProviderKey; size: number }> {
++  const activeKey = await getActiveProviderKey(opts.orgId);
++  const provider = PROVIDERS[activeKey];
++  if (!provider.isConfigured()) {
++    const missing = provider.requiredVars.filter((v) => !(process.env[v] && process.env[v]!.trim() !== ''));
++    const err = new Error(
++      `The selected image provider "${provider.name}" is not configured. Missing environment variables: ${missing.join(', ')}. Set them (Vercel → Project → Settings → Environment Variables) or switch the provider in Settings → Image Storage.`,
++    );
++    (err as any).code = 'PROVIDER_NOT_CONFIGURED';
++    (err as any).missingVars = missing;
++    throw err;
++  }
++
++  let result: UploadResult;
++  try {
++    result = await provider.upload(opts.input, { assetId: opts.assetId, orgId: opts.orgId });
++  } catch (err: any) {
++    const e = new Error(`Image upload failed (${provider.name}): ${err?.message ? String(err.message).slice(0, 300) : 'unknown provider error'}`);
++    (e as any).code = 'PROVIDER_UPLOAD_FAILED';
++    throw e;
++  }
++
++  await db.imageAsset.create({
++    data: {
++      id: opts.assetId,
++      orgId: opts.orgId,
++      userId: opts.userId,
++      provider: provider.key,
++      key: result.key,
++      filename: opts.input.filename,
++      mime: opts.input.mime,
++      size: opts.input.size,
++      ...(result.data ? { data: result.data } : {}),
++      url: result.url,
++    },
++  });
++
++  return { id: opts.assetId, url: result.url, provider: provider.key, size: opts.input.size };
++}
+diff --git a/src/lib/images/types.ts b/src/lib/images/types.ts
+new file mode 100644
+index 0000000..bddd23e
+--- /dev/null
++++ b/src/lib/images/types.ts
+@@ -0,0 +1,56 @@
++// Repent Enterprise — image storage provider contract.
++// Developed and Powered by KINGTECH PLC.
++//
++// Every provider implements the same interface so the admin can switch
++// storage back-ends (Setting key 'images') without touching product flows.
++// Bytes never live in the frontend longer than the upload request, and each
++// upload is recorded as an ImageAsset row for usage tracking + reconciliation
++// regardless of which provider holds the actual bytes.
++export type ImageProviderKey = 'DATABASE' | 'VERCEL_BLOB' | 'CLOUDINARY';
++
++export const IMAGE_PROVIDERS: ImageProviderKey[] = ['DATABASE', 'VERCEL_BLOB', 'CLOUDINARY'];
++
++export type UploadInput = {
++  bytes: Buffer;
++  mime: string;
++  filename: string; // sanitized, extension preserved
++  size: number;
++};
++
++export type UploadResult = {
++  /** provider storage key (DATABASE: asset id · Blob: pathname · Cloudinary: public_id) */
++  key: string;
++  /** final URL used by <img> tags (relative for the DATABASE provider) */
++  url: string;
++  /** base64 bytes — returned ONLY by the DATABASE provider */
++  data?: string;
++};
++
++export type ImageProvider = {
++  key: ImageProviderKey;
++  name: string;
++  /** env variables this provider requires (DATABASE requires none) */
++  requiredVars: string[];
++  costNote: string;
++  isConfigured(): boolean;
++  /**
++   * Stores the bytes. `assetId` is the ImageAsset row id (pre-generated) so
++   * providers that key objects by id (all of them) can name the object
+++   * deterministically. Throws only on a real provider failure.
++   */
++  upload(input: UploadInput, ctx: { assetId: string; orgId: string }): Promise<UploadResult>;
++};
++
++export const IMAGE_UPLOAD_LIMITS = {
++  maxBytes: 5 * 1024 * 1024, // 5 MB hard cap for every provider
++  allowedMimes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const,
++};
++
++export function sanitizeFilename(name: string): string {
++  const cleaned = name
++    .replace(/[^a-zA-Z0-9._-]/g, '-')
++    .replace(/-+/g, '-')
++    .replace(/^[.-]+/, '')
++    .slice(0, 80);
++  return cleaned || 'upload';
++}
+diff --git a/src/lib/images/vercel-blob.ts b/src/lib/images/vercel-blob.ts
+new file mode 100644
+index 0000000..9fa88b0
+--- /dev/null
++++ b/src/lib/images/vercel-blob.ts
+@@ -0,0 +1,29 @@
++// Repent Enterprise — image provider: Vercel Blob.
++// Developed and Powered by KINGTECH PLC.
++//
++// Vercel's native object storage: global CDN, public URLs, and the same
++// dashboard/billing as the deployment itself. Requires BLOB_READ_WRITE_TOKEN
++// (Vercel Dashboard → Storage → create a Blob store linked to the project).
++// Vercel plans include a free storage allowance (around 1 GB); beyond that,
++// storage and data transfer are billed per GB — see Vercel pricing for the
++// current numbers. Recommended provider for this deployment (Vercel + Neon).
++import { put } from '@vercel/blob';
++import type { ImageProvider, UploadResult } from './types';
++
++export const vercelBlobImageProvider: ImageProvider = {
++  key: 'VERCEL_BLOB',
++  name: 'Vercel Blob',
++  requiredVars: ['BLOB_READ_WRITE_TOKEN'],
++  costNote:
++    'Native Vercel storage with a global CDN. Plans include a free allowance (≈1 GB); beyond it you pay per GB stored and transferred (approximate — check Vercel Storage pricing). Keeps image bytes OUT of your database.',
++  isConfigured: () => Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
++  async upload(input, ctx): Promise<UploadResult> {
++    const result = await put(`${ctx.orgId}/${ctx.assetId}-${input.filename}`, input.bytes, {
++      access: 'public',
++      contentType: input.mime,
++      allowOverwrite: false,
++      token: process.env.BLOB_READ_WRITE_TOKEN,
++    });
++    return { key: result.pathname, url: result.url };
++  },
++};
+diff --git a/src/lib/notifications.ts b/src/lib/notifications.ts
+new file mode 100644
+index 0000000..0f9c1bc
+--- /dev/null
++++ b/src/lib/notifications.ts
+@@ -0,0 +1,255 @@
++// Repent Enterprise — notification dispatcher: per-event delivery methods
++// (in-app + SMTP email), admin-configurable (Administration → Notifications →
++// Delivery Methods). Developed and Powered by KINGTECH PLC.
++//
++// DESIGN
++// - Event registry: NOTIFICATION_EVENTS lists every dispatchable business
++//   event. Admins toggle In-app / Email PER event (Setting key 'notifications').
++// - notify() is the single dispatch path: it honours the admin's method
++//   choices, never throws (failures are recorded, not propagated), and
++//   deduplicates repeated events (same event + dedupKey within 12 h).
++// - HONESTY: email rows record the real SMTP outcome (SENT / FAILED /
++//   NOT_CONFIGURED / NO_RECIPIENTS); nothing is ever marked sent without the
++//   SMTP server accepting it. When In-app is off and Email is on, no visible
++//   notification is created — the email attempt is recorded in the audit log.
++import { db } from '@/lib/db';
++import { audit } from '@/lib/api';
++import { sendEmail, emailEnvelope, smtpConfigured, smtpFromAddress } from '@/lib/email';
++
++export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST'] as const;
++export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
++
++export type EventMethods = { inApp: boolean; email: boolean };
++
++export const EVENT_META: Record<NotificationEvent, { label: string; type: string; description: string }> = {
++  LOW_STOCK: {
++    label: 'Low stock',
++    type: 'WARNING',
++    description: 'A stock-tracked product falls to or below its reorder level.',
++  },
++  OUT_OF_STOCK: {
++    label: 'Out of stock',
++    type: 'CRITICAL',
++    description: 'A stock-tracked product reaches zero on hand (org-wide).',
++  },
++  ANNOUNCEMENT: {
++    label: 'Announcements',
++    type: 'INFO',
++    description: 'Manual organization-wide announcements posted by managers.',
++  },
++  TEST: {
++    label: 'Test delivery',
++    type: 'INFO',
++    description: 'One-off test deliveries used to verify the chosen methods.',
++  },
++};
++
++export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
++  LOW_STOCK: { inApp: true, email: false },
++  OUT_OF_STOCK: { inApp: true, email: false },
++  ANNOUNCEMENT: { inApp: true, email: false },
++  TEST: { inApp: true, email: true },
++};
++
++const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
++const DEDUP_WINDOW_MS = 12 * 60 * 60 * 1000; // 12 hours
++
++export type NotifyConfig = {
++  events: Record<NotificationEvent, EventMethods>;
++  emailRecipients: string[];
++};
++
++/** Reads + sanitizes the 'notifications' Setting row into a typed config. */
++export async function getNotifyConfig(orgId: string): Promise<NotifyConfig> {
++  const row = await db.setting.findUnique({ where: { orgId_key: { orgId, key: 'notifications' } } });
++  let raw: Record<string, unknown> = {};
++  if (row) {
++    try { const v = JSON.parse(row.value); if (v && typeof v === 'object') raw = v as Record<string, unknown>; } catch { raw = {}; }
++  }
++  const events = {} as Record<NotificationEvent, EventMethods>;
++  for (const ev of NOTIFICATION_EVENTS) {
++    const def = DEFAULT_METHODS[ev];
++    const stored = raw.events && typeof raw.events === 'object' ? (raw.events as Record<string, unknown>)[ev] : undefined;
++    events[ev] =
++      stored && typeof stored === 'object'
++        ? {
++            inApp: typeof (stored as any).inApp === 'boolean' ? (stored as any).inApp : def.inApp,
++            email: typeof (stored as any).email === 'boolean' ? (stored as any).email : def.email,
++          }
++        : { ...def };
++  }
++  const recipients = Array.isArray(raw.emailRecipients)
++    ? (raw.emailRecipients as unknown[]).filter((r): r is string => typeof r === 'string' && EMAIL_RE.test(r.trim())).map((r) => r.trim()).slice(0, 20)
++    : [];
++  return { events, emailRecipients: recipients };
++}
++
++export type NotifyResult = {
++  event: NotificationEvent;
++  deduped: boolean;
++  inApp: { created: boolean; notificationId?: string };
++  email: { attempted: boolean; status: 'SKIPPED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'NO_RECIPIENTS'; error?: string; recipients: string[] };
++};
++
++/**
++ * The single notification dispatch path. Safe to call from any route — it
++ * catches its own errors and records them honestly; the business flow never
++ * fails because a notification could not be delivered.
++ */
++export async function notify(opts: {
++  orgId: string;
++  event: NotificationEvent;
++  title: string;
++  body: string;
++  /** optional type override for in-app rows (defaults to the event's standard type) */
++  type?: string;
++  link?: string | null;
++  dedupKey?: string | null;
++  userId?: string | null;
++}): Promise<NotifyResult> {
++  const out: NotifyResult = {
++    event: opts.event,
++    deduped: false,
++    inApp: { created: false },
++    email: { attempted: false, status: 'SKIPPED', recipients: [] },
++  };
++  try {
++    const cfg = await getNotifyConfig(opts.orgId);
++    const methods = cfg.events[opts.event] ?? DEFAULT_METHODS[opts.event];
++
++    // ---- dedup: same event + dedupKey within the window => silent skip ----
++    if (opts.dedupKey) {
++      const since = new Date(Date.now() - DEDUP_WINDOW_MS);
++      const recent = await db.notification.findFirst({
++        where: { orgId: opts.orgId, event: opts.event, dedupKey: opts.dedupKey, createdAt: { gt: since } },
++        select: { id: true },
++      });
++      if (recent) {
++        out.deduped = true;
++        return out;
++      }
++    }
++
++    // ---- in-app row ----
++    let notificationId: string | undefined;
++    if (methods.inApp) {
++      const created = await db.notification.create({
++        data: {
++          orgId: opts.orgId,
++          userId: opts.userId ?? null,
++          title: opts.title,
++          body: opts.body,
++          type: opts.type ?? EVENT_META[opts.event].type,
++          event: opts.event,
++          link: opts.link ?? null,
++          dedupKey: opts.dedupKey ?? null,
++        },
++      });
++      notificationId = created.id;
++      out.inApp = { created: true, notificationId };
++    }
++
++    // ---- email (SMTP) ----
++    if (methods.email) {
++      out.email.attempted = true;
++      if (cfg.emailRecipients.length === 0) {
++        out.email.status = 'NO_RECIPIENTS';
++        if (notificationId) {
++          await db.notification.update({ where: { id: notificationId }, data: { emailStatus: 'NO_RECIPIENTS' } });
++        }
++      } else {
++        const org = await db.organization.findUnique({ where: { id: opts.orgId }, select: { name: true } });
++        const result = await sendEmail({
++          to: cfg.emailRecipients,
++          subject: `${opts.title} — ${org?.name ?? 'Repent Enterprise'}`,
++          text: `${opts.title}\n\n${opts.body}\n\n— Sent automatically by ${org?.name ?? 'Repent Enterprise'} POS (Developed and Powered by KINGTECH PLC)`,
++          html: emailEnvelope(
++            org?.name ?? 'Repent Enterprise',
++            opts.title,
++            opts.body
++              .split('\n')
++              .map((l) => `<p style="margin:0 0 10px;">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
++              .join(''),
++          ),
++        });
++        out.email.status = result.status === 'SENT' ? 'SENT' : result.status;
++        out.email.error = result.error;
++        out.email.recipients = cfg.emailRecipients;
++        if (notificationId) {
++          await db.notification.update({
++            where: { id: notificationId },
++            data: {
++              emailStatus: result.status === 'SENT' ? 'SENT' : result.status,
++              ...(result.error ? { emailError: result.error } : {}),
++            },
++          });
++        }
++      }
++      // Email-only (in-app off) or any attempt: audit the real outcome.
++      await audit({
++        orgId: opts.orgId,
++        action: 'notification.email',
++        entityType: 'Notification',
++        entityId: notificationId,
++        outcome: out.email.status === 'SENT' ? 'SUCCESS' : 'FAILURE',
++        reason: out.email.status === 'SENT' ? undefined : `email ${out.email.status}${out.email.error ? `: ${out.email.error}` : ''}`,
++        meta: { event: opts.event, title: opts.title, emailStatus: out.email.status, recipientCount: cfg.emailRecipients.length },
++      });
++    }
++
++    return out;
++  } catch (err: any) {
++    // Absolute safety net: a notification failure must never break the caller.
++    console.error(`[notify] ${opts.event} dispatch failed:`, err?.message ?? err);
++    out.email.error = err?.message ? String(err.message).slice(0, 400) : 'Internal dispatch error.';
++    return out;
++  }
++}
++
++/**
++ * Post-commit stock-alert hook: checks the ORG-WIDE on-hand quantity of the
++ * given products against their reorder levels and dispatches OUT_OF_STOCK /
++ * LOW_STOCK notifications through the admin-configured methods. Deduped per
++ * product so a busy till cannot spam the same alert.
++ */
++export async function checkStockAlerts(orgId: string, productIds: string[]): Promise<void> {
++  try {
++    const ids = [...new Set(productIds.filter(Boolean))];
++    if (ids.length === 0) return;
++    const products = await db.product.findMany({
++      where: { id: { in: ids }, isActive: true, trackStock: true },
++      select: { id: true, name: true, sku: true, reorderLevel: true },
++    });
++    if (products.length === 0) return;
++    const sums = await db.inventoryBalance.groupBy({
++      by: ['productId'],
++      where: { productId: { in: products.map((p) => p.id) } },
++      _sum: { quantity: true },
++    });
++    const onHand = new Map(sums.map((s) => [s.productId, s._sum.quantity ?? 0]));
++    for (const p of products) {
++      const qty = onHand.get(p.id) ?? 0;
++      if (qty <= 0) {
++        await notify({
++          orgId,
++          event: 'OUT_OF_STOCK',
++          title: `Out of stock: ${p.name}`,
++          body: `${p.name} (SKU ${p.sku}) has no stock left on hand. Reorder to avoid missed sales.`,
++          link: '#inventory',
++          dedupKey: `OUT_OF_STOCK:${p.id}`,
++        });
++      } else if (p.reorderLevel > 0 && qty <= p.reorderLevel) {
++        await notify({
++          orgId,
++          event: 'LOW_STOCK',
++          title: `Low stock: ${p.name}`,
++          body: `${p.name} (SKU ${p.sku}) is at ${qty} on hand — at or below its reorder level of ${p.reorderLevel}. Consider restocking.`,
++          link: '#inventory',
++          dedupKey: `LOW_STOCK:${p.id}`,
++        });
++      }
++    }
++  } catch (err: any) {
++    console.error('[notify] stock alert check failed:', err?.message ?? err);
++  }
++}

@@ -1,0 +1,109 @@
+diff --git a/.env.example b/.env.example
+index 56be061..f68f72d 100755
+--- a/.env.example
++++ b/.env.example
+@@ -71 +71,10 @@ WHATSAPP_PHONE_ID=
+-# EMAIL (SMTP) — report delivery and digital receipts
++# EMAIL (SMTP) — notification delivery (Administration → Notifications →
++# Delivery Methods). Required for email notifications; without them the system
++# honestly reports NOT_CONFIGURED and never pretends an email was sent.
++#   SMTP_HOST   e.g. smtp.zoho.com / smtp.gmail.com (Gmail needs an app password)
++#   SMTP_PORT   587 (STARTTLS) or 465 (implicit TLS)
++#   SMTP_USER   mailbox username (usually the full address)
++#   SMTP_PASS   mailbox password / app password
++#   SMTP_FROM   optional From header — defaults to SMTP_USER
++#   SMTP_SECURE optional: 'true' forces implicit TLS regardless of port
++# Full guide: docs/NOTIFICATIONS.md
+@@ -76,0 +86,13 @@ SMTP_PASS=
++SMTP_FROM=
++SMTP_SECURE=
++
++# ----------------------------------------------------------------------------
++# IMAGE STORAGE — product images (Settings → Image Storage). The DATABASE
++# provider always works (no credentials) and stores bytes in PostgreSQL;
++# Vercel Blob / Cloudinary keep bytes OUT of the database. Costs and setup:
++# docs/IMAGE-STORAGE.md.
++# ----------------------------------------------------------------------------
++BLOB_READ_WRITE_TOKEN=
++CLOUDINARY_CLOUD_NAME=
++CLOUDINARY_API_KEY=
++CLOUDINARY_API_SECRET=
+diff --git a/package.json b/package.json
+index 3e5ed94..6f6d02e 100755
+--- a/package.json
++++ b/package.json
+@@ -53,0 +54 @@
++    "@vercel/blob": "^2.9.0",
+@@ -69,0 +71 @@
++    "nodemailer": "^10.6.7",
+@@ -92,0 +95 @@
++    "@types/nodemailer": "^8.0.2",
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index 47e3169..9e3a9c6 100755
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -83,0 +84 @@ model Organization {
++  imageAssets       ImageAsset[]
+@@ -1629,0 +1631,5 @@ model PaymentMethod {
++// event: business event that produced the row (LOW_STOCK | OUT_OF_STOCK |
++//        ANNOUNCEMENT | TEST | SYNC …). null = legacy rows created before the
++//        delivery-methods system.
++// emailStatus: honest per-row email delivery outcome when email was attempted:
++//        SENT | FAILED | NOT_CONFIGURED | NO_RECIPIENTS. null = no email attempt.
+@@ -1631,12 +1637,16 @@ model Notification {
+-  id        String       @id @default(cuid())
+-  orgId     String
+-  userId    String?
+-  title     String
+-  body      String
+-  type      String       @default("INFO")
+-  link      String?
+-  isRead    Boolean      @default(false)
+-  createdAt DateTime     @default(now())
+-  updatedAt DateTime     @default(now()) @updatedAt
+-  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+-  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
++  id          String       @id @default(cuid())
++  orgId       String
++  userId      String?
++  title       String
++  body        String
++  type        String       @default("INFO")
++  event       String?
++  link        String?
++  dedupKey    String? // dedupe identity, e.g. `LOW_STOCK:<productId>`
++  emailStatus String?
++  emailError  String?
++  isRead      Boolean      @default(false)
++  createdAt   DateTime     @default(now())
++  updatedAt   DateTime     @default(now()) @updatedAt
++  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
++  user        User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+@@ -1644,0 +1655 @@ model Notification {
++  @@index([orgId, event, dedupKey, createdAt])
+@@ -1721,0 +1733,25 @@ model AiImage {
++// ============================== IMAGE STORAGE ================================
++// Pluggable product-image storage (docs/IMAGE-STORAGE.md). provider records
++// WHERE the bytes live: DATABASE (base64 in data, served by /api/images/{id}),
++// VERCEL_BLOB or CLOUDINARY (bytes in the provider, url points to the CDN;
++// data stays null). The ImageAsset row is the bookkeeping record for usage
++// tracking and reconciliation regardless of provider.
++
++model ImageAsset {
++  id        String   @id @default(cuid())
++  orgId     String
++  userId    String?
++  provider  String // DATABASE | VERCEL_BLOB | CLOUDINARY
++  key       String // DATABASE: id · VERCEL_BLOB: pathname · CLOUDINARY: public_id
++  filename  String
++  mime      String
++  size      Int // bytes
++  data      String? // base64 bytes — DATABASE provider only
++  url       String // final URL used by <img> tags (relative for DATABASE)
++  createdAt DateTime @default(now())
++
++  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
++
++  @@index([orgId, provider, createdAt])
++}
++
