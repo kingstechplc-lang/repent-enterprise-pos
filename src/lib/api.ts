@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ZodType } from 'zod';
 import { getSessionUser, SessionUser } from '@/lib/auth';
 import { hasPermission } from '@/lib/permissions';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { db } from '@/lib/db';
 
 export class ApiError extends Error {
@@ -34,6 +35,15 @@ type RouteOptions = {
   permission?: string;
   /** permit unauthenticated access (e.g. login, setup status) */
   public?: boolean;
+  /**
+   * Rate-limit bucket for this route (e.g. 'public.shop.read'). When set,
+   * every request is checked against an in-memory sliding window keyed by
+   * client IP (src/lib/rate-limit.ts). Intended for PUBLIC endpoints;
+   * authenticated internal routes stay unthrottled as before.
+   */
+  rateLimit?: string;
+  /** optional per-route override of the env-configured request budget */
+  rateLimitMax?: number;
 };
 
 export function ok(data: unknown, status = 200) {
@@ -55,6 +65,22 @@ function clientIp(req: NextRequest): string | undefined {
 export function route(opts: RouteOptions, fn: HandlerFn) {
   return async (req: NextRequest, routeCtx?: { params?: Promise<Record<string, string>> }) => {
     try {
+      if (opts.rateLimit) {
+        const verdict = enforceRateLimit(req, opts.rateLimit, opts.rateLimitMax);
+        if (!verdict.allowed) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'Too many requests. Please slow down and try again shortly.',
+                details: { retryAfterSeconds: verdict.retryAfterSeconds },
+              },
+            },
+            { status: 429, headers: { 'Retry-After': String(verdict.retryAfterSeconds) } }
+          );
+        }
+      }
       const user = await getSessionUser();
       if (!opts.public && !user) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in.');
       if (!opts.public && user) {

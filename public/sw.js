@@ -13,7 +13,11 @@
 // HTML — the hydration-mismatch report of 2026-11-05). v3: optimized logos
 // (/_next/image) are now cached too — the emblem previously vanished from the
 // login/loading screens whenever a till lost connectivity.
-const VERSION = 're-pos-v3';
+// v4 (e-commerce Stage 1): the origin now also serves the PUBLIC storefront
+// at /shop. Navigations there must NEVER receive the POS shell (neither live
+// nor from cache) and the POS shell cache key '/' must never be overwritten
+// by shop HTML — each surface gets its own offline fallback.
+const VERSION = 're-pos-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -83,16 +87,35 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigations (the app shell): network-first with offline fallback.
+  // Navigations: network-first with an offline fallback — POS and SHOP are
+  // strictly partitioned by path (v4).
   if (event.request.mode === 'navigate') {
+    const isShop = url.pathname === '/shop' || url.pathname.startsWith('/shop/');
     event.respondWith(
       (async () => {
         try {
           const res = await fetch(event.request);
-          const cache = await caches.open(SHELL_CACHE);
-          if (res.ok) cache.put('/', res.clone());
+          // Only the POS document itself may live under the '/' shell key —
+          // never let shop (or any other) HTML evict the cached POS shell.
+          if (res.ok && url.pathname === '/') {
+            const cache = await caches.open(SHELL_CACHE);
+            cache.put('/', res.clone());
+          }
           return res;
         } catch (err) {
+          if (isShop) {
+            // Shop offline page — its own fallback, never the POS shell.
+            return new Response(
+              '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">' +
+              '<title>Repent Enterprise — Shop offline</title>' +
+              '<body style="font-family:system-ui;padding:3rem;text-align:center;color:#0f172a">' +
+              '<h1 style="color:#059669">Repent Enterprise</h1>' +
+              '<p>The online shop needs an internet connection.</p>' +
+              '<p>Please reconnect and try again — your POS keeps working offline on its own screen.</p>' +
+              '<p style="color:#64748b;font-size:.85rem">Developed and Powered by KINGTECH PLC</p></body>',
+              { headers: { 'Content-Type': 'text/html' } }
+            );
+          }
           const cache = await caches.open(SHELL_CACHE);
           const shell = (await cache.match('/')) || (await cache.match(event.request));
           if (shell) return shell;

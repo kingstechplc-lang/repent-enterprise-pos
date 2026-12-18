@@ -2,6 +2,7 @@
 // Persists sale + lines + payments + stock movements + journals + loyalty in ONE
 // database transaction. A retried request NEVER duplicates a sale.
 // Developed and Powered by KINGTECH PLC.
+import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit, requireBranch } from '@/lib/api';
 import { db } from '@/lib/db';
@@ -474,11 +475,13 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null, centralPrinting },
   });
 
-  // ---- Post-commit: low/out-of-stock alerts through the configured methods
-  // (in-app + optional SMTP email). Runs AFTER the sale is durably committed;
-  // checkStockAlerts never throws, so a notification failure can never
-  // affect the completed sale.
-  await checkStockAlerts(orgId, input.lines.map((l) => l.productId));
+  // ---- Post-response: low/out-of-stock alerts through the configured methods
+  // (in-app + optional SMTP email). Scheduled via after() so the till NEVER
+  // waits on notification dispatch (not even the first SMTP attempt — the
+  // hook runs after the checkout response has been sent). Runs after the sale
+  // is durably committed; checkStockAlerts never throws, so a notification
+  // failure can never affect the completed sale.
+  after(() => checkStockAlerts(orgId, input.lines.map((l) => l.productId)));
 
   return result;
 });

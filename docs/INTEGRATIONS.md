@@ -22,7 +22,7 @@ These are the **exact** variables checked by the integrations status endpoint (`
 
 | Provider | Required env vars | Purpose |
 |---|---|---|
-| **Payment Gateway (Card & Mobile Money)** | `PAYMENT_GATEWAY_PROVIDER` · `PAYMENT_GATEWAY_BASE_URL` · `PAYMENT_GATEWAY_API_KEY` · `PAYMENT_GATEWAY_API_SECRET` | Online card and MoMo payment collection at the POS |
+| **Paystack (Card & Mobile Money)** | `PAYSTACK_SECRET_KEY` · `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` (webhook signature: `PAYSTACK_WEBHOOK_SECRET`, optional) | Server-verified online card and MoMo payment collection at the POS — see [PAYSTACK_INTEGRATION.md](PAYSTACK_INTEGRATION.md) |
 | **SMS Notifications** | `SMS_API_KEY` · `SMS_SENDER_ID` | Transaction alerts and customer messaging |
 | **WhatsApp Business** | `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_ID` | Digital receipts and customer engagement over WhatsApp |
 | **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for notifications (In-app/Email delivery-methods system), reports and digital receipts — see [NOTIFICATIONS.md](NOTIFICATIONS.md) |
@@ -32,7 +32,7 @@ A commented template for all of these ships in [`.env.example`](../.env.example)
 
 ## 4. How to configure each provider
 
-**Payment gateway (card & mobile money).** Contract a Ghanaian gateway (e.g. a Paystack/Hubtel-class provider) and set the four `PAYMENT_GATEWAY_*` variables — `PROVIDER` names the adapter, `BASE_URL` its API endpoint, `API_KEY`/`API_SECRET` the merchant credentials. The POS payment methods (Card, Mobile Money) are already modelled against clearing accounts (1030 / 1020) with mandatory transaction references and *pending verification* status; once the gateway is live, verification moves from statement reconciliation to gateway confirmation.
+**Paystack (card & mobile money).** The payment gateway is implemented against Paystack (Task 40): set `PAYSTACK_SECRET_KEY` and `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` (from your Paystack dashboard — test keys first), optionally `PAYSTACK_WEBHOOK_SECRET`. Until they are set, the POS honestly reports Paystack as `NOT_CONFIGURED` and no online payment tiles appear. Full onboarding, webhook registration and the 17-case sandbox test matrix: [PAYSTACK_INTEGRATION.md](PAYSTACK_INTEGRATION.md). The POS payment methods (Card, Mobile Money) are already modelled against clearing accounts (1030 / 1020) with mandatory transaction references and *pending verification* status; once the gateway is live, verification moves from statement reconciliation to gateway confirmation.
 
 **SMS.** Set `SMS_API_KEY` (provider API key) and `SMS_SENDER_ID` (registered sender name, max 11 characters for most Ghanaian providers). Used for transaction alerts and customer messaging (receipts-by-SMS, journey reminders once consents allow).
 

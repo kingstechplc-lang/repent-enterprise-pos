@@ -82,6 +82,8 @@ model Organization {
   aiConversations   AiConversation[]
   aiImages          AiImage[]
   imageAssets       ImageAsset[]
+  ecommerceProductSettings  EcommerceProductSettings[]
+  ecommerceCategorySettings EcommerceCategorySettings[]
   receiptQueueItems ReceiptQueueItem[]
 }
 
@@ -375,6 +377,7 @@ model Category {
   promotions         Promotion[]
   posRestrictedUsers User[]       @relation("UserPosCategoryAccess")
   storefronts        Storefront[] @relation("StorefrontCategories")
+  ecommerceSettings  EcommerceCategorySettings?
 
   @@unique([orgId, parentId, name])
 }
@@ -448,6 +451,7 @@ model Product {
   promotions          Promotion[]
   wholesaleOrderLines WholesaleOrderLine[]
   outreachTripLines   OutreachTripLine[]
+  ecommerceSettings    EcommerceProductSettings?
 
   @@unique([orgId, sku])
   @@index([orgId, barcode])
@@ -1753,6 +1757,49 @@ model ImageAsset {
   org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId, provider, createdAt])
+}
+
+
+// ====================== E-COMMERCE (online shop) ============================
+// Stage 1 foundation (docs/ECOMMERCE-STAGE1-FOUNDATION.md): online visibility
+// lives in sidecar settings rows so the hot Product/Category tables stay
+// untouched. A product appears in the public catalog ONLY when its own
+// published flag is true (categories publish independently for navigation).
+model EcommerceProductSettings {
+  id                  String   @id @default(cuid())
+  orgId               String
+  productId           String   @unique
+  published           Boolean  @default(false)
+  featured            Boolean  @default(false)
+  slug                String   @unique // lowercase URL path segment (single-org system)
+  onlineDescription   String? // marketing copy for the storefront (plain text)
+  onlinePriceOverride Int? // minor units; null = mirror the POS retailPrice
+  seoTitle            String?
+  seoDescription      String?
+  sortOrder           Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, published, sortOrder])
+  @@index([orgId, featured])
+}
+
+model EcommerceCategorySettings {
+  id         String   @id @default(cuid())
+  orgId      String
+  categoryId String   @unique
+  published  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  category Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, published])
 }
 
 // ====================== SERVER-TO-SERVER REPLICATION ========================

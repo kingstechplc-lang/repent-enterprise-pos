@@ -7,7 +7,7 @@
     "build": "node scripts/apply-schema.mjs && env -u DATABASE_URL -u DIRECT_URL next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
-    "db:push": "env -u DATABASE_URL -u DIRECT_URL prisma db push --accept-data-loss",
+    "db:push": "env -u DATABASE_URL -u DIRECT_URL prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "env -u DATABASE_URL -u DIRECT_URL prisma migrate dev",
     "db:reset": "env -u DATABASE_URL -u DIRECT_URL prisma migrate reset",

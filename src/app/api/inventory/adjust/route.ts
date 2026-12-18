@@ -1,6 +1,7 @@
 // Repent Enterprise — manual stock adjustment. Runs in ONE transaction through
 // applyStockMovement (never touches InventoryBalance directly); reason + audit
 // are mandatory. Developed and Powered by KINGTECH PLC.
+import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
@@ -105,9 +106,10 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
       },
     });
 
-    // Post-commit: dispatch low/out-of-stock alerts for the touched product
-    // through the admin-configured methods (never throws into this flow).
-    await checkStockAlerts(orgId, [input.productId]);
+    // Post-response: dispatch low/out-of-stock alerts for the touched product
+    // through the admin-configured methods via after() — the API response is
+    // never delayed by notification dispatch (checkStockAlerts never throws).
+    after(() => checkStockAlerts(orgId, [input.productId]));
   }
 
   return {

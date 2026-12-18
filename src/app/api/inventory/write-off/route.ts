@@ -2,6 +2,7 @@
 // (expired batches included), stock movement rows, balanced journal
 // (Dr 5100 Inventory Write-offs / Cr 1100 Inventory) and audit.
 // Developed and Powered by KINGTECH PLC.
+import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
@@ -124,9 +125,10 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
     },
   });
 
-  // Post-commit: dispatch low/out-of-stock alerts for the written-off product
-  // through the admin-configured methods (never throws into this flow).
-  await checkStockAlerts(orgId, [input.productId]);
+  // Post-response: dispatch low/out-of-stock alerts for the written-off
+  // product through the admin-configured methods via after() — the API
+  // response is never delayed by notification dispatch (never throws).
+  after(() => checkStockAlerts(orgId, [input.productId]));
 
   return {
     code: result.code,
