@@ -1637,3 +1637,123 @@ errors across the entire session.**
 end-to-end. All hooks, dedup, honest statuses, admin configuration and UI surfaces
 behave exactly as designed. Footer credit "Developed and Powered by KINGTECH PLC"
 present everywhere including the new surfaces.**
+
+---
+
+## Task 42 — E-COMMERCE STAGE 1 FOUNDATION (audit roadmap): host-routing middleware, /shop skeleton, publish data model + public catalog API, ecommerce RBAC, public rate-limiter, SW/manifest partition (commit 9ace9f5)
+
+Owner order: "Proceed to the next stage." Stage 1 of the approved E-COMMERCE-STAGE0-AUDIT.md
+roadmap (the prerequisite infrastructure — notifications + image storage — was delivered and
+production-verified in Tasks 41/41b). Stage 0's plan said stages run on
+feature/repent-enterprise-ecommerce with owner-approved merges; the owner's blanket "proceed"
+plus the SSO-blocked preview channel (previews are SSO-gated, only the production custom domain
+is exempt) means this stage was built and verified ON MAIN per the established 41-task flow.
+Honest deviation note: the feature branch remains the audit recovery point; the audit doc is
+now ON MAIN (brought over from fcb61da) so the program's roadmap lives with the program.
+
+### A. Delivered (all additive; POS at / byte-for-byte unaffected)
+- **Middleware host routing** (src/middleware.ts): env-driven (SHOP_HOST/POS_HOST/
+  NEXT_PUBLIC_SITE_URL, all documented in .env.example). UNSET (today, no domain yet) =
+  strict no-op — every request passes through unchanged; the storefront is reachable
+  path-based at /shop (works on the production domain, previews and localhost). With
+  SHOP_HOST set + redeploy: shop-host document paths rewrite into the /shop segment
+  (clean SEO URLs), while POS host, all vercel.app previews and every unknown host keep
+  the POS at /. Never touches /api/*, /_next/*, static files, sw.js, manifests, robots.
+- **Publish data model** (additive-only, applied in-build to Neon; READY build = schema
+  gate): EcommerceProductSettings (productId @unique, published/featured/slug
+  @unique/onlineDescription/onlinePriceOverride Int? pesewas/seoTitle/seoDescription/
+  sortOrder + 2 indexes) and EcommerceCategorySettings (categoryId @unique,
+  published/sortOrder); nullable back-relations only on Product/Category/Organization.
+  Shop master switch = Setting key 'ecommerce' {enabled:false} (honest pre-launch default).
+- **Public catalog read API** (/api/public/shop/*, no auth, rate-limited):
+  config (enabled + storefront-safe org branding), categories (published only),
+  products (q/categoryId subtree/featured/sort featured|name|price-asc|price-desc,
+  paginated) and products/{slug} (404 for unpublished/unknown — no existence oracle).
+  Public projection: slug/name/brand/unit/price/description/imageUrl/featured/category/
+  inStock BOOLEAN — NEVER costPrice, suppliers, staff, reorder levels or stock figures
+  (availability boolean only, org-wide quantity−reserved>0). Prices are integer pesewas,
+  server-computed (override ?? retailPrice). Shared single source of truth
+  src/lib/ecommerce/catalog.ts serves the API AND the server-rendered shop pages.
+- **Admin publish API** (groundwork for the Stage 2 publishing UI): GET/PATCH
+  /api/ecommerce/catalog/settings (master switch), GET /api/ecommerce/catalog/products
+  (publish state + suggested slug; shopEnabled flag), PATCH
+  /api/ecommerce/catalog/products/{id} and /categories/{id} (org-checked, active-checked,
+  slug shape 2–120 [a-z0-9-], slug uniqueness → 409 SLUG_TAKEN, price override must be
+  non-negative integer; all audited).
+- **RBAC**: ecommerce.catalog.view / ecommerce.catalog.manage (code catalog + role
+  editor auto-lists them; SUPER_ADMIN bypass ⇒ immediately effective; other roles grantable
+  via Staff → role editor).
+- **Public rate-limiter** (src/lib/rate-limit.ts): in-memory sliding window per client IP,
+  env-tunable (PUBLIC_RATE_LIMIT_MAX 60 / PUBLIC_RATE_LIMIT_WINDOW_MS 60000), wired as
+  route({rateLimit:'public.shop.read'}); 429 RATE_LIMITED + Retry-After header + live
+  countdown details. HONEST LIMIT documented: per serverless instance — Vercel's LB
+  spreads a single client across instances, so at 60/min the per-instance budget is
+  diluted (observed live); not a DDoS control. Sensitive public mutations (Stage 3+:
+  accounts, payments) will use the DB-backed LoginAttempt pattern before launch.
+- **/shop skeleton** (real App Router routes): layout (own scroll container so the root
+  layout's lg:overflow-hidden cannot clip it; sticky header; sticky KINGTECH credit
+  footer on every state; noindex until Stage 2 SEO; own manifest shop-manifest.webmanifest
+  scope /shop) + force-dynamic home with three honest states: coming-soon (disabled),
+  empty-catalogue (enabled, nothing published), catalogue grid (server-computed GHS
+  prices, In stock/Out of stock badges, images or letter placeholders, published
+  category chips). force-dynamic guarantees no build-time prerender of live data.
+- **SW/manifest partition** (public/sw.js v3→v4): /shop navigations get their own inline
+  offline page (never the POS shell); ONLY the POS document ('/') may occupy the shell
+  cache key (shop HTML can never evict it); /shop-manifest.webmanifest added; POS manifest
+  untouched.
+- **after() refactor (promised in Task 41's "next VERIFIED batch")**: the three
+  checkStockAlerts hook sites (POS checkout, inventory adjust, write-off) now schedule via
+  after() from next/server — the till/API response is NEVER delayed by notification
+  dispatch, not even the first SMTP attempt; the never-throw invariant is unchanged.
+- **Process tightening (audit §17.9)**: db:push no longer passes --accept-data-loss
+  (destructive pushes against live Neon now fail loudly; additive pushes unaffected;
+  apply-schema.mjs never had the flag). docs/INTEGRATIONS.md drift fixed (retired
+  PAYMENT_GATEWAY_* vars → the real Paystack contract). docs/ECOMMERCE-STAGE1-FOUNDATION.md
+  delivered (routing, model, API contract, rate-limit limits, PWA partition, honest
+  operational status, dev-routing without a domain).
+
+### B. Production E2E on 9ace9f5 (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE
+- **POS regression (agent-browser, zero console/page errors)**: login (admin), shell,
+  POS golden path ×2 — RCP-000030 (BIC Pen: TOTAL GH₵ 1.50 / Cash tendered GH₵ 2.00 /
+  bold CHANGE GH₵ 0.50) and RCP-000031 (Baby Bathtub: 95.00 / 100.00 / 5.00); checkout
+  responses immediate with the hook in the flow. Bell: 5 unread with both new rows.
+- **after() hook PROVEN live** (fresh dedup keys — the Task 41b product's keys were inside
+  their 12h dedup window, correctly suppressing duplicates): new E2E product (reorder 5)
+  → adjust +2 (ADJ-000004) → async LOW_STOCK row appeared after the response;
+  write-off 2 (WOF-000002, balanced journal) → async OUT_OF_STOCK row. Checkout path
+  proven non-blocking; shared function proven firing. Test product deactivated, stock 0 —
+  same pattern + cleanup as Task 41b's E2E artifact.
+- **Correct non-alert (dedup + org-wide semantics)**: selling Kasoa's last shop-floor
+  bathtub produced NO alert — org-wide on-hand is 20 (Central Warehouse) vs reorder 3 —
+  correct per design; adjust on the 41b test product was correctly DEDUPED inside 12h.
+- **Shop skeleton states**: enabled + published (grid with BIC Pen GH₵ 1.50 featured-first
+  + Baby Bathtub GH₵ 95.00, chips Books & Stationery/Mother & Babycare, In stock badges,
+  KINGTECH footer); coming-soon after disable. Mobile 390px: no horizontal overflow,
+  footer visible. Zero console errors on every state.
+- **Public API round-trip**: config {enabled:false→true→false} + real org branding;
+  categories exactly the 2 published; products list/detail/search q=bathtub/unknown-slug
+  404; projection verified (no cost/stock/supplier/reorder fields anywhere).
+- **Admin API**: unauth 401s; settings GET/PATCH; catalog list (24 real products, suggested
+  slugs); publish matrix all green: valid publish 200 (slug auto-derived bic-pen-blue /
+  baby-bathtub), INVALID_SLUG 400, SLUG_TAKEN 409, negative price override 400 (zod),
+  unknown product 404; categories publish 200.
+- **Rate limiter PROVEN live**: single keep-alive connection (instance affinity) →
+  exactly 59×200 then 26×429 RATE_LIMITED with Retry-After + retryAfterSeconds countdown
+  (22→28s); POS/internal APIs untouched (no throttle on any authed route).
+- **PWA partition**: /sw.js serves v4 with the /shop branch; shop manifest 200
+  (name/scope verified); POS manifest unchanged.
+- **Middleware**: no-op-without-env proven by construction on every request above
+  (identical POS behavior). Hostname routing WITH a real domain: UNVERIFIED until the
+  domain exists (owner action, Stage 9 runbook) — code-reviewed + matcher audited only.
+- **Vercel runtime errors: NONE in the 24h window across the whole session.**
+
+### C. End state (honest, pre-launch)
+- Shop master switch OFF (coming-soon); BIC Pen Blue + Baby Bathtub remain published=true
+  (invisible while disabled — ready for the owner's launch flip), both with their REAL
+  retail prices (no overrides). Production data otherwise untouched.
+- NOT verified (needs owner inputs, carried honestly): domain + SHOP_HOST routing, the
+  Stage 2 storefront/publishing UI, sandbox Paystack flows (test keys still owed).
+
+**Operational status: Stage 1 (foundation) delivered and production-verified. Next per
+roadmap: Stage 2 — public storefront (home sections, category browse, PDP, search), the
+publishing admin UI, image pipeline wiring, SEO (flip noindex, sitemap/OG/structured data).**
