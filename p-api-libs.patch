@@ -1,0 +1,31 @@
+diff --git a/src/lib/api-client.ts b/src/lib/api-client.ts
+index 8a7007b..7e1a750 100755
+--- a/src/lib/api-client.ts
++++ b/src/lib/api-client.ts
+@@ -19 +19,4 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
+-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
++    // FormData bodies declare their own multipart content-type — never force JSON.
++    headers: init?.body instanceof FormData
++      ? (init?.headers ?? {})
++      : { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+@@ -40,0 +44,3 @@ export const apiDelete = <T,>(path: string, data?: unknown) =>
++/** Multipart upload (e.g. image files) — the browser sets the content-type. */
++export const apiUpload = <T,>(path: string, form: FormData) =>
++  request<T>(path, { method: 'POST', body: form });
+diff --git a/src/lib/api.ts b/src/lib/api.ts
+index 547b735..9bbc1e9 100755
+--- a/src/lib/api.ts
++++ b/src/lib/api.ts
+@@ -69,3 +69,9 @@ export function route(opts: RouteOptions, fn: HandlerFn) {
+-        try {
+-          body = await req.json();
+-        } catch {
++        // JSON bodies only. Multipart/form-data uploads are read by the route
++        // handler itself (reading them here would disturb the request stream).
++        if ((req.headers.get('content-type') || '').includes('application/json')) {
++          try {
++            body = await req.json();
++          } catch {
++            body = {};
++          }
++        } else {

@@ -1,0 +1,155 @@
+diff --git a/src/app/api/inventory/adjust/route.ts b/src/app/api/inventory/adjust/route.ts
+index 0bbd9dc..c7cefae 100755
+--- a/src/app/api/inventory/adjust/route.ts
++++ b/src/app/api/inventory/adjust/route.ts
+@@ -8,0 +9 @@ import { applyStockMovement } from '@/lib/inventory';
++import { checkStockAlerts } from '@/lib/notifications';
+@@ -105,0 +107,4 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
++
++    // Post-commit: dispatch low/out-of-stock alerts for the touched product
++    // through the admin-configured methods (never throws into this flow).
++    await checkStockAlerts(orgId, [input.productId]);
+diff --git a/src/app/api/inventory/write-off/route.ts b/src/app/api/inventory/write-off/route.ts
+index 9705349..c60aeeb 100755
+--- a/src/app/api/inventory/write-off/route.ts
++++ b/src/app/api/inventory/write-off/route.ts
+@@ -9,0 +10 @@ import { applyStockMovement, allocateBatchesFEFO, type MovementType } from '@/li
++import { checkStockAlerts } from '@/lib/notifications';
+@@ -125,0 +127,4 @@ export const POST = route({ permission: 'inventory.adjust' }, async (ctx) => {
++  // Post-commit: dispatch low/out-of-stock alerts for the written-off product
++  // through the admin-configured methods (never throws into this flow).
++  await checkStockAlerts(orgId, [input.productId]);
++
+diff --git a/src/app/api/notifications/route.ts b/src/app/api/notifications/route.ts
+index 8913a2f..1670bd2 100755
+--- a/src/app/api/notifications/route.ts
++++ b/src/app/api/notifications/route.ts
+@@ -3 +3,3 @@
+-// settings-manage capability. No delete — history is retained.
++// settings-manage capability and are dispatched through notify() so the
++// admin-configured methods (In-app / Email per event) apply. No delete —
++// history is retained.
+@@ -7 +9 @@ import { Prisma } from '@prisma/client';
+-import { route, validate, audit, pagination, listResponse } from '@/lib/api';
++import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';
+@@ -9,0 +12 @@ import { NOTIFICATION_TYPES } from '@/lib/types';
++import { notify } from '@/lib/notifications';
+@@ -66,8 +69,10 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
+-  const notification = await db.notification.create({
+-    data: {
+-      orgId,
+-      title: data.title,
+-      body: data.body,
+-      type: data.type,
+-      link: data.link ?? null,
+-    },
++  // Dispatch through the shared path: the admin's per-event methods
++  // (In-app / Email) apply to announcements like any other event.
++  // The row stays org-wide (userId null) exactly like legacy announcements.
++  const result = await notify({
++    orgId,
++    event: 'ANNOUNCEMENT',
++    title: data.title,
++    body: data.body,
++    type: data.type, // keep the manager's chosen INFO/WARNING/CRITICAL severity
++    link: data.link ?? null,
+@@ -75,0 +81,4 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
++  if (!result.inApp.created && !result.email.attempted) {
++    throw new ApiError(400, 'ALL_METHODS_OFF', 'Announcements have In-app and Email both turned off in Delivery Methods. Enable at least one method and try again.');
++  }
++
+@@ -81,2 +90,2 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
+-    entityId: notification.id,
+-    meta: { title: notification.title, type: notification.type },
++    entityId: result.inApp.notificationId ?? undefined,
++    meta: { title: data.title, type: data.type, emailStatus: result.email.attempted ? result.email.status : 'off' },
+@@ -85 +94,7 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
+-  return { id: notification.id, title: notification.title, type: notification.type, createdAt: notification.createdAt };
++  return {
++    id: result.inApp.notificationId ?? null,
++    title: data.title,
++    type: data.type,
++    emailStatus: result.email.attempted ? result.email.status : 'off',
++    createdAt: new Date().toISOString(),
++  };
+diff --git a/src/app/api/pos/bootstrap/route.ts b/src/app/api/pos/bootstrap/route.ts
+index 3d8746e..2174374 100755
+--- a/src/app/api/pos/bootstrap/route.ts
++++ b/src/app/api/pos/bootstrap/route.ts
+@@ -124,0 +125 @@ export const GET = route({ permission: 'pos.access' }, async (ctx) => {
++      imageUrl: p.imageUrl,
+diff --git a/src/app/api/pos/checkout/route.ts b/src/app/api/pos/checkout/route.ts
+index 4c7c7dc..5bc6388 100755
+--- a/src/app/api/pos/checkout/route.ts
++++ b/src/app/api/pos/checkout/route.ts
+@@ -9,0 +10 @@ import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
++import { checkStockAlerts } from '@/lib/notifications';
+@@ -475,0 +477,6 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
++  // ---- Post-commit: low/out-of-stock alerts through the configured methods
++  // (in-app + optional SMTP email). Runs AFTER the sale is durably committed;
++  // checkStockAlerts never throws, so a notification failure can never
++  // affect the completed sale.
++  await checkStockAlerts(orgId, input.lines.map((l) => l.productId));
++
+diff --git a/src/app/api/products/[id]/route.ts b/src/app/api/products/[id]/route.ts
+index b7aba8b..c8ca468 100755
+--- a/src/app/api/products/[id]/route.ts
++++ b/src/app/api/products/[id]/route.ts
+@@ -18,0 +19,10 @@ const nullablePrice = (label: string) =>
++/** Image URL: an http(s) URL, or a relative /api/images/... path (DATABASE provider uploads). */
++const imageUrlField = z.preprocess(
++  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
++  z.string().max(2048, 'Image URL is too long.')
++    .refine((s) => s === null || /^https?:\/\//i.test(s) || s.startsWith('/api/images/'), {
++      message: 'Image URL must start with http://, https:// or /api/images/.',
++    })
++    .nullish(),
++);
++
+@@ -73,0 +84 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
++    imageUrl: product.imageUrl,
+@@ -158,0 +170 @@ export const PATCH = route({ permission: 'products.update' }, async (ctx) => {
++    imageUrl: imageUrlField,
+@@ -203,0 +216 @@ export const PATCH = route({ permission: 'products.update' }, async (ctx) => {
++  if (input.imageUrl !== undefined) data.imageUrl = track('imageUrl', existing.imageUrl, input.imageUrl ?? null);
+diff --git a/src/app/api/products/route.ts b/src/app/api/products/route.ts
+index 569a5ce..9e20c66 100755
+--- a/src/app/api/products/route.ts
++++ b/src/app/api/products/route.ts
+@@ -16,0 +17,10 @@ const priceField = (label: string) =>
++/** Image URL: an http(s) URL, or a relative /api/images/... path (DATABASE provider uploads). */
++const imageUrlField = z.preprocess(
++  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v),
++  z.string().max(2048, 'Image URL is too long.')
++    .refine((s) => s === null || /^https?:\/\//i.test(s) || s.startsWith('/api/images/'), {
++      message: 'Image URL must start with http://, https:// or /api/images/.',
++    })
++    .nullish(),
++);
++
+@@ -88,0 +99 @@ export const GET = route({ permission: 'products.view' }, async (ctx) => {
++        imageUrl: p.imageUrl,
+@@ -119,0 +131 @@ export const POST = route({ permission: 'products.create' }, async (ctx) => {
++    imageUrl: imageUrlField,
+@@ -180,0 +193 @@ export const POST = route({ permission: 'products.create' }, async (ctx) => {
++        imageUrl: input.imageUrl ?? null,
+diff --git a/src/app/api/settings/route.ts b/src/app/api/settings/route.ts
+index 1503fd9..b53386a 100755
+--- a/src/app/api/settings/route.ts
++++ b/src/app/api/settings/route.ts
+@@ -39,0 +40,8 @@ const settingSchemas: Record<string, z.ZodType> = {
++    // Delivery-methods system (Administration → Notifications → Delivery
++    // Methods). In-app / Email toggles per business event.
++    events: z.record(z.string(), z.object({ inApp: z.boolean(), email: z.boolean() })).optional(),
++    emailRecipients: z.array(z.string().trim().max(190)).max(20, 'At most 20 email recipients.').optional(),
++  }).strict(),
++  images: z.object({
++    // Active image storage provider (Settings → Image Storage).
++    provider: z.enum(['DATABASE', 'VERCEL_BLOB', 'CLOUDINARY']).optional(),
+@@ -164,0 +173,6 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
++    // The notifications 'events' map merges PER EVENT KEY (a partial update
++    // like { events: { LOW_STOCK: {...} } } must not drop other events).
++    if (key === 'notifications' && (parsed.data as any).events !== undefined) {
++      const baseEvents = base.events && typeof base.events === 'object' ? (base.events as Record<string, unknown>) : {};
++      merged.events = { ...baseEvents, ...((parsed.data as any).events as Record<string, unknown>) };
++    }
