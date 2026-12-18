@@ -19,6 +19,10 @@ export const metadata: Metadata = {
     "Point of Sale and Retail Management System for Repent Enterprise. Developed and Powered by KINGTECH PLC.",
   applicationName: "Repent Enterprise POS",
   manifest: "/manifest.webmanifest",
+  // The POS at / is an internal staff application behind authentication —
+  // never for search indexing. (The public /shop surface overrides this with
+  // live-state robots in src/app/shop/layout.tsx.)
+  robots: { index: false, follow: false },
   icons: {
     // Official Repent Enterprise logo (emblem) — generated from the owner's
     // uploaded artwork; see scripts/gen-thermal-logo.py + public/brand/.

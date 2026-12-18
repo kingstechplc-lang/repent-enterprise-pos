@@ -1,198 +1,195 @@
-// Repent Enterprise — public online-shop home (e-commerce Stage 1 skeleton).
+// Repent Enterprise — public online-shop home (e-commerce Stage 2 storefront).
 // Developed and Powered by KINGTECH PLC.
 //
-// Server-rendered straight from the catalog service (the same single source
-// of truth the public API serves). Honest states by design:
+// Server-rendered straight from the catalog service (the single source of
+// truth the public API also serves). Honest states by design:
 //   - shop disabled (admin toggle off / pre-launch) → "coming soon" hero;
 //   - enabled + nothing published yet → honest empty catalogue;
-//   - enabled + published products → category chips + catalogue grid with
-//     server-computed GHS prices and availability BOOLEANs (never stock
-//     counts, costs or supplier data).
-// The full storefront (PDP, search, cart, checkout) is Stage 2–4 work; this
-// page proves the foundation end-to-end and gives shoppers the real shop
-// identity while the catalogue is being curated.
-//
-// force-dynamic: this page reads live business data — it must never be
-// statically prerendered at build time.
-import { formatMoney } from '@/lib/money';
+//   - enabled + published → hero, linked category chips, FEATURED section,
+//     full catalogue grid with sort + pagination, all prices server-computed
+//     GHS integers, availability as honest BOOLEANs (never stock counts).
+// Stage 3–4 add the cart and online ordering; today the storefront's
+// conversion path is the org's real phone number (call to order) — honestly
+// rendered, never a fake checkout.
+import type { Metadata } from 'next';
 import {
   getShopConfig,
   listPublicCategories,
   listPublicProducts,
   resolvePublicOrg,
+  shopSeoBase,
+  type PublicProductSort,
 } from '@/lib/ecommerce/catalog';
+import {
+  CatalogueEmpty,
+  ClosedShop,
+  ComingSoon,
+  JsonLd,
+  ProductGrid,
+  ShopFooter,
+  ShopHeader,
+  ShopPagination,
+  shopPrefix,
+} from './_lib';
+import { SortSelect } from './client-islands';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ShopHomePage() {
-  const org = await resolvePublicOrg();
+const SORTS: PublicProductSort[] = ['featured', 'name', 'price-asc', 'price-desc'];
+const PAGE_SIZE = 24;
 
-  // No organisation at all (never the case in production): honest closed shop.
-  if (!org) {
-    return <ClosedShop />;
-  }
+export async function generateMetadata(): Promise<Metadata> {
+  const org = await resolvePublicOrg();
+  const enabled = org ? (await getShopConfig(org.id)).enabled : false;
+  const base = shopSeoBase();
+  if (!org || !enabled || !base) return {};
+  return {
+    alternates: { canonical: `${base}/` },
+    openGraph: {
+      type: 'website',
+      siteName: `${org.name} Online Shop`,
+      title: `${org.name} — Online Shop`,
+      description: `Browse our catalogue and order by phone${org.phone ? ` on ${org.phone}` : ''}.`,
+      images: [{ url: '/brand/logo-emblem-640.png', width: 640, height: 640 }],
+    },
+  };
+}
+
+export default async function ShopHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const org = await resolvePublicOrg();
+  if (!org) return <ClosedShop />;
 
   const config = await getShopConfig(org.id);
+  const prefix = await shopPrefix();
   if (!config.enabled) {
-    return <ComingSoon orgName={org.name} phone={org.phone} />;
+    return <ComingSoon org={org} prefix={prefix} />;
   }
 
-  const [categories, products] = await Promise.all([
+  const sp = await searchParams;
+  const rawSort = typeof sp.sort === 'string' ? sp.sort : 'featured';
+  const sort = (SORTS.includes(rawSort as PublicProductSort) ? rawSort : 'featured') as PublicProductSort;
+  const page = Math.max(1, Math.min(1000, parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
+
+  const [categories, featured, products] = await Promise.all([
     listPublicCategories(org.id),
-    listPublicProducts(org.id, { page: 1, pageSize: 24, sort: 'featured' }),
+    listPublicProducts(org.id, { page: 1, pageSize: 8, featured: true, sort: 'featured' }),
+    listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
   ]);
 
+  const symbol = org.currencySymbol || 'GH₵';
+  const base = shopSeoBase();
+
   return (
     <div className="flex min-h-dvh flex-col">
-      {/* Brand header */}
-      <header className="sticky top-0 z-10 bg-[#0F1D3A] text-white">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <ShopHeader org={org} categories={categories} prefix={prefix} />
+
+      {/* Hero — real org identity only. */}
+      <section className="bg-gradient-to-br from-[#0F1D3A] via-[#12305e] to-[#0F1D3A] text-white">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-6 px-4 py-12 text-center sm:py-16">
+          { }
+          <img
+            src="/brand/logo-full-640.png"
+            alt={`${org.name} logo`}
+            width={200}
+            height={80}
+            className="h-16 w-auto"
+          />
           <div>
-            <p className="text-lg font-bold leading-tight sm:text-xl">{org.name}</p>
-            <p className="text-xs font-medium uppercase tracking-widest text-emerald-400">Online Shop</p>
-          </div>
-          {org.phone ? (
-            <p className="text-xs text-slate-300 sm:text-sm">
-              Call to order: <span className="font-semibold text-white">{org.phone}</span>
+            <h1 className="text-2xl font-bold leading-tight sm:text-4xl">Everything you love about our shops — online.</h1>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+              Browse our catalogue, check prices and availability, then order by phone
+              {org.phone ? (
+                <>
+                  {' '}on{' '}
+                  <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 underline decoration-emerald-400 underline-offset-4 hover:text-emerald-200">
+                    {org.phone}
+                  </a>
+                </>
+              ) : null}
+              . Fast, friendly service from {org.name}.
             </p>
+          </div>
+          {org.address ? (
+            <p className="rounded-full bg-white/10 px-4 py-1.5 text-xs text-slate-200 ring-1 ring-white/15">{org.address}</p>
           ) : null}
         </div>
-      </header>
+      </section>
 
-      {/* Category chips (published categories only) */}
-      {categories.length > 0 && (
-        <nav aria-label="Product categories" className="border-b border-slate-200 bg-slate-50">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 py-3">
-            {categories.map((c) => (
-              <span
-                key={c.id}
-                className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700"
-              >
-                {c.name}
-              </span>
-            ))}
-          </div>
-        </nav>
-      )}
-
-      {/* Catalogue */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        <h1 className="text-xl font-bold sm:text-2xl">Our Products</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Browse what we have in store. Full product pages, search and online ordering arrive with the
-          shop&apos;s next stage.
-        </p>
-
-        {products.items.length === 0 ? (
-          <div className="mt-10 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-            <p className="font-semibold text-slate-700">No products published yet</p>
-            <p className="mt-1 text-sm text-slate-500">
-              Our team is curating the catalogue — items will appear here as they are published.
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4" aria-label="Published products">
-            {products.items.map((p) => (
-              <li
-                key={p.slug}
-                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
-              >
-                <div className="aspect-square w-full bg-slate-100">
-                  {p.imageUrl ? (
-                    <img
-                      src={p.imageUrl}
-                      alt={`${p.name}${p.brand ? ` by ${p.brand}` : ''}`}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-3xl font-bold text-slate-300" aria-hidden="true">
-                      {p.name.slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-1 flex-col gap-1 p-3">
-                  {p.brand ? <p className="text-[11px] uppercase tracking-wide text-slate-400">{p.brand}</p> : null}
-                  <p className="text-sm font-semibold leading-snug">{p.name}</p>
-                  {p.categoryName ? <p className="text-[11px] text-slate-500">{p.categoryName}</p> : null}
-                  <div className="mt-auto flex items-center justify-between pt-2">
-                    <p className="text-sm font-bold text-emerald-700">{formatMoney(p.price, org.currencySymbol || 'GH₵')}</p>
-                    <span
-                      className={
-                        p.inStock
-                          ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700'
-                          : 'rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600'
-                      }
-                    >
-                      {p.inStock ? 'In stock' : 'Out of stock'}
-                    </span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        {featured.items.length > 0 && (
+          <section aria-labelledby="featured-heading" className="mb-10">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 id="featured-heading" className="text-lg font-bold sm:text-xl">Featured</h2>
+                <p className="text-xs text-slate-500">Hand-picked by our team.</p>
+              </div>
+            </div>
+            <div className="mt-4">
+              <ProductGrid products={featured.items} prefix={prefix} currencySymbol={symbol} />
+            </div>
+          </section>
         )}
-      </main>
 
-      <ShopFooter orgName={org.name} phone={org.phone} address={org.address} />
-    </div>
-  );
-}
+        <section aria-labelledby="catalogue-heading">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="catalogue-heading" className="text-lg font-bold sm:text-xl">Our Products</h2>
+              <p className="text-xs text-slate-500">
+                {products.total === 0
+                  ? 'The catalogue is being curated.'
+                  : `${products.total} product${products.total === 1 ? '' : 's'} published`}
+              </p>
+            </div>
+            {products.items.length > 0 && (
+              <SortSelect
+                value={sort}
+                action={`${prefix}/`}
+                hidden={page > 1 ? { page: String(page) } : {}}
+              />
+            )}
+          </div>
 
-function ComingSoon({ orgName, phone }: { orgName: string; phone: string | null }) {
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="bg-[#0F1D3A] text-white">
-        <div className="mx-auto w-full max-w-6xl px-4 py-4">
-          <p className="text-lg font-bold sm:text-xl">{orgName}</p>
-          <p className="text-xs font-medium uppercase tracking-widest text-emerald-400">Online Shop</p>
-        </div>
-      </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-20 text-center">
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 shadow-sm">
-          <h1 className="text-2xl font-bold sm:text-3xl">Our online shop is coming soon</h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-            We are preparing our online catalogue. Please check back shortly — our physical shops are open
-            and serving you every day.
-            {phone ? (
+          <div className="mt-4">
+            {products.items.length === 0 ? (
+              <CatalogueEmpty
+                title="No products published yet"
+                description="Our team is curating the catalogue — items will appear here as they are published."
+              />
+            ) : (
               <>
-                {' '}
-                Need something now? Call us on <span className="font-semibold text-[#0F1D3A]">{phone}</span>.
+                <ProductGrid products={products.items} prefix={prefix} currencySymbol={symbol} />
+                <ShopPagination
+                  prefix={`${prefix}/`}
+                  page={products.page}
+                  total={products.total}
+                  pageSize={products.pageSize}
+                  params={{ sort }}
+                />
               </>
-            ) : null}
-          </p>
-        </div>
+            )}
+          </div>
+        </section>
       </main>
-      <ShopFooter orgName={orgName} phone={phone} address={null} />
-    </div>
-  );
-}
 
-function ClosedShop() {
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold">Repent Enterprise</h1>
-        <p className="mt-3 text-sm text-slate-600">The online shop is not available at the moment. Please check back later.</p>
-      </main>
-      <footer className="mt-auto bg-[#0F1D3A] px-4 py-4 text-center text-xs text-slate-300">
-        Developed and Powered by KINGTECH PLC
-      </footer>
-    </div>
-  );
-}
+      {/* Organization structured data — real org fields only. */}
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: org.name,
+          url: base ? `${base}/` : undefined,
+          logo: base ? `${base}/brand/logo-emblem-640.png` : '/brand/logo-emblem-640.png',
+          telephone: org.phone ?? undefined,
+          email: org.email ?? undefined,
+          address: org.address ?? undefined,
+        }}
+      />
 
-function ShopFooter({ orgName, phone, address }: { orgName: string; phone: string | null; address: string | null }) {
-  return (
-    <footer className="mt-auto bg-[#0F1D3A] text-slate-300">
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 text-sm">
-        <p className="font-bold text-white">{orgName}</p>
-        {address ? <p className="mt-1 text-xs">{address}</p> : null}
-        {phone ? <p className="mt-1 text-xs">Tel: {phone}</p> : null}
-        <p className="mt-4 border-t border-white/10 pt-4 text-xs">
-          Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>
-        </p>
-      </div>
-    </footer>
+      <ShopFooter org={org} prefix={prefix} />
+    </div>
   );
 }

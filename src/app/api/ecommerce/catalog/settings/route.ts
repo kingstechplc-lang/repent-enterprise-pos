@@ -1,12 +1,13 @@
 // Repent Enterprise — online shop settings (admin).
-// GET  (ecommerce.catalog.view):  current shop configuration state.
+// GET  (ecommerce.catalog.view):  current shop configuration state + SEO
+//                                  readiness (domain connected?).
 // PATCH (ecommerce.catalog.manage): enable/disable the public shop.
 // Stored in the Setting row 'ecommerce' (JSON) — the established pattern.
 // Developed and Powered by KINGTECH PLC.
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { route, validate, ApiError, audit } from '@/lib/api';
-import { SHOP_SETTING_KEY } from '@/lib/ecommerce/catalog';
+import { SHOP_SETTING_KEY, shopHost } from '@/lib/ecommerce/catalog';
 
 export const GET = route({ permission: 'ecommerce.catalog.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -20,7 +21,7 @@ export const GET = route({ permission: 'ecommerce.catalog.view' }, async (ctx) =
       enabled = false;
     }
   }
-  return { enabled };
+  return { enabled, shopHostConfigured: !!shopHost() };
 });
 
 const patchSchema = z.object({

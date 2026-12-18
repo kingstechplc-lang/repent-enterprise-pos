@@ -51,6 +51,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   ai: React.lazy(() => import('@/components/modules/ai')),
   branches: React.lazy(() => import('@/components/modules/branches')),
   storefronts: React.lazy(() => import('@/components/modules/storefronts')),
+  ecommerce: React.lazy(() => import('@/components/modules/ecommerce')),
   staff: React.lazy(() => import('@/components/modules/staff')),
   notifications: React.lazy(() => import('@/components/modules/notifications')),
   sync: React.lazy(() => import('@/components/modules/sync')),

@@ -19,10 +19,39 @@
 //     visibility is decided by the product's own flag. Browsing a published
 //     category shows its published products across its subtree.
 
+// Public projections additionally carry the product's online GALLERY
+// (imageUrls: cover first, then attached ImageAsset rows by sortOrder) and the
+// admin-authored SEO copy (seoTitle/seoDescription — storefront-safe marketing
+// text only). STILL never: costs, suppliers, reorder levels or stock counts.
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 
 export const SHOP_SETTING_KEY = 'ecommerce';
+
+/** The configured public shop domain (env SHOP_HOST, e.g. shop.example.com)
+ *  without scheme — or null when no domain is connected yet. SEO (canonical,
+ *  OG absolute URLs, robots index, sitemap) is deliberately OFF until this
+ *  exists AND the shop master switch is on: no honest page can advertise a
+ *  canonical URL that no customer can visit. */
+export function shopHost(): string | null {
+  const h = (process.env.SHOP_HOST || '').trim().toLowerCase();
+  return h || null;
+}
+
+/** True when the shop is BOTH enabled and reachable on a real domain — the
+ *  only state in which search indexing is honest. */
+export async function shopIsIndexable(orgId: string): Promise<boolean> {
+  const host = shopHost();
+  if (!host) return false;
+  const config = await getShopConfig(orgId);
+  return config.enabled;
+}
+
+/** Base for absolute public URLs when SEO is on (https://host), else null. */
+export function shopSeoBase(): string | null {
+  const host = shopHost();
+  return host ? `https://${host}` : null;
+}
 
 // ---------------------------------------------------------------------------
 // Shop configuration (Setting key 'ecommerce', JSON — mirrors 'notifications')
@@ -94,6 +123,22 @@ export async function suggestProductSlug(orgId: string, base: string, productId?
   }
   final = `${candidate}-${Date.now().toString(36)}`;
   return final;
+}
+
+/** Unique slug for a category: base (or existing) + numeric suffix if taken. */
+export async function suggestCategorySlug(base: string, categoryId?: string): Promise<string> {
+  let candidate = slugify(base);
+  if (!isValidSlug(candidate)) candidate = `c-${Date.now().toString(36)}`;
+  let final = candidate;
+  for (let i = 2; i < 100; i++) {
+    const clash = await db.ecommerceCategorySettings.findFirst({
+      where: { slug: final, ...(categoryId ? { categoryId: { not: categoryId } } : {}) },
+      select: { id: true },
+    });
+    if (!clash) return final;
+    final = `${candidate}-${i}`;
+  }
+  return `${candidate}-${Date.now().toString(36)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,10 +258,11 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
     ? await db.inventoryBalance.groupBy({ by: ['productId'], where: { productId: { in: ids } }, _sum: { quantity: true, reserved: true } })
     : [];
   const stock = new Map(sums.map((s) => [s.productId, (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0]));
+  const galleries = await galleryMaps(ids);
 
   const items = rows
     .filter((r) => r.product.isActive)
-    .map((r) => toPublicProduct(r, r.product.trackStock ? (stock.get(r.product.id) ?? false) : true));
+    .map((r) => toPublicProduct(r, r.product.trackStock ? (stock.get(r.product.id) ?? false) : true, galleries.get(r.product.id)));
   if (opts.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
   else if (opts.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
   else if (opts.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
@@ -224,7 +270,35 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
   return { items, total, page, pageSize: take };
 }
 
-function toPublicProduct(row: SettingsRow, inStock: boolean) {
+/** Batch online-gallery URLs for products (cover NOT included — the caller
+ *  adds product.imageUrl first; dedup keeps the cover unique in the list). */
+async function galleryMaps(productIds: string[]): Promise<Map<string, string[]>> {
+  if (productIds.length === 0) return new Map();
+  const rows = await db.imageAsset.findMany({
+    where: { productId: { in: productIds } },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { productId: true, url: true },
+  });
+  const map = new Map<string, string[]>();
+  for (const r of rows) {
+    // productId is nullable on the model but guaranteed here by the where-clause.
+    if (!r.productId) continue;
+    const list = map.get(r.productId) ?? [];
+    if (!list.includes(r.url)) list.push(r.url);
+    map.set(r.productId, list);
+  }
+  return map;
+}
+
+/** Public image list: cover first, then gallery, deduped. */
+function imageUrlsFor(cover: string | null, gallery: string[] | undefined): string[] {
+  const urls: string[] = [];
+  if (cover) urls.push(cover);
+  for (const u of gallery ?? []) if (!urls.includes(u)) urls.push(u);
+  return urls;
+}
+
+function toPublicProduct(row: SettingsRow, inStock: boolean, gallery?: string[]) {
   return {
     slug: row.slug,
     name: row.product.name,
@@ -233,10 +307,13 @@ function toPublicProduct(row: SettingsRow, inStock: boolean) {
     price: effectivePrice(row), // integer pesewas, server-computed
     description: row.onlineDescription ?? row.product.description,
     imageUrl: row.product.imageUrl,
+    imageUrls: imageUrlsFor(row.product.imageUrl, gallery),
     featured: row.featured,
     categoryName: row.product.category?.name ?? null,
     categoryId: row.product.category?.id ?? null,
     inStock,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
   };
 }
 
@@ -253,7 +330,8 @@ export async function getPublicProductBySlug(orgId: string, slug: string) {
   });
   const s = sums[0];
   const inStock = row.product.trackStock ? (s ? (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0 : false) : true;
-  return toPublicProduct(row, inStock);
+  const galleries = await galleryMaps([row.product.id]);
+  return toPublicProduct(row, inStock, galleries.get(row.product.id));
 }
 
 export async function listPublicCategories(orgId: string) {
@@ -262,10 +340,48 @@ export async function listPublicCategories(orgId: string) {
     orderBy: [{ sortOrder: 'asc' }, { category: { name: 'asc' } }],
     select: {
       sortOrder: true,
+      slug: true,
       category: { select: { id: true, name: true, parentId: true, isActive: true } },
     },
   });
-  return rows.map((r) => ({ id: r.category.id, name: r.category.name, parentId: r.category.parentId, sortOrder: r.sortOrder }));
+  return rows.map((r) => ({ id: r.category.id, name: r.category.name, slug: r.slug, parentId: r.category.parentId, sortOrder: r.sortOrder }));
+}
+
+/** Public category by slug — 404-shaped (null) for anything unpublished,
+ *  unknown or slug-less. No existence oracle for hidden categories. */
+export async function getPublicCategoryBySlug(orgId: string, slug: string) {
+  const row = await db.ecommerceCategorySettings.findFirst({
+    where: { orgId, slug, published: true, category: { isActive: true } },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      sortOrder: true,
+      slug: true,
+      category: { select: { id: true, name: true, parentId: true } },
+    },
+  });
+  if (!row) return null;
+  return { id: row.category.id, name: row.category.name, slug: row.slug, parentId: row.category.parentId, sortOrder: row.sortOrder };
+}
+
+/** Sitemap entries: slugs + last-modified for published products and
+ *  slug-bearing published categories. Query-light by design (sitemap.ts). */
+export async function listSitemapEntries(orgId: string) {
+  const [products, categories] = await Promise.all([
+    db.ecommerceProductSettings.findMany({
+      where: { orgId, published: true, product: { isActive: true } },
+      select: { slug: true, updatedAt: true },
+      orderBy: { updatedAt: 'asc' },
+    }),
+    db.ecommerceCategorySettings.findMany({
+      where: { orgId, published: true, slug: { not: null }, category: { isActive: true } },
+      select: { slug: true, updatedAt: true },
+      orderBy: { updatedAt: 'asc' },
+    }),
+  ]);
+  return {
+    products: products.map((p) => ({ slug: p.slug, updatedAt: p.updatedAt })),
+    categories: categories.map((c) => ({ slug: c.slug!, updatedAt: c.updatedAt })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -411,23 +527,50 @@ export async function upsertProductPublish(orgId: string, productId: string, pat
 
 export interface CategoryPublishPatch {
   published?: boolean;
+  slug?: string | null;
   sortOrder?: number;
 }
 
 export async function upsertCategoryPublish(orgId: string, categoryId: string, patch: CategoryPublishPatch) {
-  const category = await db.category.findFirst({ where: { id: categoryId, orgId }, select: { id: true, isActive: true } });
+  const category = await db.category.findFirst({
+    where: { id: categoryId, orgId },
+    select: { id: true, name: true, isActive: true },
+  });
   if (!category) throw new ApiError(404, 'CATEGORY_NOT_FOUND', 'Category not found in this organisation.');
   if (!category.isActive) throw new ApiError(400, 'CATEGORY_INACTIVE', 'Deactivated categories cannot be published to the online shop.');
 
   const existing = await db.ecommerceCategorySettings.findUnique({ where: { categoryId } });
+
+  // Slug: provided → validate + uniqueness; publishing without one → derive
+  // from the category name (legacy Stage 1 rows self-heal on next publish).
+  let slug: string | null = existing?.slug ?? null;
+  if (patch.slug !== undefined) {
+    if (patch.slug === null) {
+      slug = null;
+    } else {
+      const trimmed = typeof patch.slug === 'string' ? patch.slug.trim().toLowerCase() : '';
+      if (!isValidSlug(trimmed)) {
+        throw new ApiError(400, 'INVALID_SLUG', 'Slugs must be 2–120 chars: lowercase letters, digits and single hyphens (no leading/trailing hyphen).');
+      }
+      const clash = await db.ecommerceCategorySettings.findFirst({
+        where: { slug: trimmed, categoryId: { not: categoryId } },
+        select: { id: true },
+      });
+      if (clash) throw new ApiError(409, 'SLUG_TAKEN', 'That slug is already used by another published category.');
+      slug = trimmed;
+    }
+  } else if (patch.published === true && !slug) {
+    slug = await suggestCategorySlug(category.name, categoryId);
+  }
+
   const merged = {
     published: patch.published ?? existing?.published ?? false,
     sortOrder: patch.sortOrder ?? existing?.sortOrder ?? 0,
   };
   return db.ecommerceCategorySettings.upsert({
     where: { categoryId },
-    update: merged,
-    create: { orgId, categoryId, ...merged },
+    update: { ...merged, slug },
+    create: { orgId, categoryId, slug, ...merged },
   });
 }
 
@@ -439,7 +582,7 @@ export async function listAdminCategories(orgId: string) {
       id: true,
       name: true,
       parentId: true,
-      ecommerceSettings: { select: { published: true, sortOrder: true } },
+      ecommerceSettings: { select: { published: true, sortOrder: true, slug: true } },
     },
   });
   return rows.map((c) => ({
@@ -448,5 +591,7 @@ export async function listAdminCategories(orgId: string) {
     parentId: c.parentId,
     published: c.ecommerceSettings?.published ?? false,
     sortOrder: c.ecommerceSettings?.sortOrder ?? 0,
+    slug: c.ecommerceSettings?.slug ?? null,
+    suggestedSlug: c.ecommerceSettings?.slug ?? slugify(c.name),
   }));
 }
