@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s · ${orgName} Online Shop`,
     },
     description: org
-      ? `Shop products online from ${org.name}${org.address ? ` (${org.address})` : ''}. Browse our catalogue and order by phone.`
+      ? `Shop products online from ${org.name}${org.address ? ` (${org.address})` : ''}. Browse our catalogue${org.phone ? ` and order by phone on ${org.phone}` : ' online'}.`
       : 'Shop products from Repent Enterprise online. Developed and Powered by KINGTECH PLC.',
     applicationName: `${orgName} Online Shop`,
     manifest: '/shop-manifest.webmanifest',
