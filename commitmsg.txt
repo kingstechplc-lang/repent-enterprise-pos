@@ -1,0 +1,29 @@
+feat(stage1): notification delivery methods (in-app + SMTP email) + pluggable image storage
+
+NOTIFICATIONS (Stage 1):
+- notify() dispatcher: per-event In-app/Email methods, admin-configurable
+  (Notifications -> Delivery Methods), 12h dedup, never throws into flows
+- SMTP email via existing SMTP_* env contract (nodemailer, honest
+  NOT_CONFIGURED/FAILED/SENT per row; no fake success ever)
+- Events: LOW_STOCK, OUT_OF_STOCK (post-commit hooks on POS checkout,
+  stock adjust, write-off; org-wide on-hand vs reorder level), ANNOUNCEMENT,
+  TEST (same-path end-to-end test delivery via /api/notifications/send-test)
+- API: GET/PATCH /api/notifications/config, POST /api/notifications/send-test,
+  announcements dispatch through notify(); settings schema extended
+- Header notification bell (unread badge, 60s poll, mark-read) + email
+  status badges on rows; email attempts audited
+
+IMAGE STORAGE (Stage 1):
+- Pluggable provider architecture: DATABASE (default, zero setup) /
+  VERCEL_BLOB / CLOUDINARY (signed REST, no SDK) with ImageAsset ledger
+- POST /api/images/upload (5MB, JPEG/PNG/WebP/GIF), GET /api/images/[id]
+  (immutable cache, CDN redirect), GET /api/images/status (honest
+  provider config + cost notes + usage)
+- Settings -> Image Storage card (provider select + costs + usage)
+- Product form image upload/URL + list thumbnails + POS catalog tiles;
+  products API accepts imageUrl
+
+DOCS: docs/NOTIFICATIONS.md, docs/IMAGE-STORAGE.md, .env.example
+(SMTP_FROM/SMTP_SECURE, BLOB_READ_WRITE_TOKEN, CLOUDINARY_*), INTEGRATIONS.md
+
+Developed and Powered by KINGTECH PLC
