@@ -1464,3 +1464,105 @@ statement. Including change amount."
   webhook. The integration must NOT be declared operational until test keys
   are configured, the 17-case matrix passes, the live webhook is confirmed and
   a controlled live payment completes — per the go-live checklist in the doc.
+
+---
+
+## Task 41 — Stage 1: notification system (in-app + SMTP email, admin-configurable) + pluggable image storage
+
+**Commits:** 550241d (Stage 1 implementation; delivered to origin with 9211f13 as new production tip) · **Deployed:** production READY at repent-enterprise-pos-kingstech-plc.vercel.app for 9211f13 — build gate scripts/apply-schema.mjs runs BEFORE next build, so a READY build means the Stage 1 schema was applied to Neon in-build ("additive" confirmed below; a failed push would have ERRORed the build).
+
+### A. Implementation
+- **NOTIFICATIONS (in-app + SMTP, admin decides methods per event):**
+  - Event registry LOW_STOCK / OUT_OF_STOCK / ANNOUNCEMENT / TEST; per-event
+    In-app + Email toggles for the admin (Administration → Notifications →
+    Delivery Methods; Setting key 'notifications'). GET/PATCH
+    /api/notifications/config: view gated by notifications.view, edit by
+    settings.manage; zod allowlist on event keys; recipients validated,
+    normalized lowercase, capped at 20; honest SMTP status (configured +
+    exact missing vars) reported to the UI.
+  - `notify()` (src/lib/notifications.ts) is the single dispatch path:
+    honours the admin's per-event methods; 12h dedup (same event + dedupKey);
+    NEVER throws into business flows (absolute try/catch; failures logged +
+    recorded, not propagated). In-app off + Email on ⇒ no visible row is
+    created; the real email attempt is still recorded + audited.
+  - SMTP email (src/lib/email.ts, nodemailer, existing SMTP_* env contract):
+    honest per-row outcome SENT / FAILED / NOT_CONFIGURED / NO_RECIPIENTS —
+    nothing is ever marked sent without the server accepting it; serverless
+    guards (10s connection/greeting, 15s socket timeouts); branded envelope
+    with the fixed KINGTECH PLC credit; HTML-escaped bodies.
+  - Stock alerts via post-commit hooks on POS checkout, inventory adjust and
+    write-off: ORG-WIDE on-hand (InventoryBalance groupBy) vs reorder level →
+    OUT_OF_STOCK (≤0) / LOW_STOCK (≤ reorder >0), deduped per product
+    (`LOW_STOCK:<id>` etc.) so a busy till cannot spam the same alert.
+  - POST /api/notifications/send-test: same-path end-to-end TEST delivery —
+    exercises the identical notify() pipeline and surfaces the real outcome.
+    Announcements now dispatch through notify() too (in-app and/or email
+    exactly as the admin configured).
+  - Header notification bell: unread badge, 60s poll, mark-read / mark-all,
+    popover with event icons; permission-gated (notifications.view renders
+    nothing otherwise) and silent-failure so the shell can never break on a
+    poll error. Notification list rows carry event + honest email-status
+    badges.
+- **IMAGE STORAGE (pluggable providers, storage-cost aware):**
+  - ImageProvider contract (src/lib/images/*): DATABASE (default — zero
+    setup, base64 in Postgres, served by GET /api/images/[id] with immutable
+    caching) / VERCEL_BLOB / CLOUDINARY (signed REST uploads, no SDK); every
+    upload records an ImageAsset ledger row regardless of provider (usage
+    tracking + reconciliation).
+  - POST /api/images/upload (products.update gate): multipart, 5MB max,
+    JPEG/PNG/WebP/GIF only, sanitized filename; honest 503
+    PROVIDER_NOT_CONFIGURED listing the EXACT missing env vars — never a fake
+    URL; audited.
+  - GET /api/images/status: per-provider configured/missing-vars + cost notes
+    + usage. Settings → Image Storage card (provider select + costs +
+    usage). Product form image upload/URL + list thumbnails + POS catalog
+    tiles; products API accepts imageUrl.
+- **DOCS:** docs/NOTIFICATIONS.md (events, methods, SMTP setup incl.
+  app-password guidance), docs/IMAGE-STORAGE.md (provider comparison with
+  cost notes, switching semantics, DATABASE size guidance), INTEGRATIONS.md,
+  .env.example (SMTP_FROM/SMTP_SECURE, BLOB_READ_WRITE_TOKEN, CLOUDINARY_*).
+
+### B. Schema (applied in-build to Neon, ADDITIVE-ONLY — verified by diff review)
+- Notification += event, dedupKey, emailStatus, emailError (all nullable;
+  null = legacy row / no email attempt) + @@index([orgId, event, dedupKey,
+  createdAt]).
+- New model ImageAsset (provider/key/filename/mime/size/data/url + index);
+  Organization.imageAssets relation. No destructive change anywhere;
+  `prisma db push` stays additive (READY build proves it applied cleanly).
+
+### C. Verification performed — HONEST: live browser E2E BLOCKED (see below)
+- Lint: clean across the whole Stage 1 changeset (eslint: zero findings).
+- Production READY for 9211f13; apply-schema gate passed → Stage 1 schema is
+  live on Neon.
+- Static review of every risk-bearing path (this session): notify() never-throw
+  invariant; checkout/adjust/write-off hooks are post-commit and
+  self-contained; honest SMTP + provider boundaries; upload 5MB/MIME gates;
+  permission gates on all new routes; bell permission-gated + silent-failure
+  (app-shell safe for every page); schema diff additive-only.
+- Prior session staging: 10 incremental stage1-apply preview builds, all READY
+  (same files, byte-staged).
+- **BLOCKER (first occurrence in 41 tasks):** Vercel SSO Authentication is now
+  ENABLED for this project (deploymentType all_except_custom_domains) — every
+  deployment URL (production AND preview) 302-redirects to
+  vercel.com/login?next=%2Fsso-api…, so browser E2E from this environment is
+  impossible: this sandbox holds no Vercel login session and no available
+  MCP tool can lift or bypass the gate. NOT verified live (code-reviewed +
+  preview-built only): bell polling UX, Delivery Methods UI round-trip,
+  send-test delivery, announcement flows, image-upload round-trip, POS
+  catalog tile rendering. FIRST action once access is restored: rerun the
+  full browser E2E (disable Vercel Authentication in Project → Settings →
+  Deployment Protection, or attach a custom domain — which the
+  all_except_custom_domains setting implies is planned — or provide a
+  protection-bypass token / Vercel login).
+- Behavior note (not a bug): checkout awaits checkStockAlerts() before
+  responding. Default config (in-app only) adds two quick post-commit
+  queries. If an admin enables Email for LOW_STOCK/OUT_OF_STOCK, first-time
+  alerts add SMTP latency to that till response (1–3s typical; 10–15s worst
+  case with a dead SMTP host, sequential per product). Planned follow-up in
+  the next VERIFIED batch: move the hook to after() (next/server) so
+  dispatch never delays the receipt. Default config keeps the till fast.
+
+**Operational status:** deployed; SMTP email honestly NOT_CONFIGURED until
+SMTP_* are set in Vercel env (admin UI shows the exact missing vars);
+image storage operational on the DATABASE provider immediately (zero setup),
+VERCEL_BLOB/CLOUDINARY selectable once their env vars exist.
