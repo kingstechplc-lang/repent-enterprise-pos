@@ -1930,3 +1930,37 @@ Owner order: update the order numbering format ("not safe because anyone can jus
 **Operational status: both owner requests delivered and production-verified end-to-end. The SMS path arms the moment the owner sets SMS_API_KEY + SMS_SENDER_ID (Arkesel or any Arkesel-shaped gateway; SMS_API_URL optional override) — then one test send from the card proves deliverability. Next per roadmap: Stage 6 — delivery zones & rates. Owner actions carried: Paystack test keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings.**
 
 *Developed and Powered by KINGTECH PLC*
+
+---
+
+## Task 49 — E-COMMERCE STAGE 6: DELIVERY ZONES & RATES (audit roadmap): DeliveryZone admin CRUD + checkout zone choice with server-snapshotted fees, one shopOrderTotal() across Paystack/SMS/notifications/history/admin (commits 0fe9bf9 + polish 309b172)
+
+Audit roadmap Stage 6 was the fulfilment umbrella (reservations TTL, zones, collection, dispatch, returns). Its reservation-TTL, collection and order-queue promises already shipped inside Stage 4, and Paystack in Stage 5 — this task delivers the remaining core: **delivery zones & rates**, with the same snapshot honesty as line prices.
+
+### A. Data model (additive; build gate applied clean — no Stage 2/46-style ADD-UNIQUE false positive)
+- **`DeliveryZone`**: name (unique per org — DB `@@unique` + friendly case-insensitive API check), `fee` (pesewas, 0 = free, bounded GH₵ 5,000.00), `etaText` promise, `areas` display hint, `active`, `sortOrder`.
+- **`ShopOrder` snapshots**: `deliveryZoneId` (SetNull FK) + `deliveryZoneName` + `deliveryFee` — written once at placement. Editing or deleting a zone NEVER rewrites a placed order's history.
+
+### B. Server-authoritative pricing (never a browser amount)
+- `placeOrderFromCart`: with ACTIVE zones a DELIVERY order must choose one; the zone is re-validated (org-scoped, active) and its rate snapshotted. **No zones configured → the pre-Stage-6 honest contract stays verbatim** ("fee quoted on the call", fee 0, no zone UI) — the feature arms itself the moment the owner adds real zones, no deploy needed.
+- **`shopOrderTotal()`** (payments.ts) is THE single source of the payable total (items + fee): Paystack attempt amount (webhook verification already compares against the attempt — unaffected), NEW_ORDER staff notification (names zone + fee), customer lifecycle SMS totals (incl.-delivery note + zone in CONFIRMED), account history rows + order-detail fee/Total rows, payment-panel amounts, admin queue Total (incl. delivery hint) and detail (Delivery + Total rows).
+
+### C. Admin surface
+- **#/ecommerce → Delivery tab** (gated `ecommerce.catalog.view`/`manage`, like the catalog tabs): CRUD list (fee/Free badge, ETA, Active/Hidden, edit, confirm-delete) + add/edit dialog (name, GHS `MoneyInput`, ETA, areas hint, active switch, sort order). Audit-logged: `ecommerce.delivery.zone_created/updated/deleted`. Orders queue + detail now show zone/fee/total honestly; the old "Stage 6 adds zone rates" promises in the detail copy replaced with the real statements.
+
+### D. Checkout + cart
+- Zone radio cards (name, fee, ETA, areas) rendered from server-loaded ACTIVE zones; the dark summary shows the live `Delivery — {zone}` + `Total` lines and the button says `Place order — {total}`; JS-off plain-form path carries the same radios (real inputs, PRG).
+- Cart summary Delivery line (polish 309b172, caught during this E2E): zone-aware — `From GH₵ X by area` / `Free delivery available` when zones exist, `Quoted on confirmation` when none.
+
+### E. Production E2E on 0fe9bf9/309b172 (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE
+- **Admin CRUD**: empty state ("Checkout keeps the honest default…") → created Adenta Zone GH₵ 10.00 "Same day" + Accra Central GH₵ 15.00 "Within 24 hours" → rows render with fees + Active badges. **Duplicate guard live**: "adenta zone" → honest 409 toast "already exists — pick another name".
+- **Full delivery order with fee**: 3 × BIC Pen (GH₵ 4.50) → Delivery → both zone cards with correct fees (default Accra Central → button GH₵ 19.50 live) → picked Adenta Zone → summary "Delivery — Adenta Zone GH₵ 10.00" + "Total (GH₵) GH₵ 14.50" → placed → **REP-ORD000015-2026** on the thanks page (merchant-unique numbering continues minting).
+- **Admin surfaces**: queue row "Delivery / Adenta Zone" + "**GH₵ 14.50 incl. delivery**"; detail dialog "Area: Adenta Zone — delivery fee GH₵ 10.00", items table ITEMS TOTAL 4.50 → DELIVERY — ADENTA ZONE 10.00 → **TOTAL 14.50** + snapshot note.
+- **Old orders untouched**: the real customer's pending delivery order ORD-000013 (pre-zone) renders items-only total, no zone line; REP-ORD000014-2026 pickup unchanged.
+- **Mobile 390 px**: checkout scrollWidth delta **0**; form stacks cleanly (screenshot captured). Console: **zero page errors**; only the known pre-existing MUI DialogContent aria warning.
+- **Cleanup honesty**: E2E order REP-ORD000015-2026 cancelled by Administrator with the full E2E reason (stock released; timeline recorded) and stays as the honest audit record — note: the ₵ glyph landed in that immutable reason as the literal escape "\u20b5" (fill-time escaping; harmless). Both E2E zone sets deleted; empty state restored; checkout reverted to the "quoted on the phone" contract; cart label 3-state verified end-to-end (Quoted → From GH₵ 5.00 by area → Free delivery available → Quoted) with throwaway zones; test cart cleared.
+- **Vercel runtime errors: ZERO (24h window clean).**
+
+**Operational status: Stage 6 delivered and production-verified end-to-end. The owner prices deliveries by adding zones in Online Shop → Delivery (any time — snapshots keep history intact); customers then see their area's fee up front and it flows everywhere. Roadmap next: Stage 7 (advanced — coupons, homepage content mgmt, reviews, online returns/refunds, analytics extension), awaiting owner direction. Owner actions carried: Paystack keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings — plus real delivery zones when ready.**
+
+*Developed and Powered by KINGTECH PLC*
