@@ -16,6 +16,9 @@
 // per location, payment settles on COMPLETED, pickup branch, linked customer
 // account) and the nav composition refinement — orders-only staff see the
 // Orders queue alone (no catalog tabs, no master-switch card).
+// Stage 6 admin surface: the DELIVERY tab — zones & rates CRUD (name, flat
+// fee, ETA promise, areas hint, active toggle) plus zone/fee/total on the
+// order queue and detail (snapshotted at placement — history never rewrites).
 //
 // Permissions (enforced server-side; mirrored here for honest buttons):
 //   view    → ecommerce.catalog.view (catalog tabs) + ecommerce.orders.view (Orders tab)
@@ -25,7 +28,7 @@
 //             the same gate as the products form's image upload)
 // Nav entry (Stage 4): catalog.view OR orders.view (see src/components/app/nav.ts).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPatch, apiUpload, errorMessage } from '@/lib/api-client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
@@ -41,7 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import {
-  ArrowDown, ArrowUp, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, Pencil, Phone, Power, PowerOff, Star, Trash2, Upload, X,
+  ArrowDown, ArrowUp, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, Pencil, Phone, Power, PowerOff, Star, Trash2, Truck, Upload, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -100,6 +103,8 @@ type ShopOrderRow = {
   customerName: string;
   customerPhone: string;
   itemsTotal: number;
+  deliveryFee: number;
+  deliveryZoneName: string | null;
   itemCount: number;
   createdAt: string;
   customerId: string | null;
@@ -128,6 +133,8 @@ type ShopOrderDetail = {
   address: string | null;
   note: string | null;
   itemsTotal: number;
+  deliveryFee: number;
+  deliveryZoneName: string | null;
   itemCount: number;
   cancelReason: string | null;
   paymentMethod: string;
@@ -142,6 +149,17 @@ type ShopOrderDetail = {
   payments: { id: string; reference: string; amount: number; status: string; providerStatus: string | null; channel: string | null; momoProvider: string | null; failureReason: string | null; verifySource: string | null; createdAt: string; paidAt: string | null }[];
   items: { id: string; name: string; slug: string | null; unitPrice: number; quantity: number; lineTotal: number }[];
   events: ShopOrderEventRow[];
+};
+
+// Stage 6 — delivery zones & rates (admin management list row).
+type DeliveryZoneRow = {
+  id: string;
+  name: string;
+  areas: string;
+  fee: number;
+  etaText: string | null;
+  active: boolean;
+  sortOrder: number;
 };
 
 const ORDER_STATUS_TONE: Record<ShopOrderRow['status'], 'amber' | 'sky' | 'navy' | 'green' | 'rose'> = {
@@ -183,7 +201,7 @@ export default function EcommerceModule() {
         title="Online Shop"
         description={
           canViewCatalog
-            ? 'Publish products to the public storefront, manage slugs, prices, SEO copy and images, and work the online order queue.'
+            ? 'Publish products to the public storefront, manage slugs, prices, SEO copy and images, work the online order queue, and price delivery zones.'
             : 'Work the online order queue — confirm, prepare and hand over customer orders.'
         }
         actions={
@@ -206,6 +224,7 @@ export default function EcommerceModule() {
             {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="products">Products</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="categories">Categories</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="delivery"><Truck className="mr-1.5 inline h-4 w-4" />Delivery</TabsTrigger>}
           </TabsList>
           {canViewOrders && (
             <TabsContent value="orders" className="mt-4">
@@ -220,6 +239,11 @@ export default function EcommerceModule() {
           {canViewCatalog && (
             <TabsContent value="categories" className="mt-4">
               <CategoriesPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="delivery" className="mt-4">
+              <DeliveryZonesPanel canManage={canManage} />
             </TabsContent>
           )}
         </Tabs>
@@ -1076,7 +1100,10 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
       header: 'Fulfilment',
       render: (o) =>
         o.fulfilment === 'DELIVERY' ? (
-          <Badge2 tone="navy"><MapPin className="mr-1 inline h-3 w-3" />Delivery</Badge2>
+          <div className="flex flex-col items-start gap-1">
+            <Badge2 tone="navy"><MapPin className="mr-1 inline h-3 w-3" />Delivery</Badge2>
+            {o.deliveryZoneName ? <span className="text-[11px] text-muted-foreground">{o.deliveryZoneName}</span> : null}
+          </div>
         ) : (
           <div className="flex flex-col items-start gap-1">
             <Badge2 tone="slate">Pickup</Badge2>
@@ -1085,7 +1112,16 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
         ),
     },
     { key: 'items', header: 'Items', render: (o) => <span className="tabular-nums">{o.itemCount}</span> },
-    { key: 'total', header: 'Total', render: (o) => <Money minor={o.itemsTotal} /> },
+    {
+      key: 'total',
+      header: 'Total',
+      render: (o) => (
+        <span className="inline-flex flex-col items-start">
+          <Money minor={o.itemsTotal + (o.deliveryFee ?? 0)} />
+          {o.deliveryFee > 0 ? <span className="text-[10px] font-semibold text-muted-foreground">incl. delivery</span> : null}
+        </span>
+      ),
+    },
     {
       key: 'status',
       header: 'Status',
@@ -1349,6 +1385,18 @@ function OrderDetailDialog({
                   <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden /> {order.address}
                 </p>
               ) : null}
+              {order.fulfilment === 'DELIVERY' && order.deliveryZoneName ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Area: <span className="font-medium text-slate-700">{order.deliveryZoneName}</span>
+                  {order.deliveryFee > 0 ? (
+                    <>
+                      {' '}— delivery fee <span className="font-medium"><Money minor={order.deliveryFee} /></span>
+                    </>
+                  ) : (
+                    ' — free delivery'
+                  )}
+                </p>
+              ) : null}
               {order.fulfilment === 'PICKUP' && !order.branch ? (
                 <p className="mt-1 text-xs text-muted-foreground">Collect at our shop after confirmation.</p>
               ) : null}
@@ -1432,13 +1480,34 @@ function OrderDetailDialog({
                     </td>
                     <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal} /></td>
                   </tr>
+                  {order.deliveryFee > 0 ? (
+                    <>
+                      <tr className="border-t">
+                        <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Delivery{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums"><Money minor={order.deliveryFee} /></td>
+                      </tr>
+                      <tr className="border-t bg-muted/40">
+                        <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Total
+                        </td>
+                        <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal + order.deliveryFee} /></td>
+                      </tr>
+                    </>
+                  ) : null}
                 </tbody>
               </table>
             </div>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
               {order.paymentMethod === 'PAYSTACK'
-                ? 'Completing this order converts the reserved stock into a real SALE movement through the same ledger POS sales use — the money already arrived online. Delivery fees (when chosen) are arranged on the call — Stage 6 adds zone rates.'
-                : 'Completing this order records COD settlement and moves the reserved stock out through the same ledger POS sales use. Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone rates.'}
+                ? 'Completing this order converts the reserved stock into a real SALE movement through the same ledger POS sales use — the money already arrived online.'
+                : 'Completing this order records COD settlement and moves the reserved stock out through the same ledger POS sales use.'}
+              {order.deliveryFee > 0
+                ? ` The ${order.deliveryZoneName ? `${order.deliveryZoneName} ` : ''}delivery fee above was snapshotted at placement and is included in the total.`
+                : order.fulfilment === 'DELIVERY'
+                  ? ' No zone rate was chosen for this delivery — any fee was arranged on the confirmation call.'
+                  : ''}
             </p>
           </div>
 
@@ -1469,6 +1538,223 @@ function OrderDetailDialog({
           </div>
         </div>
       )}
+    </FormDialog>
+  );
+}
+
+// ============================== delivery zones (Stage 6) ==============================
+
+function DeliveryZonesPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const list = useList<DeliveryZoneRow>('/api/ecommerce/delivery/zones');
+  const [edit, setEdit] = useState<DeliveryZoneRow | 'new' | null>(null);
+  const [remove, setRemove] = useState<DeliveryZoneRow | null>(null);
+
+  const doRemove = async () => {
+    if (!remove) return;
+    try {
+      const r = await apiDelete<{ deleted: boolean; name: string }>(`/api/ecommerce/delivery/zones/${remove.id}`);
+      toast({ title: 'Delivery zone deleted', description: `${r.name} is gone. Orders that used it keep their snapshotted fee + name.` });
+      setRemove(null);
+      list.refresh();
+    } catch (e) {
+      toast({ title: 'Could not delete the zone', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const columns: Column<DeliveryZoneRow>[] = [
+    {
+      key: 'name',
+      header: 'Zone',
+      render: (z) => (
+        <div className="min-w-0">
+          <p className="font-semibold">{z.name}</p>
+          {z.areas ? <p className="max-w-xs truncate text-[11px] text-muted-foreground">{z.areas}</p> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'fee',
+      header: 'Delivery fee',
+      render: (z) => (z.fee > 0 ? <Money minor={z.fee} /> : <Badge2 tone="green">Free</Badge2>),
+    },
+    { key: 'eta', header: 'ETA', render: (z) => <span className="text-xs">{z.etaText ?? '—'}</span> },
+    {
+      key: 'active',
+      header: 'Status',
+      render: (z) => (z.active ? <Badge2 tone="green">Active at checkout</Badge2> : <Badge2 tone="slate">Hidden</Badge2>),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (z) =>
+        canManage ? (
+          <>
+            <Button size="sm" variant="outline" className="mr-1" onClick={() => setEdit(z)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="text-rose-600 hover:border-rose-300 hover:text-rose-700" onClick={() => setRemove(z)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Delivery zones price deliveries up front: name your areas, set a flat fee and an ETA promise — customers
+          choose their zone at checkout and the fee is added to their order (snapshotted at placement, so later edits
+          never rewrite a placed order).
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={() => setEdit('new')}>
+            <Truck className="h-4 w-4" /> Add delivery zone
+          </Button>
+        )}
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title="No delivery zones yet"
+            description="Checkout keeps the honest default — delivery fees are quoted on the confirmation call. Add your first zone to price deliveries up front."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="zones" />
+
+      {edit && (
+        <ZoneEditDialog
+          zone={edit}
+          onOpenChange={(o) => { if (!o) setEdit(null); }}
+          onSaved={() => { setEdit(null); list.refresh(); }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => { if (!o) setRemove(null); }}
+        title={`Delete “${remove?.name ?? ''}”?`}
+        description="Placed orders keep their snapshotted zone name and fee — only future checkouts lose this zone."
+        confirmLabel="Delete zone"
+        destructive
+        onConfirm={doRemove}
+      />
+    </div>
+  );
+}
+
+function ZoneEditDialog({
+  zone,
+  onOpenChange,
+  onSaved,
+}: {
+  zone: DeliveryZoneRow | 'new';
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const z = zone === 'new' ? null : zone;
+  const [name, setName] = useState(z?.name ?? '');
+  const [fee, setFee] = useState(z?.fee ?? 0);
+  const [etaText, setEtaText] = useState(z?.etaText ?? '');
+  const [areas, setAreas] = useState(z?.areas ?? '');
+  const [active, setActive] = useState(z?.active ?? true);
+  const [sortOrder, setSortOrder] = useState(String(z?.sortOrder ?? 0));
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const cleanName = name.trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      toast({ title: 'Invalid zone name', description: 'Use 2–80 characters.', variant: 'destructive' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        name: cleanName,
+        fee,
+        etaText: etaText.trim() === '' ? null : etaText.trim(),
+        areas: areas.trim(),
+        active,
+        sortOrder: parseInt(sortOrder, 10) || 0,
+      };
+      if (z) {
+        await apiPatch(`/api/ecommerce/delivery/zones/${z.id}`, payload);
+      } else {
+        await apiPost('/api/ecommerce/delivery/zones', payload);
+      }
+      toast({
+        title: z ? 'Delivery zone saved' : 'Delivery zone added',
+        description: `${cleanName} — ${fee > 0 ? formatMoney(fee) : 'free delivery'}. ${active ? 'Active at checkout.' : 'Hidden from checkout.'}`,
+      });
+      onSaved();
+    } catch (e) {
+      toast({ title: 'Save failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Truck className="h-5 w-5" />}
+      title={z ? `Delivery zone — ${z.name}` : 'Add a delivery zone'}
+      description="A named area with a flat delivery fee, shown as a choice card at checkout. Delivery customers pick their area; the fee is added to their order."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{z ? 'Save zone' : 'Add zone'}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Zone name" hint="e.g. Adenta & Environs, Accra Central, Tema — unique across your zones.">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Adenta & Environs" />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Delivery fee (GHS)" hint="Flat fee for this zone — 0.00 means free delivery. Snapshotted onto each order at placement.">
+            <MoneyInput value={fee} onChange={setFee} placeholder="0.00" />
+          </Field>
+          <Field label="ETA promise" hint="Optional, shown on the checkout card — e.g. Same day, Within 24 hours.">
+            <Input value={etaText} onChange={(e) => setEtaText(e.target.value)} maxLength={60} placeholder="e.g. Same day" />
+          </Field>
+        </div>
+
+        <Field label="Areas covered (hint)" hint="Neighbourhoods shown on the checkout card so customers recognise their area — one line, comma-separated.">
+          <Textarea rows={2} value={areas} onChange={(e) => setAreas(e.target.value)} maxLength={400} placeholder="e.g. Adenta, Madina, Oyarifa, Frafraha" />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+            <div>
+              <p className="text-sm font-medium">Active at checkout</p>
+              <p className="text-xs text-muted-foreground">Hidden zones keep their data but never appear to customers.</p>
+            </div>
+            <Switch checked={active} onCheckedChange={setActive} />
+          </div>
+          <Field label="Sort order" hint="Lower numbers appear first on the checkout cards.">
+            <Input inputMode="numeric" value={sortOrder} onChange={(e) => setSortOrder(e.target.value.replace(/[^-0-9]/g, ''))} placeholder="0" />
+          </Field>
+        </div>
+      </div>
     </FormDialog>
   );
 }

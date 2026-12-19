@@ -65,19 +65,25 @@ type OrderForSms = {
   fulfilment: string;
   address: string | null;
   itemsTotal: number;
+  deliveryFee: number;
+  deliveryZoneName: string | null;
   cancelReason: string | null;
   branchName: string | null;
 };
 
 function buildMessage(orgName: string, kind: CustomerSmsEvent, o: OrderForSms, symbol: string): string {
-  const total = `${symbol} ${(o.itemsTotal / 100).toFixed(2)}`;
+  // Stage 6: every amount a customer sees is the PAYABLE total — items plus
+  // the snapshotted delivery-fee (0 = no zone rate on this order).
+  const fee = Math.max(0, Math.round(o.deliveryFee || 0));
+  const total = `${symbol} ${((o.itemsTotal + fee) / 100).toFixed(2)}`;
+  const feeNote = fee > 0 ? ` (incl. ${symbol} ${(fee / 100).toFixed(2)} delivery)` : '';
   const n = o.number;
   switch (kind) {
     case 'PLACED':
-      return `${orgName}: Order ${n} received — ${total}. We will call you shortly to confirm. Thank you!`;
+      return `${orgName}: Order ${n} received — ${total}${feeNote}. We will call you shortly to confirm. Thank you!`;
     case 'CONFIRMED':
       return o.fulfilment === 'DELIVERY'
-        ? `${orgName}: Order ${n} (${total}) is confirmed for delivery. We will call you to arrange delivery to your address.`
+        ? `${orgName}: Order ${n} (${total}) is confirmed for delivery${o.deliveryZoneName ? ` to ${o.deliveryZoneName}` : ''}. We will call you to arrange delivery to your address.`
         : `${orgName}: Order ${n} (${total}) is confirmed${o.branchName ? ` — collect at ${o.branchName}` : ''}. We will call you to arrange pickup.`;
     case 'READY':
       return o.fulfilment === 'DELIVERY'
@@ -105,7 +111,8 @@ export async function sendOrderSmsByOrderId(orgId: string, orderId: string, kind
         where: { id: orderId },
         select: {
           number: true, customerPhone: true, fulfilment: true, address: true,
-          itemsTotal: true, cancelReason: true, branch: { select: { name: true } },
+          itemsTotal: true, deliveryFee: true, deliveryZoneName: true, cancelReason: true,
+          branch: { select: { name: true } },
         },
       }),
       db.organization.findUnique({ where: { id: orgId }, select: { name: true, currencySymbol: true } }),
@@ -121,6 +128,8 @@ export async function sendOrderSmsByOrderId(orgId: string, orderId: string, kind
         fulfilment: row.fulfilment,
         address: row.address,
         itemsTotal: row.itemsTotal,
+        deliveryFee: row.deliveryFee,
+        deliveryZoneName: row.deliveryZoneName,
         cancelReason: row.cancelReason,
         branchName: row.branch?.name ?? null,
       },

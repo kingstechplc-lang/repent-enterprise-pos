@@ -86,6 +86,7 @@ model Organization {
   ecommerceCategorySettings EcommerceCategorySettings[]
   shopCarts                 ShopCart[]
   shopOrders                ShopOrder[]
+  deliveryZones             DeliveryZone[] // Stage 6 delivery zones & rates
   shopCustomers             ShopCustomer[] // Stage 4 storefront accounts (org-scoped)
   receiptQueueItems         ReceiptQueueItem[]
 }
@@ -1966,9 +1967,35 @@ model ShopCartItem {
 //     at placement (ShopReservation rows); PENDING orders auto-expire after
 //     SHOP_RESERVATION_HOURS so stock can never be held hostage forever.
 // Line items remain SNAPSHOT copies (name, unit price, line total) so later
-// price changes or product deletion never rewrite history. Delivery
-// fees/zones arrive in Stage 6; the honest contract today: items total only,
-// delivery arranged on confirmation.
+// price changes or product deletion never rewrite history. Stage 6 adds the
+// delivery zone + fee snapshots (below) — itemsTotal stays the pure line sum
+// and the customer pays itemsTotal + deliveryFee.
+// Stage 6 — DELIVERY ZONES & RATES. The owner defines named delivery areas
+// (e.g. "Adenta & Environs") each with a flat fee (pesewas) and an optional
+// ETA promise. At checkout a delivery customer picks their zone; the SERVER
+// re-validates it and snapshots the fee onto the order (see ShopOrder). With
+// no active zones, checkout keeps the honest pre-Stage-6 contract (fee quoted
+// on the confirmation call). Deleting a zone detaches its orders (SetNull) —
+// the name/fee snapshots keep every placed order's history complete.
+model DeliveryZone {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String // e.g. "Adenta & Environs"
+  areas     String   @default("") // display hint: comma/newline-separated neighbourhoods
+  fee       Int      @default(0) // pesewas — 0 = free delivery
+  etaText   String? // optional promise shown at checkout, e.g. "Same day"
+  active    Boolean  @default(true) // inactive zones never appear at checkout
+  sortOrder Int      @default(0) // lower appears first at checkout
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  orders ShopOrder[]  @relation("DeliveryZoneOrders")
+
+  @@unique([orgId, name])
+  @@index([orgId, active, sortOrder])
+}
+
 model ShopOrder {
   id            String   @id @default(cuid())
   orgId         String
@@ -1989,12 +2016,18 @@ model ShopOrder {
   paymentStatus String   @default("UNPAID") // UNPAID | PAID (gateway-verified for PAYSTACK; COMPLETED asserts COD settled)
   paymentToken String? @unique // Stage 5: sha256 at rest — capability shown once in the guest thanks URL (?pt=)
   paidAt       DateTime? // set when a verified gateway payment settles the order
+  // Stage 6 — delivery zones & rates: the chosen zone and its rate are
+  // SNAPSHOTTED at placement; later zone edits/deletes never rewrite history.
+  deliveryZoneId   String? // the zone chosen at checkout (DELIVERY when zones are configured)
+  deliveryZoneName String? // zone name snapshot — keeps history readable after deletes
+  deliveryFee      Int      @default(0) // zone rate snapshot in pesewas (0 = pickup / fee quoted on the call)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   customer     ShopCustomer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   branch       Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  deliveryZone DeliveryZone?    @relation("DeliveryZoneOrders", fields: [deliveryZoneId], references: [id], onDelete: SetNull)
   items        ShopOrderItem[]
   events       ShopOrderEvent[]
   reservations ShopReservation[]

@@ -19,6 +19,12 @@
 //     cash was collected at handover).
 //   - Staff transitions follow a strict state machine; every transition is
 //     timeline-evented and audit-logged. Cancellation requires a reason.
+//   - Stage 6 — DELIVERY ZONES & RATES: when the org has ACTIVE zones a
+//     DELIVERY order must choose one; the SERVER re-validates the zone and
+//     SNAPSHOTS its rate (name + fee, integer pesewas) onto the order.
+//     itemsTotal stays the pure line sum — the customer pays itemsTotal +
+//     deliveryFee (see shopOrderTotal in payments.ts). No zones configured
+//     => the honest pre-Stage-6 contract stays (fee quoted on the call).
 import { db } from '@/lib/db';
 import { ApiError, audit } from '@/lib/api';
 import { nextCode, nextShopOrderNumber, CODE_PREFIX } from '@/lib/numbering';
@@ -111,6 +117,8 @@ export type PlacedOrder = {
   fulfilment: string;
   itemsTotal: number;
   itemCount: number;
+  deliveryFee: number;
+  deliveryZoneName: string | null;
   branchName: string | null;
   paymentMethod: 'COD' | 'PAYSTACK';
   /** RAW payment token (PAYSTACK only) — returned ONCE for the thank-you URL (?pt=); only its sha256 is stored. */
@@ -328,7 +336,7 @@ export async function placeOrderFromCart(
   orgId: string,
   cartId: string,
   rawInput: PlaceOrderInput,
-  opts: { customerId?: string | null; branchId?: string | null; paymentMethod?: 'COD' | 'PAYSTACK' } = {}
+  opts: { customerId?: string | null; branchId?: string | null; zoneId?: string | null; paymentMethod?: 'COD' | 'PAYSTACK' } = {}
 ): Promise<PlacedOrder> {
   const input = validatePlaceOrderInput(rawInput);
 
@@ -351,6 +359,31 @@ export async function placeOrderFromCart(
     branch = await db.branch.findFirst({ where: { id: branchId, orgId, isActive: true }, select: { id: true, name: true } });
     if (!branch) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'That pickup shop is not available — please choose another.');
+    }
+  }
+
+  // Stage 6 — DELIVERY ZONES & RATES. With active zones configured a
+  // DELIVERY order must choose one; the SERVER's zone rate is snapshotted
+  // (name + fee — never a browser amount, exactly like line prices). With
+  // no active zones the pre-Stage-6 honest contract stays: fee quoted on
+  // the confirmation call.
+  let zone: { id: string; name: string; fee: number } | null = null;
+  if (input.fulfilment === 'DELIVERY') {
+    const zoneId = (opts.zoneId ?? '').trim();
+    if (zoneId) {
+      const found = await db.deliveryZone.findFirst({
+        where: { id: zoneId, orgId, active: true },
+        select: { id: true, name: true, fee: true },
+      });
+      if (!found) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'That delivery area is not available right now — please choose another.');
+      }
+      zone = found;
+    } else {
+      const anyActive = await db.deliveryZone.findFirst({ where: { orgId, active: true }, select: { id: true } });
+      if (anyActive) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Please choose your delivery area so we can add the right delivery fee.');
+      }
     }
   }
 
@@ -444,6 +477,9 @@ export async function placeOrderFromCart(
         itemCount,
         customerId: opts.customerId ?? null,
         branchId: branch?.id ?? null,
+        deliveryZoneId: zone?.id ?? null,
+        deliveryZoneName: zone?.name ?? null,
+        deliveryFee: zone?.fee ?? 0,
         paymentMethod,
         paymentStatus: 'UNPAID',
         paymentToken: payment?.tokenHash ?? null,
@@ -529,6 +565,8 @@ export async function placeOrderFromCart(
       itemCount,
       customerId: opts.customerId ?? undefined,
       branchId: branch?.id ?? undefined,
+      deliveryZone: zone?.name ?? undefined,
+      deliveryFee: zone?.fee ?? undefined,
       paymentMethod,
     },
   });
@@ -540,6 +578,8 @@ export async function placeOrderFromCart(
     fulfilment: input.fulfilment,
     itemsTotal,
     itemCount,
+    deliveryFee: zone?.fee ?? 0,
+    deliveryZoneName: zone?.name ?? null,
     branchName: branch?.name ?? null,
     paymentMethod,
     paymentToken: payment?.raw ?? null,
@@ -590,6 +630,8 @@ export async function listShopOrders(
         customerPhone: true,
         itemsTotal: true,
         itemCount: true,
+        deliveryFee: true,
+        deliveryZoneName: true,
         createdAt: true,
         customerId: true,
         paymentMethod: true,
@@ -629,6 +671,8 @@ export async function getShopOrder(orgId: string, id: string) {
       note: true,
       itemsTotal: true,
       itemCount: true,
+      deliveryFee: true,
+      deliveryZoneName: true,
       cancelReason: true,
       paymentMethod: true,
       paymentStatus: true,

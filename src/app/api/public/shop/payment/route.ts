@@ -23,8 +23,9 @@
 //   - Hosted checkout ONLY: Paystack collects all card/MoMo details on its
 //     own page — this API never sees, stores or forwards them. The direct
 //     MoMo charge API stays cashier-mediated at the POS.
-//   - The amount is ALWAYS the server-recorded order itemsTotal (integer
-//     pesewas — Paystack's smallest GHS unit; exact integer, no floats).
+//   - The amount is ALWAYS the server-recorded order total — items plus the
+//     snapshotted delivery fee (integer pesewas — Paystack's smallest GHS
+//     unit; exact integer, no floats).
 //   - One live attempt per order: resuming returns the SAME checkout URL;
 //     a different attempt requires the previous one to be terminal.
 //   - DB-backed rate limits: 6 starts / 10 min, 180 polls / 10 min per IP.
@@ -39,6 +40,7 @@ import {
   findShopOrderForPayment,
   findAccountShopOrderForPayment,
   getPublicPaymentState,
+  shopOrderTotal,
   type PayableShopOrder,
 } from '@/lib/ecommerce/payments';
 import { shopPath, readFormOrJson, isFormRequest } from '@/lib/ecommerce/public-form';
@@ -129,7 +131,9 @@ export const POST = route({ public: true }, async (ctx) => {
   }
 
   // ---- Create the attempt (server-priced, hosted checkout mode) ----
-  const amount = order.itemsTotal; // trusted, integer pesewas
+  // Stage 6: the charge is the PAYABLE total — items plus the snapshotted
+  // zone fee (a zone-less/pickup order keeps deliveryFee 0; the math holds).
+  const amount = shopOrderTotal(order); // trusted, integer pesewas
   if (amount <= 0) throw new ApiError(400, 'INVALID_AMOUNT', 'This order has a zero total — nothing to pay online.');
   const reference = buildPaymentReference(order.number);
   const expiresAt = new Date(Date.now() + PAYMENT_TTL_MINUTES * 60 * 1000);

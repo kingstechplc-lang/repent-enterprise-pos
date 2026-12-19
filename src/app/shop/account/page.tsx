@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { formatMoney } from '@/lib/money';
+import { shopOrderTotal } from '@/lib/ecommerce/payments';
 import {
   listShopCustomerAddresses,
   listShopCustomerOrders,
@@ -134,7 +135,7 @@ export default async function ShopAccountPage({
                       </span>
                     </span>
                     <span className="flex items-center gap-3">
-                      <span className="font-bold tabular-nums text-emerald-700">{formatMoney(o.itemsTotal, symbol)}</span>
+                      <span className="font-bold tabular-nums text-emerald-700">{formatMoney(shopOrderTotal(o), symbol)}</span>
                       <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_BADGE[o.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
                         {STATUS_LABEL[o.status] ?? o.status}
                       </span>

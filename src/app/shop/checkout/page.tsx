@@ -14,6 +14,10 @@
 // exactly as before. Server-rendered summary from the cookie cart; the form
 // island is a plain urlencoded POST (JS-off → 303 PRG; JS-on → fetch +
 // inline errors). Validation is server-authoritative. Always noindex.
+// Stage 6: active DELIVERY ZONES load here (server-side) and render as radio
+// cards in the form — the fee preview is convenience; the server re-validates
+// the zone and snapshots its rate at placement. With no zones, checkout keeps
+// the honest pre-Stage-6 "fee quoted on the call" contract.
 import type { Metadata } from 'next';
 import { db } from '@/lib/db';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
@@ -53,14 +57,21 @@ export default async function ShopCheckoutPage({
   const cart = await getCartByToken(org.id, token);
 
   // Stage 4: session prefill + pickup branches + saved addresses.
+  // Stage 6: active delivery zones (name/areas/fee/ETA) for the checkout
+  // cards — ordered by the admin's sort order, then name.
   const customer = await shopCustomerFromCookies(org.id).catch(() => null);
-  const [branches, addresses] = await Promise.all([
+  const [branches, addresses, zones] = await Promise.all([
     db.branch.findMany({
       where: { orgId: org.id, isActive: true },
       orderBy: { name: 'asc' },
       select: { id: true, name: true },
     }),
     customer ? listShopCustomerAddresses(org.id, customer.id).catch(() => []) : Promise.resolve([]),
+    db.deliveryZone.findMany({
+      where: { orgId: org.id, active: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, areas: true, fee: true, etaText: true },
+    }),
   ]);
 
   const symbol = org.currencySymbol || 'GH₵';
@@ -131,8 +142,10 @@ export default async function ShopCheckoutPage({
                 prefix={prefix}
                 symbol={symbol}
                 itemsTotalLabel={formatMoney(cart.itemsTotal, symbol)}
+                itemsTotalMinor={cart.itemsTotal}
                 account={customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null}
                 branches={branches}
+                zones={zones}
                 addresses={addresses.map((a) => ({
                   id: a.id,
                   label: a.label,

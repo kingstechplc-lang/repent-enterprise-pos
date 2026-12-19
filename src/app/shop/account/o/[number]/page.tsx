@@ -14,7 +14,7 @@ import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { formatMoney } from '@/lib/money';
 import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
-import { findAccountShopOrderForPayment, getPublicPaymentState } from '@/lib/ecommerce/payments';
+import { findAccountShopOrderForPayment, getPublicPaymentState, shopOrderTotal } from '@/lib/ecommerce/payments';
 import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../_lib';
 import { ShopPaymentPanel, type ShopPaymentState } from '../../../client-islands';
 
@@ -143,6 +143,18 @@ export default async function CustomerOrderPage({
                 <span>Items total</span>
                 <span className="tabular-nums text-emerald-700">{formatMoney(order.itemsTotal, symbol)}</span>
               </div>
+              {order.deliveryFee > 0 ? (
+                <>
+                  <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
+                    <span>Delivery fee{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}</span>
+                    <span className="tabular-nums">{formatMoney(order.deliveryFee, symbol)}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 text-sm font-bold">
+                    <span>Total</span>
+                    <span className="tabular-nums text-emerald-700">{formatMoney(shopOrderTotal(order), symbol)}</span>
+                  </div>
+                </>
+              ) : null}
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
                 {order.paymentMethod === 'PAYSTACK'
                   ? order.paymentStatus === 'PAID'
@@ -150,7 +162,9 @@ export default async function CustomerOrderPage({
                     : 'Pay online from the panel below — the order confirms itself when the payment verifies. '
                     : 'Payment is settled when you collect or on delivery. '}
                 {order.fulfilment === 'DELIVERY'
-                  ? 'Delivery fees are quoted on the confirmation call.'
+                  ? order.deliveryFee > 0
+                    ? 'The delivery fee for your area is included in the total above.'
+                    : 'Delivery fees are quoted on the confirmation call.'
                   : ''}
               </p>
             </div>
@@ -164,6 +178,16 @@ export default async function CustomerOrderPage({
                 ) : (
                   <p className="mt-1 text-xs text-slate-500">Collect at our shop once our team confirms.</p>
                 )}
+                {order.fulfilment === 'DELIVERY' && order.deliveryZoneName ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Delivery area: <span className="font-semibold text-slate-700">{order.deliveryZoneName}</span>
+                    {order.deliveryFee > 0 ? (
+                      <>
+                        {' '}— fee <span className="font-semibold">{formatMoney(order.deliveryFee, symbol)}</span>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
                 {order.note ? (
                   <p className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">Your note: “{order.note}”</p>
                 ) : null}

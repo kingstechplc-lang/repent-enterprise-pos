@@ -10,8 +10,10 @@
 //   - SortSelect (Stage 2): auto-submitting <select> for catalogue ordering.
 //   - AddToCartForm / CartLineForms (Stage 3): plain POST forms to the cart
 //     API; without JS the API answers with a 303 PRG redirect.
-//   - PlaceOrderForm (Stage 3 → 4): checkout with pickup-branch selection,
-//     saved-address selection, signed-in prefill and honest reservation copy.
+//   - PlaceOrderForm (Stage 3 → 6): checkout with pickup-branch selection,
+//     saved-address selection, signed-in prefill, honest reservation copy and
+//     Stage 6 delivery-zone choice (radio cards with the live fee + total;
+//     the server re-validates the zone and snapshots the rate).
 //   - ShopPaymentPanel (Stage 5): online payment (hosted Paystack checkout)
 //     from the thank-you page or the account order detail — plain form under
 //     the hood; with JS it also polls the payment status while it is live.
@@ -295,6 +297,7 @@ export function CartLineForms({ slug, quantity }: { slug: string; quantity: numb
 
 export type CheckoutBranch = { id: string; name: string };
 export type CheckoutAddress = { id: string; label: string; address: string; recipientName: string; phone: string };
+export type CheckoutZone = { id: string; name: string; areas: string; fee: number; etaText: string | null };
 
 /** Checkout form: contact + fulfilment + (Stage 4) pickup branch, saved
  *  addresses, signed-in prefill. A plain urlencoded POST (PRG to the
@@ -304,13 +307,20 @@ export type CheckoutAddress = { id: string; label: string; address: string; reci
  *  configured the online card is visibly DISABLED with an honest "being
  *  set up" note (never a dead click; the server 503 stays the real gate)
  *  and arms itself the moment keys exist. The thank-you URL carries the
- *  one-time payment token (?pt=) for online orders. */
+ *  one-time payment token (?pt=) for online orders.
+ *  Stage 6: when the org has active delivery zones, delivery orders pick
+ *  their area (radio cards with the fee + ETA) and the summary shows the
+ *  live fee + total. The server re-validates the zone and snapshots the
+ *  rate — the preview here is convenience, never the truth. With no zones
+ *  the pre-Stage-6 "fee quoted on the call" copy stays. */
 export function PlaceOrderForm({
   prefix,
   symbol,
   itemsTotalLabel,
+  itemsTotalMinor,
   account,
   branches,
+  zones,
   addresses,
   reservationHours,
   onlinePayments,
@@ -318,8 +328,10 @@ export function PlaceOrderForm({
   prefix: string;
   symbol: string;
   itemsTotalLabel: string;
+  itemsTotalMinor: number;
   account: { name: string; email: string; phone: string | null } | null;
   branches: CheckoutBranch[];
+  zones: CheckoutZone[];
   addresses: CheckoutAddress[];
   reservationHours: number;
   onlinePayments: boolean;
@@ -328,6 +340,7 @@ export function PlaceOrderForm({
   const [error, setError] = useState<string | null>(null);
   const [fulfilment, setFulfilment] = useState<'PICKUP' | 'DELIVERY'>(branches.length > 0 ? 'PICKUP' : 'DELIVERY');
   const [addressChoice, setAddressChoice] = useState<string>(addresses.length > 0 ? addresses[0].id : 'new');
+  const [zoneId, setZoneId] = useState<string>(zones[0]?.id ?? '');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'PAYSTACK'>('COD');
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -340,6 +353,7 @@ export function PlaceOrderForm({
     if (fulfilment === 'PICKUP') {
       delete payload.address;
       delete payload.addressId;
+      delete payload.zoneId;
     } else {
       delete payload.branchId;
       if (addressChoice !== 'new') delete payload.address;
@@ -358,6 +372,7 @@ export function PlaceOrderForm({
           address: payload.address || null,
           addressId: payload.addressId || null,
           branchId: payload.branchId || null,
+          zoneId: fulfilment === 'DELIVERY' && zones.length > 0 ? payload.zoneId || zoneId || null : null,
           saveAddress: payload.saveAddress === 'on' ? '1' : (payload.saveAddress ?? null),
           note: payload.note || null,
           paymentMethod,
@@ -378,6 +393,12 @@ export function PlaceOrderForm({
   }
 
   const inputCls = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+
+  // Stage 6: the live delivery-fee preview (convenience only — the server
+  // re-validates the zone and snapshots its rate at placement).
+  const selectedZone =
+    fulfilment === 'DELIVERY' && zones.length > 0 ? zones.find((z) => z.id === zoneId) ?? null : null;
+  const totalLabel = selectedZone ? formatMoney(itemsTotalMinor + selectedZone.fee, symbol) : itemsTotalLabel;
 
   return (
     <form
@@ -486,7 +507,9 @@ export function PlaceOrderForm({
             <span>
               <span className="block text-sm font-semibold text-slate-800">Delivery</span>
               <span className="block text-xs text-slate-500">
-                Delivery fees are quoted when we confirm your order by phone.
+                {zones.length > 0
+                  ? 'Choose your delivery area below — the fee is added to your order.'
+                  : 'Delivery fees are quoted when we confirm your order by phone.'}
               </span>
             </span>
           </label>
@@ -579,7 +602,11 @@ export function PlaceOrderForm({
               className={inputCls}
             />
           )}
-          <p className="mt-1 text-xs text-slate-500">A full address lets us quote the delivery fee accurately.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {zones.length > 0
+              ? 'A full address helps our driver reach you on delivery day.'
+              : 'A full address lets us quote the delivery fee accurately.'}
+          </p>
           {account && addressChoice === 'new' ? (
             <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
               <input type="checkbox" name="saveAddress" className="accent-emerald-600" />
@@ -587,6 +614,48 @@ export function PlaceOrderForm({
             </label>
           ) : null}
         </div>
+      ) : null}
+
+      {fulfilment === 'DELIVERY' && zones.length > 0 ? (
+        <fieldset>
+          <legend className="text-sm font-semibold text-slate-700">
+            Delivery area <span className="text-rose-600" aria-hidden>*</span>
+          </legend>
+          <p className="mt-1 text-xs text-slate-500">
+            Pick the area you are in — its delivery fee is added to your order and confirmed on our call.
+          </p>
+          <div className="mt-2 space-y-2">
+            {zones.map((z) => (
+              <label
+                key={z.id}
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50"
+              >
+                <input
+                  type="radio"
+                  name="zoneId"
+                  value={z.id}
+                  checked={zoneId === z.id}
+                  onChange={() => setZoneId(z.id)}
+                  className="mt-0.5 accent-emerald-600"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="text-sm font-semibold text-slate-800">{z.name}</span>
+                    <span className="text-sm font-bold tabular-nums text-emerald-700">
+                      {z.fee > 0 ? formatMoney(z.fee, symbol) : 'Free'}
+                    </span>
+                  </span>
+                  {z.etaText ? (
+                    <span className="block text-xs text-slate-500">{z.etaText}</span>
+                  ) : null}
+                  {z.areas ? (
+                    <span className="block text-[11px] leading-relaxed text-slate-400">{z.areas}</span>
+                  ) : null}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       ) : null}
 
       <div>
@@ -664,12 +733,24 @@ export function PlaceOrderForm({
           <span className="text-slate-300">Items total ({symbol})</span>
           <span className="font-bold tabular-nums">{itemsTotalLabel}</span>
         </div>
+        {selectedZone ? (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-slate-300">Delivery — {selectedZone.name}</span>
+            <span className="font-bold tabular-nums">{selectedZone.fee > 0 ? formatMoney(selectedZone.fee, symbol) : 'Free'}</span>
+          </div>
+        ) : null}
+        {selectedZone ? (
+          <div className="flex items-center justify-between border-t border-white/15 pt-2 text-sm font-bold">
+            <span>Total ({symbol})</span>
+            <span className="tabular-nums text-emerald-400">{totalLabel}</span>
+          </div>
+        ) : null}
         <button
           type="submit"
           disabled={busy}
           className="mt-2 rounded-lg bg-emerald-500 px-6 py-3 text-sm font-bold text-[#0F1D3A] transition hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {busy ? 'Placing your order…' : `Place order — ${itemsTotalLabel}`}
+          {busy ? 'Placing your order…' : `Place order — ${totalLabel}`}
         </button>
         <p className="text-center text-xs text-slate-300">
           {onlinePayments && paymentMethod === 'PAYSTACK'
@@ -686,7 +767,7 @@ export function PlaceOrderForm({
 // ---------------------------------------------------------------------------
 
 export type ShopPaymentState = {
-  order: { number: string; status: string; paymentStatus: string; paymentMethod: string; fulfilment: string; itemsTotal: number };
+  order: { number: string; status: string; paymentStatus: string; paymentMethod: string; fulfilment: string; itemsTotal: number; deliveryFee: number; total: number };
   attempt: { status: string; failureReason: string | null; expiresAt: string; amount: number; authorizationUrl: string | null } | null;
   liveAttempt: boolean;
   canPay: boolean;
@@ -773,7 +854,7 @@ export function ShopPaymentPanel({
           <div aria-hidden className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500 text-xl font-bold text-white">✓</div>
           <h2 className="mt-3 text-lg font-bold text-emerald-900">Payment received — thank you!</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-            Your payment of <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> verified
+            Your payment of <span className="font-bold">{formatMoney(state.order.total, symbol)}</span> verified
             successfully and your order <span className="font-semibold tabular-nums">{state.order.number}</span> is
             confirmed. Our team will prepare it and call you to arrange{' '}
             {state.order.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}.
@@ -791,7 +872,7 @@ export function ShopPaymentPanel({
           <div aria-hidden className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-emerald-200 border-t-emerald-600" />
           <h2 className="mt-3 text-lg font-bold text-slate-800">Waiting for your payment…</h2>
           <p className="mt-1.5 text-sm text-slate-600">
-            Complete the payment of <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> on
+            Complete the payment of <span className="font-bold">{formatMoney(state.order.total, symbol)}</span> on
             Paystack's secure page. This page updates automatically — keep it open.
           </p>
           {state.attempt?.authorizationUrl ? (
@@ -807,7 +888,7 @@ export function ShopPaymentPanel({
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
             Amount due:{' '}
-            <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> — card or Mobile Money on
+            <span className="font-bold">{formatMoney(state.order.total, symbol)}</span> — card or Mobile Money on
             Paystack's secure page. Your order confirms itself the moment the payment verifies.
           </p>
           {terminalFailure && state.attempt?.failureReason ? (
@@ -817,7 +898,7 @@ export function ShopPaymentPanel({
             <input type="hidden" name="o" value={o} />
             {pt ? <input type="hidden" name="pt" value={pt} /> : null}
             <button type="submit" disabled={busy || !state.canPay} className={btnCls}>
-              {busy ? 'Opening Paystack…' : terminalFailure ? 'Try paying again' : `Pay ${formatMoney(state.order.itemsTotal, symbol)} online`}
+              {busy ? 'Opening Paystack…' : terminalFailure ? 'Try paying again' : `Pay ${formatMoney(state.order.total, symbol)} online`}
             </button>
           </form>
           <p className="mt-2 text-xs text-slate-500">

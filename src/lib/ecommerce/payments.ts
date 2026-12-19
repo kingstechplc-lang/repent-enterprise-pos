@@ -21,7 +21,8 @@
 //
 // SECURITY CONTRACT (Stage 0 audit §17 lineage):
 //   - The browser NEVER submits an amount: the attempt amount is ALWAYS the
-//     server-recorded order itemsTotal (integer pesewas).
+//     server-recorded order total — items + snapshotted delivery fee (integer
+//     pesewas).
 //   - The online shop uses Paystack HOSTED CHECKOUT ONLY. The direct MoMo
 //     charge API (push prompts to arbitrary phones) stays cashier-mediated
 //     at the POS — a public endpoint must never become a push-prompt cannon.
@@ -30,6 +31,15 @@ import { randomBytes, createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { GATEWAY_PENDING_STATUSES } from '@/lib/payments/gateway';
 import { paystackConfigured } from '@/lib/paystack';
+
+// Stage 6 — THE single source of truth for what a customer PAYS for an order:
+// the pure line-sum itemsTotal plus the snapshotted delivery-fee (0 = pickup
+// / fee quoted on the call). Every money surface (Paystack attempt, SMS,
+// notifications, account history, admin queue/detail) derives from this —
+// never re-add ad-hoc math.
+export function shopOrderTotal(o: { itemsTotal: number; deliveryFee?: number | null }): number {
+  return Math.round(o.itemsTotal) + Math.max(0, Math.round(o.deliveryFee ?? 0));
+}
 
 // Hub (ORD-000007), branch (ORD-TMA-000001) AND the Task 48 merchant-unique
 // form (REP-ORD000013-2026) order-number shapes — shape only, never an
@@ -56,6 +66,7 @@ export type PayableShopOrder = {
   paymentMethod: string;
   paymentStatus: string;
   itemsTotal: number;
+  deliveryFee: number; // Stage 6 snapshot — 0 = no zone rate on this order
   branchId: string | null;
   customerEmail: string | null;
   customerName: string;
@@ -71,6 +82,7 @@ const PAYABLE_SELECT = {
   paymentMethod: true,
   paymentStatus: true,
   itemsTotal: true,
+  deliveryFee: true,
   branchId: true,
   customerEmail: true,
   customerName: true,
@@ -154,6 +166,9 @@ export async function getPublicPaymentState(order: PayableShopOrder) {
       paymentMethod: order.paymentMethod,
       fulfilment: order.fulfilment,
       itemsTotal: order.itemsTotal,
+      deliveryFee: order.deliveryFee,
+      // Stage 6: the payable amount — items plus the snapshotted zone fee.
+      total: shopOrderTotal(order),
     },
     attempt: attemptRow
       ? {
