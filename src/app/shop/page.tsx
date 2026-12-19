@@ -20,6 +20,7 @@ import {
   shopSeoBase,
   type PublicProductSort,
 } from '@/lib/ecommerce/catalog';
+import { getShopHomeContent } from '@/lib/ecommerce/home-content';
 import {
   CatalogueEmpty,
   ClosedShop,
@@ -75,10 +76,11 @@ export default async function ShopHomePage({
   const sort = (SORTS.includes(rawSort as PublicProductSort) ? rawSort : 'featured') as PublicProductSort;
   const page = Math.max(1, Math.min(1000, parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
 
-  const [categories, featured, products] = await Promise.all([
+  const [categories, featured, products, home] = await Promise.all([
     listPublicCategories(org.id),
     listPublicProducts(org.id, { page: 1, pageSize: 8, featured: true, sort: 'featured' }),
     listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
+    getShopHomeContent(org.id),
   ]);
 
   const cartCount = await shopCartCount(org.id);
@@ -89,7 +91,17 @@ export default async function ShopHomePage({
     <div className="flex min-h-dvh flex-col">
       <ShopHeader org={org} categories={categories} prefix={prefix} cartCount={cartCount} />
 
-      {/* Hero — real org identity only. */}
+      {/* Stage 7 — the owner's announcement strip (admin-managed homepage
+          content); renders ONLY when the owner actually wrote one. */}
+      {home.announcement ? (
+        <p role="note" className="bg-emerald-600 px-4 py-2 text-center text-xs font-semibold text-white sm:text-sm">
+          {home.announcement}
+        </p>
+      ) : null}
+
+      {/* Hero — real org identity only. Stage 7: the headline + copy are the
+          owner's managed homepage content with an honest fallback to the
+          built-in default when a field is empty. */}
       <section className="bg-gradient-to-br from-[#0F1D3A] via-[#12305e] to-[#0F1D3A] text-white">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-6 px-4 py-12 text-center sm:py-16">
           { }
@@ -101,21 +113,25 @@ export default async function ShopHomePage({
             className="h-16 w-auto"
           />
           <div>
-            <h1 className="text-2xl font-bold leading-tight sm:text-4xl">Everything you love about our shops — online.</h1>
-            <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
-              Browse our catalogue and check prices and availability
-              {org.phone ? (
-                <>
-                  , then order by phone on{' '}
-                  <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 underline decoration-emerald-400 underline-offset-4 hover:text-emerald-200">
-                    {org.phone}
-                  </a>
-                </>
-              ) : (
-                '. '
-              )}
-              Fast, friendly service from {org.name}.
-            </p>
+            <h1 className="text-2xl font-bold leading-tight sm:text-4xl">{home.heroTitle ?? 'Everything you love about our shops — online.'}</h1>
+            {home.heroText ? (
+              <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">{home.heroText}</p>
+            ) : (
+              <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+                Browse our catalogue and check prices and availability
+                {org.phone ? (
+                  <>
+                    , then order by phone on{' '}
+                    <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 underline decoration-emerald-400 underline-offset-4 hover:text-emerald-200">
+                      {org.phone}
+                    </a>
+                  </>
+                ) : (
+                  '. '
+                )}
+                Fast, friendly service from {org.name}.
+              </p>
+            )}
           </div>
           {org.address ? (
             <p className="rounded-full bg-white/10 px-4 py-1.5 text-xs text-slate-200 ring-1 ring-white/15">{org.address}</p>
@@ -128,7 +144,7 @@ export default async function ShopHomePage({
           <section aria-labelledby="featured-heading" className="mb-10">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 id="featured-heading" className="text-lg font-bold sm:text-xl">Featured</h2>
+                <h2 id="featured-heading" className="text-lg font-bold sm:text-xl">{home.featuredTitle ?? 'Featured'}</h2>
                 <p className="text-xs text-slate-500">Hand-picked by our team.</p>
               </div>
             </div>

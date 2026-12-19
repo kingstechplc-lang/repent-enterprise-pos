@@ -19,6 +19,9 @@
 //   - Stage 6: DELIVERY orders carry the chosen delivery zone (zoneId) when
 //     the org has active zones — the server re-validates it and snapshots
 //     the rate (placeOrderFromCart does the authoritative check).
+//   - Stage 7: the optional couponCode is validated against the server's
+//     own items total and its discount SNAPSHOTTED at placement; the atomic
+//     claim happens inside the placement transaction (coupons.ts).
 //   - Throttled by the DB-backed PublicAction ledger (default 5 / 10 min).
 import { NextRequest, NextResponse } from 'next/server';
 import { after } from 'next/server';
@@ -57,6 +60,9 @@ const bodySchema = z.object({
   // Stage 6: the chosen delivery zone (required for DELIVERY when the org
   // has active zones — placeOrderFromCart enforces the honest boundary).
   zoneId: z.string().trim().max(60).optional().nullable(),
+  // Stage 7: the optional coupon code — validated server-side against the
+  // items total and claimed atomically inside the placement transaction.
+  couponCode: z.string().trim().max(64).optional().nullable(),
   // Stage 5 addition:
   paymentMethod: z.enum(['COD', 'PAYSTACK']).default('COD'), // online payment only when the gateway is configured
 });
@@ -119,6 +125,7 @@ export const POST = route({ public: true }, async (ctx) => {
         customerId: customer?.id ?? null,
         branchId: input.branchId ?? null,
         zoneId: input.zoneId ?? null,
+        couponCode: input.couponCode ?? null,
         paymentMethod: input.paymentMethod,
       }
     );
@@ -151,11 +158,15 @@ export const POST = route({ public: true }, async (ctx) => {
       input.fulfilment === 'DELIVERY'
         ? `delivery${order.deliveryZoneName ? ` (${order.deliveryZoneName}, fee GH₵ ${(order.deliveryFee / 100).toFixed(2)})` : ''}`
         : `pickup${order.branchName ? ` at ${order.branchName}` : ''}`;
+    const couponLabel =
+      order.couponCode && order.discountAmount > 0
+        ? ` Coupon ${order.couponCode} applied — GH₵ ${(order.discountAmount / 100).toFixed(2)} off.`
+        : '';
     await notify({
       orgId: org.id,
       event: 'NEW_ORDER',
       title: `New online order ${order.number}`,
-      body: `${input.customerName} placed order ${order.number} for ${order.itemCount} item(s) — GH₵ ${totalGhs} (${fulfilmentLabel}; ${order.paymentMethod === 'PAYSTACK' ? 'customer chose ONLINE PAYMENT — it confirms itself when the payment verifies' : 'payment on collection/delivery (COD)'}). Stock is reserved. Confirm it in Online Shop → Orders.`,
+      body: `${input.customerName} placed order ${order.number} for ${order.itemCount} item(s) — GH₵ ${totalGhs} (${fulfilmentLabel}; ${order.paymentMethod === 'PAYSTACK' ? 'customer chose ONLINE PAYMENT — it confirms itself when the payment verifies' : 'payment on collection/delivery (COD)'}).${couponLabel} Stock is reserved. Confirm it in Online Shop → Orders.`,
       link: '#ecommerce',
     });
     await sendOrderSmsByOrderId(org.id, order.id, 'PLACED');

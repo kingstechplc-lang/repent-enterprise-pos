@@ -135,6 +135,11 @@ export default async function ShopAccountPage({
                       </span>
                     </span>
                     <span className="flex items-center gap-3">
+                      {o.couponCode && o.discountAmount > 0 ? (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          {o.couponCode} −{formatMoney(o.discountAmount, symbol)}
+                        </span>
+                      ) : null}
                       <span className="font-bold tabular-nums text-emerald-700">{formatMoney(shopOrderTotal(o), symbol)}</span>
                       <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_BADGE[o.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
                         {STATUS_LABEL[o.status] ?? o.status}

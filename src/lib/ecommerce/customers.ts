@@ -480,6 +480,8 @@ export type CustomerOrderRow = {
   fulfilment: string;
   itemsTotal: number;
   deliveryFee: number; // Stage 6 snapshot — the page shows the PAYABLE total
+  discountAmount: number; // Stage 7 snapshot — 0 = no coupon on this order
+  couponCode: string | null; // Stage 7 snapshot — the applied code, if any
   itemCount: number;
   createdAt: Date;
 };
@@ -501,7 +503,7 @@ export async function listShopCustomerOrders(
       orderBy: { createdAt: 'desc' },
       take,
       skip: (p - 1) * take,
-      select: { id: true, number: true, status: true, fulfilment: true, itemsTotal: true, deliveryFee: true, itemCount: true, createdAt: true },
+      select: { id: true, number: true, status: true, fulfilment: true, itemsTotal: true, deliveryFee: true, discountAmount: true, couponCode: true, itemCount: true, createdAt: true },
     }),
     db.shopOrder.count({ where }),
   ]);
@@ -526,6 +528,7 @@ export async function getShopCustomerOrder(
     select: {
       id: true, number: true, status: true, fulfilment: true, address: true, note: true,
       itemsTotal: true, deliveryFee: true, deliveryZoneName: true, itemCount: true, cancelReason: true, createdAt: true,
+      discountAmount: true, couponCode: true,
       paymentMethod: true, paymentStatus: true, paidAt: true,
       items: { orderBy: { name: 'asc' }, select: { id: true, name: true, unitPrice: true, quantity: true, lineTotal: true } },
       events: { orderBy: { createdAt: 'asc' }, select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true } },

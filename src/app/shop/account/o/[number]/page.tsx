@@ -13,10 +13,11 @@ import { redirect } from 'next/navigation';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { formatMoney } from '@/lib/money';
 import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
+import { getReturnRequestForOrder } from '@/lib/ecommerce/returns';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
 import { findAccountShopOrderForPayment, getPublicPaymentState, shopOrderTotal } from '@/lib/ecommerce/payments';
 import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../_lib';
-import { ShopPaymentPanel, type ShopPaymentState } from '../../../client-islands';
+import { ReturnRequestForm, ShopPaymentPanel, type ShopPaymentState } from '../../../client-islands';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,6 +76,10 @@ export default async function CustomerOrderPage({
       };
     }
   }
+
+  // Stage 7 — the return request for this order, if any (at most one per
+  // order; COMPLETED orders may file one when none exists yet).
+  const returnRequest = order ? await getReturnRequestForOrder(org.id, customer.id, order.id).catch(() => null) : null;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -143,12 +148,20 @@ export default async function CustomerOrderPage({
                 <span>Items total</span>
                 <span className="tabular-nums text-emerald-700">{formatMoney(order.itemsTotal, symbol)}</span>
               </div>
-              {order.deliveryFee > 0 ? (
+              {order.discountAmount > 0 ? (
+                <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
+                  <span>Coupon{order.couponCode ? ` — ${order.couponCode}` : ''}</span>
+                  <span className="tabular-nums text-emerald-700">−{formatMoney(order.discountAmount, symbol)}</span>
+                </div>
+              ) : null}
+              {order.deliveryFee > 0 || order.discountAmount > 0 ? (
                 <>
-                  <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
-                    <span>Delivery fee{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}</span>
-                    <span className="tabular-nums">{formatMoney(order.deliveryFee, symbol)}</span>
-                  </div>
+                  {order.deliveryFee > 0 ? (
+                    <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
+                      <span>Delivery fee{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}</span>
+                      <span className="tabular-nums">{formatMoney(order.deliveryFee, symbol)}</span>
+                    </div>
+                  ) : null}
                   <div className="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 text-sm font-bold">
                     <span>Total</span>
                     <span className="tabular-nums text-emerald-700">{formatMoney(shopOrderTotal(order), symbol)}</span>
@@ -228,6 +241,52 @@ export default async function CustomerOrderPage({
                 ))}
               </ol>
             </div>
+
+            {order.status === 'COMPLETED' ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Returns</h2>
+                {returnRequest ? (
+                  <div className="mt-2">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800">
+                      Return request
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                          returnRequest.status === 'RESOLVED'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : returnRequest.status === 'REJECTED'
+                              ? 'border-rose-200 bg-rose-50 text-rose-700'
+                              : 'border-amber-200 bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {returnRequest.status === 'RESOLVED' ? 'Resolved' : returnRequest.status === 'REJECTED' ? 'Rejected' : 'Open — our team is on it'}
+                      </span>
+                    </p>
+                    <p className="mt-1.5 text-sm text-slate-600">
+                      {returnRequest.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">Reason: “{returnRequest.reason}”</p>
+                    {returnRequest.staffNote ? (
+                      <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                        Our team’s reply: “{returnRequest.staffNote}”
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <p className="text-xs leading-relaxed text-slate-500">
+                      Not happy with something? Request a return — our team will contact you to arrange it. Goods are
+                      checked on arrival and refunds follow your payment method.
+                    </p>
+                    <div className="mt-3">
+                      <ReturnRequestForm
+                        orderNumber={order.number}
+                        items={order.items.map((it) => ({ id: it.id, name: it.name, quantity: it.quantity }))}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
 
             {paymentState ? (
               <ShopPaymentPanel o={order.number} pt={null} symbol={symbol} initial={paymentState} />

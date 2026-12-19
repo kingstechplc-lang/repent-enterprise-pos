@@ -21,5 +21,8 @@ export const GET = route({ public: true, rateLimit: 'public.shop.read' }, async 
     // Stage 5: honest flag — online payment is offered ONLY when the gateway
     // is actually configured (never a dead option at checkout).
     onlinePayments: paystackConfigured(),
+    // Stage 7: the reviews master switch (admin-managed) — the PDP renders
+    // its review section + form only when this is on.
+    reviewsEnabled: config.enabled && config.reviewsEnabled,
   };
 });

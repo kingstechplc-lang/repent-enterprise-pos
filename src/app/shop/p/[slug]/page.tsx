@@ -22,6 +22,8 @@ import {
   resolvePublicOrg,
   shopSeoBase,
 } from '@/lib/ecommerce/catalog';
+import { productReviewsForSlug } from '@/lib/ecommerce/reviews';
+import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { formatMoney } from '@/lib/money';
 import {
   Breadcrumbs,
@@ -34,7 +36,7 @@ import {
   shopCartCount,
   shopPrefix,
 } from '../../_lib';
-import { AddToCartForm, ProductGallery } from '../../client-islands';
+import { AddToCartForm, ProductGallery, ReviewForm } from '../../client-islands';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,6 +98,12 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
   // is not — then there is no browse link, just the plain name.
   const productCategory = product.categoryId ? categories.find((c) => c.id === product.categoryId) ?? null : null;
   const cartCount = await shopCartCount(org.id);
+
+  // Stage 7 — REVIEWS (admin master switch, OFF by default). Signed-in state
+  // feeds the form island; the section renders only when reviews are on.
+  const reviewsEnabled = config.reviewsEnabled;
+  const customer = reviewsEnabled ? await shopCustomerFromCookies(org.id).catch(() => null) : null;
+  const reviews = reviewsEnabled ? await productReviewsForSlug(org.id, slug, { customerId: customer?.id ?? null }).catch(() => null) : null;
 
   const symbol = org.currencySymbol || 'GH₵';
   const base = shopSeoBase();
@@ -174,6 +182,64 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
             ) : null}
           </div>
         </div>
+
+        {/* Stage 7 — customer reviews (moderated; renders only when the admin
+            has switched reviews on). Average + count from APPROVED reviews. */}
+        {reviewsEnabled && reviews ? (
+          <section aria-labelledby="reviews-heading" className="mt-10">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 id="reviews-heading" className="text-lg font-bold sm:text-xl">Customer reviews</h2>
+              {reviews.summary.count > 0 && reviews.summary.average !== null ? (
+                <p className="flex items-center gap-1.5 text-sm text-slate-600">
+                  <span aria-hidden className="text-amber-400">
+                    {'★'.repeat(Math.round(reviews.summary.average))}
+                    <span className="text-slate-300">{'★'.repeat(5 - Math.round(reviews.summary.average))}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{reviews.summary.average.toFixed(1)}</span>
+                  <span>({reviews.summary.count} review{reviews.summary.count === 1 ? '' : 's'})</span>
+                </p>
+              ) : (
+                <p className="text-sm text-slate-500">No reviews yet — be the first.</p>
+              )}
+            </div>
+
+            {reviews.summary.items.length > 0 ? (
+              <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                {reviews.summary.items.map((r) => (
+                  <li key={r.id} className="p-4">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span aria-hidden className="text-amber-400 text-sm">
+                        {'★'.repeat(r.rating)}<span className="text-slate-300">{'★'.repeat(5 - r.rating)}</span>
+                      </span>
+                      <span className="text-sm font-semibold text-slate-800">{r.authorName}</span>
+                      {r.verifiedPurchase ? (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Verified purchase</span>
+                      ) : null}
+                      <span className="text-xs text-slate-400">
+                        {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    </div>
+                    {r.title ? <p className="mt-1.5 text-sm font-bold text-slate-800">{r.title}</p> : null}
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">{r.body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <h3 className="text-sm font-bold text-slate-800">Write a review</h3>
+              <div className="mt-3">
+                {reviews.hasReviewed ? (
+                  <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+                    You have already reviewed this product — thank you!
+                  </p>
+                ) : (
+                  <ReviewForm slug={slug} signedIn={!!customer} loginHref={`${prefix}/login`} />
+                )}
+              </div>
+            </div>
+          </section>
+        ) : null}
       </main>
 
       {/* Product + breadcrumb structured data — real fields only. */}

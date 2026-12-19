@@ -16,7 +16,7 @@ import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
 import { sendEmail, emailEnvelope, smtpConfigured, smtpFromAddress } from '@/lib/email';
 
-export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER', 'ORDER_PAID'] as const;
+export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER', 'ORDER_PAID', 'REVIEW_SUBMITTED', 'RETURN_REQUESTED'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export type EventMethods = { inApp: boolean; email: boolean };
@@ -52,6 +52,16 @@ export const EVENT_META: Record<NotificationEvent, { label: string; type: string
     type: 'INFO',
     description: 'A customer pays for a shop order online (Paystack) — the order confirms automatically. Deduplicated per payment reference.',
   },
+  REVIEW_SUBMITTED: {
+    label: 'Review submitted',
+    type: 'INFO',
+    description: 'A signed-in customer submits a product review — it waits in Online Shop → Reviews for approval (Stage 7).',
+  },
+  RETURN_REQUESTED: {
+    label: 'Return requested',
+    type: 'WARNING',
+    description: 'A customer requests a return on a completed order — it waits in Online Shop → Returns (Stage 7).',
+  },
 };
 
 export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
@@ -61,6 +71,8 @@ export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
   TEST: { inApp: true, email: true },
   NEW_ORDER: { inApp: true, email: false },
   ORDER_PAID: { inApp: true, email: false },
+  REVIEW_SUBMITTED: { inApp: true, email: false },
+  RETURN_REQUESTED: { inApp: true, email: false },
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

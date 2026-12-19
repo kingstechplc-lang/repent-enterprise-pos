@@ -39,6 +39,8 @@ export const apiPost = <T,>(path: string, data?: unknown) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
 export const apiPatch = <T,>(path: string, data?: unknown) =>
   request<T>(path, { method: 'PATCH', body: JSON.stringify(data ?? {}) });
+export const apiPut = <T,>(path: string, data?: unknown) =>
+  request<T>(path, { method: 'PUT', body: JSON.stringify(data ?? {}) });
 export const apiDelete = <T,>(path: string, data?: unknown) =>
   request<T>(path, { method: 'DELETE', body: JSON.stringify(data ?? {}) });
 /** Multipart upload (e.g. image files) — the browser sets the content-type. */

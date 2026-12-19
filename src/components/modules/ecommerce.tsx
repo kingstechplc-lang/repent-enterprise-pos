@@ -19,6 +19,11 @@
 // Stage 6 admin surface: the DELIVERY tab — zones & rates CRUD (name, flat
 // fee, ETA promise, areas hint, active toggle) plus zone/fee/total on the
 // order queue and detail (snapshotted at placement — history never rewrites).
+// Stage 7 admin surface: COUPONS CRUD (codes, PERCENT/FIXED, windows, caps),
+//   REVIEWS moderation (the master switch + approve/reject queue), the
+//   HOMEPAGE content editor (hero copy, announcement strip, featured title),
+//   the RETURNS queue (customer requests on completed orders) and the
+//   analytics OVERVIEW — plus coupon/discount lines on every order surface.
 //
 // Permissions (enforced server-side; mirrored here for honest buttons):
 //   view    → ecommerce.catalog.view (catalog tabs) + ecommerce.orders.view (Orders tab)
@@ -28,7 +33,7 @@
 //             the same gate as the products form's image upload)
 // Nav entry (Stage 4): catalog.view OR orders.view (see src/components/app/nav.ts).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney } from '@/lib/money';
 import { useApp, can } from '@/components/app/store';
 import {
@@ -44,7 +49,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import {
-  ArrowDown, ArrowUp, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, Pencil, Phone, Power, PowerOff, Star, Trash2, Truck, Upload, X,
+  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, MessageSquare, Pencil, Phone, Power, PowerOff, Star, Tag, Trash2, Truck, Undo2, Upload, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -105,6 +110,8 @@ type ShopOrderRow = {
   itemsTotal: number;
   deliveryFee: number;
   deliveryZoneName: string | null;
+  discountAmount: number; // Stage 7 coupon snapshot — 0 = none
+  couponCode: string | null; // Stage 7 snapshot — the applied code, if any
   itemCount: number;
   createdAt: string;
   customerId: string | null;
@@ -135,6 +142,8 @@ type ShopOrderDetail = {
   itemsTotal: number;
   deliveryFee: number;
   deliveryZoneName: string | null;
+  discountAmount: number; // Stage 7 coupon snapshot
+  couponCode: string | null; // Stage 7 snapshot
   itemCount: number;
   cancelReason: string | null;
   paymentMethod: string;
@@ -160,6 +169,68 @@ type DeliveryZoneRow = {
   etaText: string | null;
   active: boolean;
   sortOrder: number;
+};
+
+// Stage 7 — coupons (admin management list row).
+type CouponRow = {
+  id: string;
+  code: string;
+  type: 'PERCENT' | 'FIXED';
+  value: number;
+  minOrderP: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  maxRedemptions: number | null;
+  redeemedCount: number;
+  active: boolean;
+  note: string | null;
+  createdAt: string;
+};
+
+// Stage 7 — reviews moderation row.
+type ReviewRow = {
+  id: string;
+  productName: string;
+  productSlug: string | null;
+  authorName: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  verifiedPurchase: boolean;
+  createdAt: string;
+};
+
+// Stage 7 — return request queue row.
+type ReturnRow = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string;
+  items: { name: string; quantity: number }[];
+  reason: string;
+  status: 'OPEN' | 'RESOLVED' | 'REJECTED';
+  staffNote: string | null;
+  orderTotal: number;
+  paymentMethod: string;
+  createdAt: string;
+};
+
+// Stage 7 — homepage content (Setting 'shop_home').
+type HomeContent = {
+  heroTitle: string | null;
+  heroText: string | null;
+  announcement: string | null;
+  featuredTitle: string | null;
+};
+
+// Stage 7 — analytics overview payload.
+type AnalyticsData = {
+  totals: { orders: number; byStatus: Record<string, number>; byFulfilment: { PICKUP: number; DELIVERY: number } };
+  last30: { placed: number; placedRevenue: number; completed: number; completedRevenue: number; avgOrder: number | null };
+  topProducts: { name: string; quantity: number; revenue: number }[];
+  coupons: { code: string; redemptions: number; discountTotal: number }[];
 };
 
 const ORDER_STATUS_TONE: Record<ShopOrderRow['status'], 'amber' | 'sky' | 'navy' | 'green' | 'rose'> = {
@@ -201,8 +272,8 @@ export default function EcommerceModule() {
         title="Online Shop"
         description={
           canViewCatalog
-            ? 'Publish products to the public storefront, manage slugs, prices, SEO copy and images, work the online order queue, and price delivery zones.'
-            : 'Work the online order queue — confirm, prepare and hand over customer orders.'
+            ? 'Publish products to the public storefront, manage slugs, prices, SEO copy and images, work the online order queue, price delivery zones and coupons, moderate reviews and edit the homepage.'
+            : 'Work the online order queue and customer return requests — confirm, prepare and hand over customer orders.'
         }
         actions={
           <Button variant="outline" size="sm" asChild>
@@ -222,13 +293,28 @@ export default function EcommerceModule() {
         <Tabs defaultValue={canViewOrders ? 'orders' : 'products'}>
           <TabsList>
             {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
+            {canViewOrders && <TabsTrigger value="returns"><Undo2 className="mr-1.5 inline h-4 w-4" />Returns</TabsTrigger>}
+            {canViewOrders && <TabsTrigger value="overview"><BarChart3 className="mr-1.5 inline h-4 w-4" />Overview</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="products">Products</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="categories">Categories</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="delivery"><Truck className="mr-1.5 inline h-4 w-4" />Delivery</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="coupons"><Tag className="mr-1.5 inline h-4 w-4" />Coupons</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="reviews"><MessageSquare className="mr-1.5 inline h-4 w-4" />Reviews</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="homepage">Homepage</TabsTrigger>}
           </TabsList>
           {canViewOrders && (
             <TabsContent value="orders" className="mt-4">
               <OrdersPanel canManage={canManageOrders} />
+            </TabsContent>
+          )}
+          {canViewOrders && (
+            <TabsContent value="returns" className="mt-4">
+              <ReturnsPanel canManage={canManageOrders} />
+            </TabsContent>
+          )}
+          {canViewOrders && (
+            <TabsContent value="overview" className="mt-4">
+              <OverviewPanel />
             </TabsContent>
           )}
           {canViewCatalog && (
@@ -244,6 +330,21 @@ export default function EcommerceModule() {
           {canViewCatalog && (
             <TabsContent value="delivery" className="mt-4">
               <DeliveryZonesPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="coupons" className="mt-4">
+              <CouponsPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="reviews" className="mt-4">
+              <ReviewsPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="homepage" className="mt-4">
+              <HomepagePanel canManage={canManage} />
             </TabsContent>
           )}
         </Tabs>
@@ -1117,8 +1218,12 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
       header: 'Total',
       render: (o) => (
         <span className="inline-flex flex-col items-start">
-          <Money minor={o.itemsTotal + (o.deliveryFee ?? 0)} />
-          {o.deliveryFee > 0 ? <span className="text-[10px] font-semibold text-muted-foreground">incl. delivery</span> : null}
+          <Money minor={Math.max(0, o.itemsTotal + (o.deliveryFee ?? 0) - (o.discountAmount ?? 0))} />
+          {o.discountAmount > 0 ? (
+            <span className="text-[10px] font-semibold text-emerald-700">{o.couponCode} −<Money minor={o.discountAmount} /></span>
+          ) : o.deliveryFee > 0 ? (
+            <span className="text-[10px] font-semibold text-muted-foreground">incl. delivery</span>
+          ) : null}
         </span>
       ),
     },
@@ -1480,19 +1585,31 @@ function OrderDetailDialog({
                     </td>
                     <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal} /></td>
                   </tr>
-                  {order.deliveryFee > 0 ? (
+                  {order.discountAmount > 0 ? (
+                    <tr className="border-t">
+                      <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Coupon{order.couponCode ? ` — ${order.couponCode}` : ''}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">−<Money minor={order.discountAmount} /></td>
+                    </tr>
+                  ) : null}
+                  {order.deliveryFee > 0 || order.discountAmount > 0 ? (
                     <>
-                      <tr className="border-t">
-                        <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Delivery{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}
-                        </td>
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums"><Money minor={order.deliveryFee} /></td>
-                      </tr>
+                      {order.deliveryFee > 0 ? (
+                        <tr className="border-t">
+                          <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Delivery{order.deliveryZoneName ? ` — ${order.deliveryZoneName}` : ''}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold tabular-nums"><Money minor={order.deliveryFee} /></td>
+                        </tr>
+                      ) : null}
                       <tr className="border-t bg-muted/40">
                         <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                           Total
                         </td>
-                        <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal + order.deliveryFee} /></td>
+                        <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700">
+                          <Money minor={Math.max(0, order.itemsTotal + order.deliveryFee - order.discountAmount)} />
+                        </td>
                       </tr>
                     </>
                   ) : null}
@@ -1504,7 +1621,7 @@ function OrderDetailDialog({
                 ? 'Completing this order converts the reserved stock into a real SALE movement through the same ledger POS sales use — the money already arrived online.'
                 : 'Completing this order records COD settlement and moves the reserved stock out through the same ledger POS sales use.'}
               {order.deliveryFee > 0
-                ? ` The ${order.deliveryZoneName ? `${order.deliveryZoneName} ` : ''}delivery fee above was snapshotted at placement and is included in the total.`
+                ? ` The ${order.deliveryZoneName ? `${order.deliveryZoneName} ` : ''}delivery fee${order.discountAmount > 0 ? ` and the ${order.couponCode} coupon discount` : ''} above were snapshotted at placement and are included in the total.`
                 : order.fulfilment === 'DELIVERY'
                   ? ' No zone rate was chosen for this delivery — any fee was arranged on the confirmation call.'
                   : ''}
@@ -1756,5 +1873,973 @@ function ZoneEditDialog({
         </div>
       </div>
     </FormDialog>
+  );
+}
+
+// ============================== coupons (Stage 7) ==============================
+
+/** ISO date -> datetime-local input value ("" when null). */
+function toLocalInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function couponValueLabel(c: { type: string; value: number }): string {
+  return c.type === 'PERCENT' ? `${(c.value / 100).toFixed(c.value % 100 === 0 ? 0 : 2)}% off` : `${formatMoney(c.value)} off`;
+}
+
+function CouponsPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const list = useList<CouponRow>('/api/ecommerce/coupons');
+  const [edit, setEdit] = useState<CouponRow | 'new' | null>(null);
+  const [remove, setRemove] = useState<CouponRow | null>(null);
+
+  const doRemove = async () => {
+    if (!remove) return;
+    try {
+      const r = await apiDelete<{ deleted: boolean; code: string }>(`/api/ecommerce/coupons/${remove.id}`);
+      toast({ title: 'Coupon deleted', description: `${r.code} is gone. Orders that used it keep their snapshotted discount.` });
+      setRemove(null);
+      list.refresh();
+    } catch (e) {
+      toast({ title: 'Could not delete the coupon', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const columns: Column<CouponRow>[] = [
+    {
+      key: 'code',
+      header: 'Code',
+      render: (c) => (
+        <div>
+          <p className="font-mono font-semibold tracking-wide">{c.code}</p>
+          {c.note ? <p className="max-w-[16rem] truncate text-[11px] text-muted-foreground">{c.note}</p> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'discount',
+      header: 'Discount',
+      render: (c) => (
+        <div className="text-sm font-semibold text-emerald-700">
+          {couponValueLabel(c)}
+          {c.minOrderP > 0 ? <span className="block text-[11px] font-normal text-muted-foreground">min. items {formatMoney(c.minOrderP)}</span> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'window',
+      header: 'Window',
+      render: (c) => (
+        <div className="text-xs text-muted-foreground">
+          {c.startsAt ? <span>from {formatDate(c.startsAt)}</span> : <span>from creation</span>}
+          <br />
+          {c.endsAt ? <span>until {formatDate(c.endsAt)}</span> : <span>no expiry</span>}
+        </div>
+      ),
+    },
+    {
+      key: 'usage',
+      header: 'Used',
+      render: (c) => (
+        <span className="tabular-nums text-sm">
+          {c.redeemedCount}
+          {c.maxRedemptions !== null ? ` / ${c.maxRedemptions}` : ' / ∞'}
+        </span>
+      ),
+    },
+    {
+      key: 'active',
+      header: 'Status',
+      render: (c) => (c.active ? <Badge2 tone="green">Live at checkout</Badge2> : <Badge2 tone="slate">Paused</Badge2>),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (c) =>
+        canManage ? (
+          <>
+            <Button size="sm" variant="outline" className="mr-1" onClick={() => setEdit(c)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="text-rose-600 hover:border-rose-300 hover:text-rose-700" onClick={() => setRemove(c)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Coupon codes customers apply at checkout. The discount is validated and snapshotted server-side at placement
+          (percentage or fixed amount off the items total) and each code&apos;s usage is counted atomically — capped
+          codes can never be over-redeemed.
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={() => setEdit('new')}>
+            <Tag className="h-4 w-4" /> Add coupon
+          </Button>
+        )}
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title="No coupons yet"
+            description="Checkout simply skips the coupon field's discount. Create a code (e.g. WELCOME5 for 5% off) and customers can apply it at checkout."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="coupons" />
+
+      {edit && (
+        <CouponEditDialog
+          coupon={edit}
+          onOpenChange={(o) => { if (!o) setEdit(null); }}
+          onSaved={() => { setEdit(null); list.refresh(); }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => { if (!o) setRemove(null); }}
+        title={`Delete “${remove?.code ?? ''}”?`}
+        description="Placed orders keep their snapshotted code + discount — only future checkouts lose this coupon."
+        confirmLabel="Delete coupon"
+        destructive
+        onConfirm={doRemove}
+      />
+    </div>
+  );
+}
+
+function CouponEditDialog({
+  coupon,
+  onOpenChange,
+  onSaved,
+}: {
+  coupon: CouponRow | 'new';
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const c = coupon === 'new' ? null : coupon;
+  const [code, setCode] = useState(c?.code ?? '');
+  const [type, setType] = useState<'PERCENT' | 'FIXED'>(c?.type ?? 'PERCENT');
+  const [percent, setPercent] = useState(c && c.type === 'PERCENT' ? String(c.value / 100) : '5');
+  const [fixed, setFixed] = useState(c && c.type === 'FIXED' ? c.value : 0);
+  const [minOrderP, setMinOrderP] = useState(c?.minOrderP ?? 0);
+  const [startsAt, setStartsAt] = useState(toLocalInput(c?.startsAt ?? null));
+  const [endsAt, setEndsAt] = useState(toLocalInput(c?.endsAt ?? null));
+  const [cap, setCap] = useState(c?.maxRedemptions !== null && c?.maxRedemptions !== undefined ? String(c.maxRedemptions) : '');
+  const [active, setActive] = useState(c?.active ?? true);
+  const [note, setNote] = useState(c?.note ?? '');
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const cleanCode = code.trim().toUpperCase();
+    if (cleanCode.length < 3 || cleanCode.length > 32 || !/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(cleanCode)) {
+      toast({ title: 'Invalid code', description: 'Codes are 3–32 characters of letters, numbers, dashes or underscores.', variant: 'destructive' });
+      return;
+    }
+    let value: number;
+    if (type === 'PERCENT') {
+      const pct = Number(percent);
+      if (!Number.isFinite(pct) || pct < 1 || pct > 99) {
+        toast({ title: 'Invalid percentage', description: 'A percentage coupon must be between 1% and 99%.', variant: 'destructive' });
+        return;
+      }
+      value = Math.round(pct * 100);
+    } else {
+      if (fixed < 1) {
+        toast({ title: 'Invalid amount', description: 'A fixed discount must be at least GH₵ 0.01.', variant: 'destructive' });
+        return;
+      }
+      value = fixed;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        code: cleanCode,
+        type,
+        value,
+        minOrderP,
+        startsAt: startsAt || null,
+        endsAt: endsAt || null,
+        maxRedemptions: cap.trim() === '' ? null : Math.max(1, parseInt(cap, 10) || 1),
+        active,
+        note: note.trim() === '' ? null : note.trim(),
+      };
+      if (c) {
+        await apiPatch(`/api/ecommerce/coupons/${c.id}`, payload);
+      } else {
+        await apiPost('/api/ecommerce/coupons', payload);
+      }
+      toast({
+        title: c ? 'Coupon saved' : 'Coupon added',
+        description: `${cleanCode} — ${couponValueLabel({ type, value })}. ${active ? 'Live at checkout.' : 'Paused.'}`,
+      });
+      onSaved();
+    } catch (e) {
+      toast({ title: 'Save failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Tag className="h-5 w-5" />}
+      title={c ? `Coupon — ${c.code}` : 'Add a coupon'}
+      description="Customers type this code at checkout. The discount applies to the ITEMS total only, is snapshotted at placement, and capped codes are claimed atomically so they can never be over-redeemed."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{c ? 'Save coupon' : 'Add coupon'}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Code" hint="Shown to customers as they type it — letters, numbers, dashes, underscores.">
+          <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={32} placeholder="e.g. WELCOME5" className="font-mono uppercase" />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Discount type" hint="Percentage of the items total, or a fixed amount off it.">
+            <div className="flex gap-2" role="group" aria-label="Discount type">
+              <button
+                type="button"
+                aria-pressed={type === 'PERCENT'}
+                onClick={() => setType('PERCENT')}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition ${type === 'PERCENT' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-border hover:border-emerald-300'}`}
+              >
+                Percentage
+              </button>
+              <button
+                type="button"
+                aria-pressed={type === 'FIXED'}
+                onClick={() => setType('FIXED')}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition ${type === 'FIXED' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-border hover:border-emerald-300'}`}
+              >
+                Fixed amount
+              </button>
+            </div>
+          </Field>
+          {type === 'PERCENT' ? (
+            <Field label="Percentage off (%)" hint="1–99 percent, off the items total (never the delivery fee).">
+              <Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="5" />
+            </Field>
+          ) : (
+            <Field label="Amount off (GHS)" hint="Fixed amount off the items total — clamped so it can never exceed what the items cost.">
+              <MoneyInput value={fixed} onChange={setFixed} placeholder="0.00" />
+            </Field>
+          )}
+        </div>
+
+        <Field label="Minimum items total (GHS, optional)" hint="The coupon only applies when the items total reaches this amount.">
+          <MoneyInput value={minOrderP} onChange={setMinOrderP} placeholder="0.00" />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Starts (optional)" hint="Empty = effective immediately.">
+            <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          </Field>
+          <Field label="Ends (optional)" hint="Empty = no expiry.">
+            <Input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Usage cap (optional)" hint="Total redemptions allowed across all customers. Empty = unlimited.">
+            <Input inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value.replace(/[^0-9]/g, ''))} placeholder="e.g. 100" />
+          </Field>
+          <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+            <div>
+              <p className="text-sm font-medium">Live at checkout</p>
+              <p className="text-xs text-muted-foreground">Paused codes validate nowhere.</p>
+            </div>
+            <Switch checked={active} onCheckedChange={setActive} />
+          </div>
+        </div>
+
+        <Field label="Admin note (optional)" hint="Never shown to customers — e.g. the campaign this code belongs to.">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Easter promo — radio campaign" />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// ============================== reviews (Stage 7) ==============================
+
+const REVIEW_FILTERS = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: '', label: 'All' },
+];
+
+function ReviewsPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [status, setStatus] = useState('PENDING');
+  const list = useList<ReviewRow>('/api/ecommerce/reviews', { status: status || undefined }, [status]);
+  const [remove, setRemove] = useState<ReviewRow | null>(null);
+
+  // The reviews master switch (ShopConfig 'ecommerce' Setting) — OFF by
+  // default; ON only while the shop itself is on (server enforces).
+  const [reviewsOn, setReviewsOn] = useState<boolean | null>(null);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const loadSwitch = useCallback(async () => {
+    try {
+      const s = await apiGet<{ enabled: boolean; reviewsEnabled: boolean }>('/api/ecommerce/catalog/settings');
+      setReviewsOn(s.reviewsEnabled);
+    } catch { setReviewsOn(null); }
+  }, []);
+  useEffect(() => { loadSwitch(); }, [loadSwitch]);
+
+  const toggleReviews = async (on: boolean) => {
+    setSwitchBusy(true);
+    try {
+      const r = await apiPatch<{ enabled: boolean; reviewsEnabled: boolean }>('/api/ecommerce/catalog/settings', { reviewsEnabled: on });
+      setReviewsOn(r.reviewsEnabled);
+      toast({
+        title: r.reviewsEnabled ? 'Reviews switched on' : 'Reviews switched off',
+        description: r.reviewsEnabled
+          ? 'Product pages now show approved reviews and accept new ones from signed-in customers.'
+          : 'Product pages hide the reviews section entirely — submissions are refused until it is back on.',
+      });
+    } catch (e) {
+      toast({ title: 'Could not change the reviews switch', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
+  const moderate = async (r: ReviewRow, to: 'APPROVED' | 'REJECTED') => {
+    try {
+      await apiPatch(`/api/ecommerce/reviews/${r.id}`, { status: to });
+      toast({
+        title: to === 'APPROVED' ? 'Review approved' : 'Review rejected',
+        description: to === 'APPROVED'
+          ? `Now shown on the ${r.productName} page.`
+          : 'Hidden from the product page; it stays here for the record.',
+      });
+      list.refresh();
+    } catch (e) {
+      toast({ title: 'Moderation failed', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const doRemove = async () => {
+    if (!remove) return;
+    try {
+      await apiDelete(`/api/ecommerce/reviews/${remove.id}`);
+      toast({ title: 'Review deleted' });
+      setRemove(null);
+      list.refresh();
+    } catch (e) {
+      toast({ title: 'Could not delete the review', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const columns: Column<ReviewRow>[] = [
+    {
+      key: 'product',
+      header: 'Product',
+      render: (r) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium">{r.productName}</p>
+          <p className="text-[11px] text-muted-foreground">{formatDate(r.createdAt)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'author',
+      header: 'By',
+      render: (r) => (
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{r.authorName}</p>
+          {r.verifiedPurchase ? <span className="text-[10px] font-bold text-emerald-700">Verified purchase</span> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'rating',
+      header: 'Rating',
+      render: (r) => (
+        <span className="text-sm text-amber-500" aria-label={`${r.rating} of 5`}>
+          {'★'.repeat(r.rating)}<span className="text-muted-foreground/40">{'★'.repeat(5 - r.rating)}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'review',
+      header: 'Review',
+      render: (r) => (
+        <div className="min-w-0 max-w-sm">
+          {r.title ? <p className="truncate text-sm font-semibold">{r.title}</p> : null}
+          <p className="line-clamp-2 text-xs text-muted-foreground" title={r.body}>{r.body}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) =>
+        r.status === 'APPROVED' ? <Badge2 tone="green">Approved</Badge2> : r.status === 'REJECTED' ? <Badge2 tone="rose">Rejected</Badge2> : <Badge2 tone="amber">Pending</Badge2>,
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (r) =>
+        canManage ? (
+          <>
+            {r.status !== 'APPROVED' ? (
+              <Button size="sm" variant="outline" className="mr-1 text-emerald-700 hover:border-emerald-300" onClick={() => moderate(r, 'APPROVED')}>
+                Approve
+              </Button>
+            ) : null}
+            {r.status !== 'REJECTED' ? (
+              <Button size="sm" variant="outline" className="mr-1 text-amber-700 hover:border-amber-300" onClick={() => moderate(r, 'REJECTED')}>
+                Reject
+              </Button>
+            ) : null}
+            <Button size="sm" variant="outline" className="text-rose-600 hover:border-rose-300 hover:text-rose-700" onClick={() => setRemove(r)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+        <div>
+          <p className="text-sm font-medium">Reviews on the storefront</p>
+          <p className="text-xs text-muted-foreground">
+            {reviewsOn === null
+              ? 'Loading…'
+              : reviewsOn
+                ? 'Product pages show approved reviews and accept submissions from signed-in customers.'
+                : 'Product pages hide the reviews section. Switch it on when you are ready to accept and moderate reviews.'}
+          </p>
+        </div>
+        {canManage ? (
+          <Switch checked={reviewsOn === true} disabled={switchBusy || reviewsOn === null} onCheckedChange={(v) => toggleReviews(v)} aria-label="Reviews master switch" />
+        ) : (
+          <Badge2 tone={reviewsOn ? 'green' : 'slate'}>{reviewsOn ? 'On' : 'Off'}</Badge2>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter reviews by status">
+          {REVIEW_FILTERS.map((f) => (
+            <button
+              key={f.value || 'all'}
+              type="button"
+              onClick={() => { setStatus(f.value); list.setPage(1); }}
+              aria-pressed={status === f.value}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                status === f.value
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-border bg-background text-muted-foreground hover:border-emerald-300 hover:text-emerald-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Only approved reviews ever appear on the product pages.</p>
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title={status === 'PENDING' ? 'No reviews waiting' : 'No reviews in this view'}
+            description="Submissions from signed-in customers land here first — approve the good ones, reject the rest."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="reviews" />
+
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => { if (!o) setRemove(null); }}
+        title={`Delete ${remove?.authorName}'s review?`}
+        description="This removes the review entirely (spam cleanup). Rejected reviews stay on record instead — reject is usually better."
+        confirmLabel="Delete review"
+        destructive
+        onConfirm={doRemove}
+      />
+    </div>
+  );
+}
+
+// ============================== homepage (Stage 7) ==============================
+
+function HomepagePanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [content, setContent] = useState<HomeContent | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    apiGet<HomeContent>('/api/ecommerce/homepage')
+      .then(setContent)
+      .catch(() => setContent({ heroTitle: null, heroText: null, announcement: null, featuredTitle: null }));
+  }, []);
+
+  const save = async () => {
+    if (!content) return;
+    setBusy(true);
+    try {
+      const saved = await apiPut<HomeContent>('/api/ecommerce/homepage', content);
+      setContent(saved);
+      toast({ title: 'Homepage content saved', description: 'The public shop homepage shows your copy immediately — empty fields fall back to the built-in default.' });
+    } catch (e) {
+      toast({ title: 'Save failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!content) {
+    return <Loading />;
+  }
+
+  return (
+    <div className="max-w-2xl space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Edit what the public homepage says. Every field is optional — an empty field falls back to the built-in copy,
+        and the announcement strip disappears entirely when cleared. No placeholder banners: only what you write here
+        is shown.
+      </p>
+
+      <Field label="Hero headline" hint="The big line over the homepage (empty = “Everything you love about our shops — online.”)">
+        <Input
+          value={content.heroTitle ?? ''}
+          onChange={(e) => setContent({ ...content, heroTitle: e.target.value })}
+          maxLength={120}
+          disabled={!canManage}
+          placeholder="e.g. Quality goods, fair prices — delivered to your door."
+        />
+      </Field>
+
+      <Field label="Hero text" hint="One or two sentences under the headline (empty = the default browse-and-order copy).">
+        <Textarea
+          rows={3}
+          value={content.heroText ?? ''}
+          onChange={(e) => setContent({ ...content, heroText: e.target.value })}
+          maxLength={400}
+          disabled={!canManage}
+          placeholder="e.g. Order online and pay on delivery anywhere in Accra — we confirm every order by phone."
+        />
+      </Field>
+
+      <Field label="Announcement strip" hint="A short line shown under the shop header — e.g. a promo or holiday hours. Empty = no strip.">
+        <Input
+          value={content.announcement ?? ''}
+          onChange={(e) => setContent({ ...content, announcement: e.target.value })}
+          maxLength={160}
+          disabled={!canManage}
+          placeholder="e.g. Free delivery within Accra on orders over GH₵ 200!"
+        />
+      </Field>
+
+      <Field label="Featured section title" hint="The heading over your featured products (empty = “Featured”).">
+        <Input
+          value={content.featuredTitle ?? ''}
+          onChange={(e) => setContent({ ...content, featuredTitle: e.target.value })}
+          maxLength={80}
+          disabled={!canManage}
+          placeholder="e.g. This week's picks"
+        />
+      </Field>
+
+      {canManage ? (
+        <Button onClick={save} disabled={busy}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save homepage content
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">View only — ask an administrator for catalog manage permission to edit the homepage.</p>
+      )}
+    </div>
+  );
+}
+
+// ============================== returns (Stage 7) ==============================
+
+const RETURN_FILTERS = [
+  { value: 'OPEN', label: 'Open' },
+  { value: 'RESOLVED', label: 'Resolved' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: '', label: 'All' },
+];
+
+function ReturnsPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [status, setStatus] = useState('OPEN');
+  const list = useList<ReturnRow>('/api/ecommerce/returns', { status: status || undefined }, [status]);
+  const [resolve, setResolve] = useState<ReturnRow | null>(null);
+
+  const columns: Column<ReturnRow>[] = [
+    {
+      key: 'order',
+      header: 'Order',
+      render: (r) => (
+        <div className="min-w-0">
+          <p className="font-semibold tabular-nums">{r.orderNumber}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {formatDate(r.createdAt)} · {r.paymentMethod === 'PAYSTACK' ? 'paid online' : 'COD'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (r) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium">{r.customerName}</p>
+          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Phone className="h-3 w-3" aria-hidden /> {r.customerPhone}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'items',
+      header: 'Items',
+      render: (r) => (
+        <div className="min-w-0 max-w-[16rem]">
+          {r.items.map((i, idx) => (
+            <p key={idx} className="truncate text-xs">{i.name} ×{i.quantity}</p>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: 'reason',
+      header: 'Reason',
+      render: (r) => (
+        <p className="min-w-0 max-w-[16rem] truncate text-xs text-muted-foreground" title={r.reason}>
+          {r.reason}
+        </p>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) =>
+        r.status === 'RESOLVED' ? <Badge2 tone="green">Resolved</Badge2> : r.status === 'REJECTED' ? <Badge2 tone="rose">Rejected</Badge2> : <Badge2 tone="amber">Open</Badge2>,
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (r) =>
+        canManage && r.status === 'OPEN' ? (
+          <Button size="sm" variant="outline" onClick={() => setResolve(r)}>
+            Process
+          </Button>
+        ) : r.staffNote ? (
+          <span className="block max-w-[12rem] truncate text-[11px] text-muted-foreground" title={r.staffNote}>
+            “{r.staffNote}”
+          </span>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter return requests by status">
+          {RETURN_FILTERS.map((f) => (
+            <button
+              key={f.value || 'all'}
+              type="button"
+              onClick={() => { setStatus(f.value); list.setPage(1); }}
+              aria-pressed={status === f.value}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                status === f.value
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-border bg-background text-muted-foreground hover:border-emerald-300 hover:text-emerald-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <p className="max-w-xl text-xs text-muted-foreground">
+          Goods re-enter stock ONLY through the inspected POS Returns flow; refunds for online-paid orders are
+          provider-level (Paystack), COD refunds settle in person. This queue tracks the customer&apos;s request and
+          your reply.
+        </p>
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title={status === 'OPEN' ? 'No open return requests' : 'No return requests in this view'}
+            description="Customers request returns from their completed orders' detail page — the request appears here for your team to process."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="return requests" />
+
+      {resolve && (
+        <ReturnResolveDialog
+          request={resolve}
+          onOpenChange={(o) => { if (!o) setResolve(null); }}
+          onSaved={() => { setResolve(null); list.refresh(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReturnResolveDialog({
+  request,
+  onOpenChange,
+  onSaved,
+}: {
+  request: ReturnRow;
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const [outcome, setOutcome] = useState<'RESOLVED' | 'REJECTED'>('RESOLVED');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    if (note.trim().length < 3) {
+      toast({ title: 'A note is required', description: 'The customer sees it on their order page (3–400 characters).', variant: 'destructive' });
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiPatch(`/api/ecommerce/returns/${request.id}`, { status: outcome, staffNote: note.trim() });
+      toast({
+        title: outcome === 'RESOLVED' ? 'Return request resolved' : 'Return request rejected',
+        description: `${request.customerName} sees your note on order ${request.orderNumber}.`,
+      });
+      onSaved();
+    } catch (e) {
+      toast({ title: 'Could not record the decision', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Undo2 className="h-5 w-5" />}
+      title={`Return — order ${request.orderNumber}`}
+      description={`${request.customerName} requests: ${request.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}. Reason: “${request.reason}”`}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Record decision</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+          <p className="font-semibold">Settlement reminders:</p>
+          <p>• Restock the goods through POS → Returns (inspected) — never by hand.</p>
+          <p>• {request.paymentMethod === 'PAYSTACK' ? 'Paid online: refund via the Paystack dashboard (provider-level), then reconcile.' : 'COD: settle the refund in person when the goods arrive.'}</p>
+        </div>
+
+        <Field label="Decision">
+          <div className="flex gap-2" role="group" aria-label="Decision">
+            <button
+              type="button"
+              aria-pressed={outcome === 'RESOLVED'}
+              onClick={() => setOutcome('RESOLVED')}
+              className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition ${outcome === 'RESOLVED' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-border hover:border-emerald-300'}`}
+            >
+              Resolved — return accepted
+            </button>
+            <button
+              type="button"
+              aria-pressed={outcome === 'REJECTED'}
+              onClick={() => setOutcome('REJECTED')}
+              className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition ${outcome === 'REJECTED' ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-border hover:border-rose-300'}`}
+            >
+              Rejected
+            </button>
+          </div>
+        </Field>
+
+        <Field label="Note for the customer" hint="Shown on their order page — e.g. when to bring the items in, or why the request was declined.">
+          <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} placeholder="e.g. Please bring the items to the shop with your receipt — we will refund you on the spot." />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
+
+// ============================== analytics (Stage 7) ==============================
+
+function OverviewPanel() {
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiGet<AnalyticsData>('/api/ecommerce/analytics')
+      .then((d) => { setData(d); setError(null); })
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  if (error) {
+    return (
+      <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        {error}
+      </p>
+    );
+  }
+  if (!data) return <Loading />;
+
+  const inFlight = (data.totals.byStatus.PENDING ?? 0) + (data.totals.byStatus.CONFIRMED ?? 0) + (data.totals.byStatus.READY ?? 0);
+
+  return (
+    <div className="space-y-6">
+      <p className="max-w-2xl text-sm text-muted-foreground">
+        The online-shop channel at a glance. &ldquo;Placed revenue&rdquo; counts orders placed in the last 30 days
+        (cancelled ones excluded — demand, not money in the till); &ldquo;completed revenue&rdquo; counts orders
+        COMPLETED in the last 30 days — the money that actually landed. Every figure derives from the same payable
+        total the customer pays (items + delivery fee − coupon discount).
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Orders (all time)</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{data.totals.orders}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{inFlight} still in flight</p>
+        </div>
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Placed — last 30 days</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{data.last30.placed}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{formatMoney(data.last30.placedRevenue)} demand (cancelled excluded)</p>
+        </div>
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Completed revenue — 30 days</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{formatMoney(data.last30.completedRevenue)}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{data.last30.completed} completed</p>
+        </div>
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Average completed order</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{data.last30.avgOrder !== null ? formatMoney(data.last30.avgOrder) : '—'}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{data.totals.byFulfilment.PICKUP} pickup · {data.totals.byFulfilment.DELIVERY} delivery</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {(['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const).map((s) => (
+          <span key={s} className={`rounded-full border px-3 py-1 text-xs font-semibold`}>
+            {ORDER_STATUS_LABEL[s]}: <span className="tabular-nums">{data.totals.byStatus[s] ?? 0}</span>
+          </span>
+        ))}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold">Top products (by quantity, cancelled excluded)</p>
+          {data.topProducts.length === 0 ? (
+            <p className="mt-2 rounded-lg border border-dashed p-4 text-xs text-muted-foreground">No ordered items yet.</p>
+          ) : (
+            <div className="mt-2 overflow-hidden rounded-lg border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Product</th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qty</th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.topProducts.map((p, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="max-w-[14rem] truncate px-3 py-2">{p.name}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{p.quantity}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">{formatMoney(p.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        <div>
+          <p className="text-sm font-semibold">Coupon usage (all time)</p>
+          {data.coupons.length === 0 ? (
+            <p className="mt-2 rounded-lg border border-dashed p-4 text-xs text-muted-foreground">No coupon redemptions yet.</p>
+          ) : (
+            <div className="mt-2 overflow-hidden rounded-lg border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Code</th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Used</th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Discount given</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.coupons.map((c, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="px-3 py-2 font-mono">{c.code}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{c.redemptions}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">−{formatMoney(c.discountTotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

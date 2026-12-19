@@ -88,7 +88,11 @@ model Organization {
   shopOrders                ShopOrder[]
   deliveryZones             DeliveryZone[] // Stage 6 delivery zones & rates
   shopCustomers             ShopCustomer[] // Stage 4 storefront accounts (org-scoped)
+  shopCoupons               ShopCoupon[] // Stage 7 coupon codes (org-scoped, snapshotted at redemption)
+  productReviews            ProductReview[] // Stage 7 moderated product reviews
+  shopReturnRequests        ShopReturnRequest[] // Stage 7 customer-initiated return requests
   receiptQueueItems         ReceiptQueueItem[]
+  shopCouponRedemptions     ShopCouponRedemption[]
 }
 
 model Counter {
@@ -463,6 +467,7 @@ model Product {
   shopCartItems       ShopCartItem[] // Stage 3 guest carts
   shopOrderItems      ShopOrderItem[] // Stage 3 order-intent snapshots (product nullable on the item, history survives)
   shopReservations    ShopReservation[] // Stage 4 stock reservations (held while an online order is in flight)
+  productReviews      ProductReview[] // Stage 7 reviews (PENDING→APPROVED/REJECTED; approved render on the PDP)
 
   @@unique([orgId, sku])
   @@index([orgId, barcode])
@@ -1040,9 +1045,9 @@ model GatewayPayment {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  sale      Sale?     @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
-  shopOrder ShopOrder? @relation("ShopOrderGatewayPayments", fields: [shopOrderId], references: [id], onDelete: SetNull) // payments are money records — never die with an order
-  refunds GatewayRefund[]
+  sale      Sale?           @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
+  shopOrder ShopOrder?      @relation("ShopOrderGatewayPayments", fields: [shopOrderId], references: [id], onDelete: SetNull) // payments are money records — never die with an order
+  refunds   GatewayRefund[]
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
@@ -1997,41 +2002,48 @@ model DeliveryZone {
 }
 
 model ShopOrder {
-  id            String   @id @default(cuid())
-  orgId         String
-  number        String   @unique // ORD-000001 (atomic numbering, offline-safe)
-  status        String   @default("PENDING") // PENDING|CONFIRMED|READY|COMPLETED|CANCELLED
-  fulfilment    String // PICKUP|DELIVERY
-  customerName  String
-  customerPhone String
-  customerEmail String?
-  address       String? // required when fulfilment = DELIVERY
-  note          String?
-  itemsTotal    Int // pesewas, server-computed snapshot at placement
-  itemCount     Int
-  cancelReason  String?
-  customerId    String? // Stage 4: the storefront account that placed it (guest = null)
-  branchId      String? // Stage 4: pickup branch (PICKUP only; DELIVERY reserves per-product)
-  paymentMethod String   @default("COD") // COD | PAYSTACK (Stage 5)
-  paymentStatus String   @default("UNPAID") // UNPAID | PAID (gateway-verified for PAYSTACK; COMPLETED asserts COD settled)
-  paymentToken String? @unique // Stage 5: sha256 at rest — capability shown once in the guest thanks URL (?pt=)
-  paidAt       DateTime? // set when a verified gateway payment settles the order
+  id               String    @id @default(cuid())
+  orgId            String
+  number           String    @unique // ORD-000001 (atomic numbering, offline-safe)
+  status           String    @default("PENDING") // PENDING|CONFIRMED|READY|COMPLETED|CANCELLED
+  fulfilment       String // PICKUP|DELIVERY
+  customerName     String
+  customerPhone    String
+  customerEmail    String?
+  address          String? // required when fulfilment = DELIVERY
+  note             String?
+  itemsTotal       Int // pesewas, server-computed snapshot at placement
+  itemCount        Int
+  cancelReason     String?
+  customerId       String? // Stage 4: the storefront account that placed it (guest = null)
+  branchId         String? // Stage 4: pickup branch (PICKUP only; DELIVERY reserves per-product)
+  paymentMethod    String    @default("COD") // COD | PAYSTACK (Stage 5)
+  paymentStatus    String    @default("UNPAID") // UNPAID | PAID (gateway-verified for PAYSTACK; COMPLETED asserts COD settled)
+  paymentToken     String?   @unique // Stage 5: sha256 at rest — capability shown once in the guest thanks URL (?pt=)
+  paidAt           DateTime? // set when a verified gateway payment settles the order
   // Stage 6 — delivery zones & rates: the chosen zone and its rate are
   // SNAPSHOTTED at placement; later zone edits/deletes never rewrite history.
   deliveryZoneId   String? // the zone chosen at checkout (DELIVERY when zones are configured)
   deliveryZoneName String? // zone name snapshot — keeps history readable after deletes
-  deliveryFee      Int      @default(0) // zone rate snapshot in pesewas (0 = pickup / fee quoted on the call)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  deliveryFee      Int       @default(0) // zone rate snapshot in pesewas (0 = pickup / fee quoted on the call)
+  // Stage 7 — coupons: the applied code + its discount are SNAPSHOTTED at
+  // placement (exactly like line prices and zone rates); later coupon edits
+  // or deletes never rewrite a placed order's history. discountAmount is off
+  // the ITEMS total only and can never exceed it.
+  couponCode       String? // uppercase code snapshot (null = no coupon applied)
+  discountAmount   Int       @default(0) // pesewas discount snapshot (0 = none)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  customer     ShopCustomer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  branch       Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  deliveryZone DeliveryZone?    @relation("DeliveryZoneOrders", fields: [deliveryZoneId], references: [id], onDelete: SetNull)
-  items        ShopOrderItem[]
-  events       ShopOrderEvent[]
-  reservations ShopReservation[]
-  gatewayPayments GatewayPayment[] @relation("ShopOrderGatewayPayments")
+  org             Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer        ShopCustomer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  branch          Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  deliveryZone    DeliveryZone?      @relation("DeliveryZoneOrders", fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  items           ShopOrderItem[]
+  events          ShopOrderEvent[]
+  reservations    ShopReservation[]
+  gatewayPayments GatewayPayment[]   @relation("ShopOrderGatewayPayments")
+  returnRequest   ShopReturnRequest? // Stage 7 — at most one return request per order
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
@@ -2188,4 +2200,106 @@ model ShopReservation {
 
   @@index([orderId])
   @@index([productId])
+}
+
+// ========================== STAGE 7 — ADVANCED =============================
+// The Stage 0 roadmap's advanced umbrella: coupons, homepage content (a
+// Setting row — see shop_home in src/lib/ecommerce/home-content.ts), reviews
+// (if enabled — a ShopConfig flag), online returns and the analytics read.
+// Same invariants as every stage before: integer pesewas, additive-only,
+// server-authoritative amounts, honest boundaries, no mock data.
+
+// A coupon code, org-scoped. code is stored UPPERCASE (input normalised).
+// type PERCENT: value = basis points (500 = 5%), bounded 100..9900 at the API.
+// type FIXED: value = pesewas off the ITEMS total, clamped to it (never free money).
+// minOrderP is a minimum ITEMS total (pesewas) — never a minimum payable.
+model ShopCoupon {
+  id             String    @id @default(cuid())
+  orgId          String
+  code           String
+  type           String // PERCENT | FIXED
+  value          Int // basis points (PERCENT) or pesewas (FIXED)
+  minOrderP      Int       @default(0) // minimum itemsTotal in pesewas the coupon applies at
+  startsAt       DateTime? // null = effective from creation
+  endsAt         DateTime? // null = no expiry
+  maxRedemptions Int? // total usage cap (null = unlimited)
+  redeemedCount  Int       @default(0) // advanced ATOMICALLY at redemption (CAS in the placement tx)
+  active         Boolean   @default(true) // inactive codes never validate at checkout
+  note           String? // admin-only hint (never public)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  redemptions ShopCouponRedemption[]
+
+  @@unique([orgId, code])
+  @@index([orgId, active])
+}
+
+// One redemption per order — the usage ledger behind caps and analytics. The
+// order keeps its own couponCode + discountAmount snapshots regardless.
+model ShopCouponRedemption {
+  id          String   @id @default(cuid())
+  orgId       String
+  couponId    String
+  orderId     String   @unique
+  orderNumber String
+  customerId  String? // the storefront account when signed-in (guest = null)
+  discount    Int // pesewas snapshot
+  createdAt   DateTime @default(now())
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  coupon ShopCoupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([couponId, createdAt])
+}
+
+// Customer product review — submitted from the product page by SIGNED-IN
+// storefront accounts, moderated by staff. Only APPROVED reviews render on
+// the PDP. verifiedPurchase is computed at submission (a COMPLETED order of
+// this customer containing the product) and snapshotted — a later refund or
+// order state change never rewrites it.
+model ProductReview {
+  id               String   @id @default(cuid())
+  orgId            String
+  productId        String
+  customerId       String? // the storefront account (SetNull keeps the review if the account dies)
+  authorName       String // display-name snapshot chosen at submission
+  rating           Int // 1..5
+  title            String?
+  body             String
+  status           String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  verifiedPurchase Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  product Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, customerId]) // one review per product per account (submissions are always signed-in)
+  @@index([orgId, status, createdAt])
+  @@index([productId, status])
+}
+
+// Customer-initiated return request on a COMPLETED online order — the online
+// RA flow. Goods re-enter stock ONLY through the existing inspected POS
+// Returns flow; refunds for online-paid orders stay provider-level (Paystack)
+// — this row tracks the REQUEST and its resolution, at most one per order.
+model ShopReturnRequest {
+  id          String   @id @default(cuid())
+  orgId       String
+  orderId     String   @unique
+  orderNumber String
+  customerId  String
+  items       String // JSON snapshot [{name, quantity}] — the goods the customer says come back
+  reason      String
+  status      String   @default("OPEN") // OPEN | RESOLVED | REJECTED
+  staffNote   String? // the resolution/rejection note shown to the customer
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  order ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, createdAt])
 }

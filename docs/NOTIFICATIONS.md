@@ -23,6 +23,10 @@ A complete notification system with **two delivery channels** and **admin contro
 | `OUT_OF_STOCK` | A stock-tracked product's org-wide on-hand quantity reaches 0 (or below) | In-app on, Email off |
 | `ANNOUNCEMENT` | A manager posts an announcement (New announcement dialog) | In-app on, Email off |
 | `TEST` | Admin presses "Send test notification" | In-app on, Email on |
+| `REVIEW_SUBMITTED` | A signed-in customer submits a product review (Stage 7) — waits for approval in Online Shop → Reviews | In-app on, Email off |
+| `RETURN_REQUESTED` | A customer requests a return on a completed order (Stage 7) — waits in Online Shop → Returns | In-app on, Email off |
+
+(The e-commerce `NEW_ORDER` / `ORDER_PAID` events are documented with their stages — see docs/ECOMMERCE-STAGE3-ORDERS.md and docs/ECOMMERCE-STAGE5-PAYMENTS.md; the Stage 7 additions follow the same registry.)
 
 Legacy sync notices (e.g. offline oversold stock) continue to appear in-app as before.
 

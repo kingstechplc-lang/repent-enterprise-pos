@@ -60,16 +60,23 @@ export function shopSeoBase(): string | null {
 export interface ShopConfig {
   /** master switch: when false the public shop renders its "coming soon" state */
   enabled: boolean;
+  /** Stage 7 — reviews master switch: the PDP review section + submit form
+   *  render ONLY when this is on. OFF by default (the roadmap's "reviews if
+   *  enabled"); the admin flips it in Online Shop → Reviews. */
+  reviewsEnabled: boolean;
 }
 
-const DEFAULT_SHOP_CONFIG: ShopConfig = { enabled: false };
+const DEFAULT_SHOP_CONFIG: ShopConfig = { enabled: false, reviewsEnabled: false };
 
 export async function getShopConfig(orgId: string): Promise<ShopConfig> {
   const row = await db.setting.findUnique({ where: { orgId_key: { orgId, key: SHOP_SETTING_KEY } } });
   if (!row) return { ...DEFAULT_SHOP_CONFIG };
   try {
     const v = JSON.parse(row.value);
-    return { enabled: typeof v?.enabled === 'boolean' ? v.enabled : false };
+    return {
+      enabled: typeof v?.enabled === 'boolean' ? v.enabled : false,
+      reviewsEnabled: typeof v?.reviewsEnabled === 'boolean' ? v.reviewsEnabled : false,
+    };
   } catch {
     return { ...DEFAULT_SHOP_CONFIG };
   }

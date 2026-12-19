@@ -312,7 +312,11 @@ export type CheckoutZone = { id: string; name: string; areas: string; fee: numbe
  *  their area (radio cards with the fee + ETA) and the summary shows the
  *  live fee + total. The server re-validates the zone and snapshots the
  *  rate — the preview here is convenience, never the truth. With no zones
- *  the pre-Stage-6 "fee quoted on the call" copy stays. */
+ *  the pre-Stage-6 "fee quoted on the call" copy stays.
+ *  Stage 7: an optional COUPON code — "apply" checks it server-side
+ *  against the cart's items total (public coupon API) and the summary
+ *  shows the live discount; placement re-validates and ATOMICALLY claims
+ *  the code, so a preview can never create a discount the server denies. */
 export function PlaceOrderForm({
   prefix,
   symbol,
@@ -342,6 +346,11 @@ export function PlaceOrderForm({
   const [addressChoice, setAddressChoice] = useState<string>(addresses.length > 0 ? addresses[0].id : 'new');
   const [zoneId, setZoneId] = useState<string>(zones[0]?.id ?? '');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'PAYSTACK'>('COD');
+  // Stage 7 — coupon preview state (the server re-validates at placement).
+  const [couponRaw, setCouponRaw] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; discountText: string } | null>(null);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -360,6 +369,10 @@ export function PlaceOrderForm({
       else delete payload.addressId;
       if (!account) delete payload.saveAddress;
     }
+    // Stage 7: whatever code the field carries rides the placement (the
+    // server re-validates + claims); the applied-preview state only feeds
+    // the summary, never the truth.
+    payload.couponCode = payload.couponCode?.trim() ?? '';
     try {
       const res = await fetch('/api/public/shop/orders', {
         method: 'POST',
@@ -394,11 +407,51 @@ export function PlaceOrderForm({
 
   const inputCls = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
 
+  // Stage 7 — coupon apply: the PUBLIC coupon API validates the code against
+  // the SERVER-computed cart total (the browser never sends an amount). The
+  // result feeds the live summary; placement re-validates authoritatively.
+  async function applyCoupon() {
+    const code = couponRaw.trim().toUpperCase();
+    if (!code) {
+      setCouponError('Type a coupon code first.');
+      return;
+    }
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const res = await fetch('/api/public/shop/coupon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error?.message ?? 'That coupon code could not be applied.');
+      }
+      setAppliedCoupon({
+        code: json.data.code,
+        discount: json.data.discount,
+        discountText: json.data.discountText,
+      });
+      setCouponRaw(json.data.code);
+    } catch (err: any) {
+      setAppliedCoupon(null);
+      setCouponError(err?.message ?? 'That coupon code could not be applied.');
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   // Stage 6: the live delivery-fee preview (convenience only — the server
-  // re-validates the zone and snapshots its rate at placement).
+  // re-validates the zone and snapshots its rate at placement). Stage 7:
+  // the applied coupon preview folds into the same live total.
   const selectedZone =
     fulfilment === 'DELIVERY' && zones.length > 0 ? zones.find((z) => z.id === zoneId) ?? null : null;
-  const totalLabel = selectedZone ? formatMoney(itemsTotalMinor + selectedZone.fee, symbol) : itemsTotalLabel;
+  const totalMinor = Math.max(
+    0,
+    itemsTotalMinor + (selectedZone?.fee ?? 0) - (appliedCoupon?.discount ?? 0)
+  );
+  const totalLabel = selectedZone || appliedCoupon ? formatMoney(totalMinor, symbol) : itemsTotalLabel;
 
   return (
     <form
@@ -658,6 +711,49 @@ export function PlaceOrderForm({
         </fieldset>
       ) : null}
 
+      {/* Stage 7 — coupon code. "Apply" previews the server-validated
+          discount; placement re-validates and claims the code atomically. */}
+      <div>
+        <label htmlFor="couponCode" className="block text-sm font-semibold text-slate-700">
+          Coupon code <span className="font-normal text-slate-400">(optional)</span>
+        </label>
+        <div className="mt-1.5 flex gap-2">
+          <input
+            id="couponCode"
+            name="couponCode"
+            type="text"
+            value={couponRaw}
+            onChange={(e) => {
+              setCouponRaw(e.target.value.toUpperCase());
+              if (appliedCoupon) setAppliedCoupon(null);
+              if (couponError) setCouponError(null);
+            }}
+            maxLength={32}
+            autoComplete="off"
+            placeholder="e.g. WELCOME10"
+            aria-describedby={appliedCoupon ? 'coupon-applied-note' : couponError ? 'coupon-error' : undefined}
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase focus:border-emerald-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={applyCoupon}
+            disabled={couponBusy || couponRaw.trim() === ''}
+            className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {couponBusy ? 'Checking…' : 'Apply'}
+          </button>
+        </div>
+        {appliedCoupon ? (
+          <p id="coupon-applied-note" role="status" className="mt-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+            {appliedCoupon.code} applied — {formatMoney(appliedCoupon.discount, symbol)} off your items. It is
+            confirmed when you place the order.
+          </p>
+        ) : null}
+        {couponError ? (
+          <p id="coupon-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-700">{couponError}</p>
+        ) : null}
+      </div>
+
       <div>
         <label htmlFor="note" className="block text-sm font-semibold text-slate-700">
           Order notes <span className="font-normal text-slate-400">(optional)</span>
@@ -739,7 +835,13 @@ export function PlaceOrderForm({
             <span className="font-bold tabular-nums">{selectedZone.fee > 0 ? formatMoney(selectedZone.fee, symbol) : 'Free'}</span>
           </div>
         ) : null}
-        {selectedZone ? (
+        {appliedCoupon ? (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-slate-300">Coupon — {appliedCoupon.code}</span>
+            <span className="font-bold tabular-nums text-emerald-400">−{formatMoney(appliedCoupon.discount, symbol)}</span>
+          </div>
+        ) : null}
+        {selectedZone || appliedCoupon ? (
           <div className="flex items-center justify-between border-t border-white/15 pt-2 text-sm font-bold">
             <span>Total ({symbol})</span>
             <span className="tabular-nums text-emerald-400">{totalLabel}</span>
@@ -1158,6 +1260,256 @@ export function ResetForm({ token }: { token: string }) {
       >
         {busy ? 'Saving…' : 'Set new password'}
       </button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stage 7 — product reviews (PDP) + return requests (account order detail)
+// ---------------------------------------------------------------------------
+
+/**
+ * PDP review form (reviews must be admin-ENABLED for this to render at all).
+ * Signed-in customers only — the API refuses guests with an honest 401.
+ * Submissions land PENDING for moderation; the success copy says exactly
+ * that (never an instant-review promise).
+ */
+export function ReviewForm({ slug, signedIn, loginHref }: { slug: string; signedIn: boolean; loginHref: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const data = new FormData(e.currentTarget);
+    try {
+      const res = await fetch('/api/public/shop/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug,
+          rating,
+          title: String(data.get('title') ?? '').trim() || null,
+          body: String(data.get('body') ?? ''),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error?.message ?? 'Your review could not be submitted right now.');
+      }
+      setDone(true);
+    } catch (err: any) {
+      setError(err?.message ?? 'Your review could not be submitted right now.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputCls = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+
+  if (done) {
+    return (
+      <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        Thank you — your review was received and will appear once our team approves it.
+      </p>
+    );
+  }
+
+  if (!signedIn) {
+    return (
+      <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+        <a href={loginHref} className="font-semibold text-emerald-700 underline underline-offset-2">Sign in</a> to write a
+        review for this product.
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-3" aria-label="Write a review">
+      <div>
+        <span id="rating-label" className="block text-sm font-semibold text-slate-700">Your rating</span>
+        <div className="mt-1.5 flex items-center gap-1" role="radiogroup" aria-labelledby="rating-label">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={rating === n}
+              aria-label={`${n} star${n > 1 ? 's' : ''}`}
+              onMouseEnter={() => setHover(n)}
+              onMouseLeave={() => setHover(0)}
+              onClick={() => setRating(n)}
+              className="rounded p-0.5 text-2xl leading-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"
+            >
+              <span className={(hover || rating) >= n ? 'text-amber-400' : 'text-slate-300'}>★</span>
+            </button>
+          ))}
+          {rating > 0 ? <span className="ml-2 text-xs font-semibold text-slate-600">{rating}/5</span> : null}
+        </div>
+      </div>
+      <div>
+        <label htmlFor="review-title" className="block text-sm font-semibold text-slate-700">
+          Title <span className="font-normal text-slate-400">(optional)</span>
+        </label>
+        <input id="review-title" name="title" type="text" maxLength={160} className={inputCls} placeholder="Sum it up in a few words" />
+      </div>
+      <div>
+        <label htmlFor="review-body" className="block text-sm font-semibold text-slate-700">
+          Your review <span className="text-rose-600" aria-hidden>*</span>
+        </label>
+        <textarea id="review-body" name="body" required minLength={5} maxLength={2000} rows={4} className={inputCls} placeholder="What did you like or not like? How was the quality?" />
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">{error}</p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={busy || rating === 0}
+        className="rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {busy ? 'Sending…' : 'Submit review'}
+      </button>
+      <p className="text-xs text-slate-500">
+        Reviews are checked by our team before they appear. Verified purchases are marked when your completed orders include this product.
+      </p>
+    </form>
+  );
+}
+
+/**
+ * Customer return-request form on a COMPLETED order's detail page (account).
+ * Items + quantities are re-validated server-side against the order; at most
+ * one request exists per order. The island is rendered only when the order
+ * is COMPLETED and no request exists yet (the page passes both facts).
+ */
+export function ReturnRequestForm({
+  orderNumber,
+  items,
+}: {
+  orderNumber: string;
+  items: { id: string; name: string; quantity: number }[];
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Record<string, number>>({});
+  const [reason, setReason] = useState('');
+  const [done, setDone] = useState(false);
+
+  const chosen = Object.entries(selected).filter(([, q]) => q > 0);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    if (chosen.length === 0) {
+      setError('Please tick at least one item to return.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch('/api/public/shop/account/returns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber,
+          items: chosen.map(([itemId, quantity]) => ({ itemId, quantity })),
+          reason,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error?.message ?? 'Your return request could not be sent.');
+      }
+      setDone(true);
+    } catch (err: any) {
+      setError(err?.message ?? 'Your return request could not be sent.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputCls = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+
+  if (done) {
+    return (
+      <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        Your return request was sent — our team will contact you about bringing the items back.
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-3" aria-label="Request a return">
+      <fieldset>
+        <legend className="text-sm font-semibold text-slate-700">Which items are you returning?</legend>
+        <div className="mt-2 space-y-2">
+          {items.map((it) => {
+            const qty = selected[it.id] ?? 0;
+            return (
+              <label
+                key={it.id}
+                className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition ${
+                  qty > 0 ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 bg-white'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={qty > 0}
+                  onChange={(e) => setSelected((s) => ({ ...s, [it.id]: e.target.checked ? 1 : 0 }))}
+                  className="accent-emerald-600"
+                />
+                <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">{it.name}</span>
+                {qty > 0 ? (
+                  <select
+                    aria-label={`How many of ${it.name} to return`}
+                    value={qty}
+                    onChange={(e) => setSelected((s) => ({ ...s, [it.id]: Math.max(1, Math.min(it.quantity, Number(e.target.value))) }))}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                  >
+                    {Array.from({ length: it.quantity }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>Return {n}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-xs text-slate-500">× {it.quantity} ordered</span>
+                )}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div>
+        <label htmlFor="return-reason" className="block text-sm font-semibold text-slate-700">
+          Why are you returning {chosen.length === 1 ? 'this item' : 'these items'}? <span className="text-rose-600" aria-hidden>*</span>
+        </label>
+        <textarea
+          id="return-reason"
+          rows={3}
+          maxLength={600}
+          required
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Tell us what went wrong — it helps us fix it."
+          className={inputCls}
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">{error}</p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {busy ? 'Sending…' : 'Send return request'}
+      </button>
+      <p className="text-xs text-slate-500">
+        Our team reviews every request and will contact you to arrange the return. Goods are checked on arrival and refunds
+        follow your payment method.
+      </p>
     </form>
   );
 }

@@ -25,6 +25,11 @@
 //     itemsTotal stays the pure line sum — the customer pays itemsTotal +
 //     deliveryFee (see shopOrderTotal in payments.ts). No zones configured
 //     => the honest pre-Stage-6 contract stays (fee quoted on the call).
+//   - Stage 7 — COUPONS: an optional code is validated against the ITEMS
+//     total and its discount SNAPSHOTTED (code + amount, integer pesewas);
+//     the authoritative claim is an atomic compare-and-set on the coupon's
+//     redeemedCount INSIDE the placement transaction, so concurrent orders
+//     can never over-redeem a capped code.
 import { db } from '@/lib/db';
 import { ApiError, audit } from '@/lib/api';
 import { nextCode, nextShopOrderNumber, CODE_PREFIX } from '@/lib/numbering';
@@ -33,6 +38,7 @@ import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { paystackConfigured } from '@/lib/paystack';
 import { mintPaymentToken } from '@/lib/ecommerce/payments';
 import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
+import { claimCouponRedemption, validateCouponForOrder } from '@/lib/ecommerce/coupons';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
@@ -119,6 +125,8 @@ export type PlacedOrder = {
   itemCount: number;
   deliveryFee: number;
   deliveryZoneName: string | null;
+  couponCode: string | null;
+  discountAmount: number;
   branchName: string | null;
   paymentMethod: 'COD' | 'PAYSTACK';
   /** RAW payment token (PAYSTACK only) — returned ONCE for the thank-you URL (?pt=); only its sha256 is stored. */
@@ -336,7 +344,7 @@ export async function placeOrderFromCart(
   orgId: string,
   cartId: string,
   rawInput: PlaceOrderInput,
-  opts: { customerId?: string | null; branchId?: string | null; zoneId?: string | null; paymentMethod?: 'COD' | 'PAYSTACK' } = {}
+  opts: { customerId?: string | null; branchId?: string | null; zoneId?: string | null; couponCode?: string | null; paymentMethod?: 'COD' | 'PAYSTACK' } = {}
 ): Promise<PlacedOrder> {
   const input = validatePlaceOrderInput(rawInput);
 
@@ -449,6 +457,18 @@ export async function placeOrderFromCart(
   const itemsTotal = lines.reduce((n, l) => n + l.lineTotal, 0);
   const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
 
+  // Stage 7 — COUPONS. The optional code is validated against the freshly
+  // computed ITEMS total here (fast, honest fail before the transaction);
+  // the authoritative claim — an atomic CAS on redeemedCount — happens INSIDE
+  // the placement transaction, so a code that dies between checkout preview
+  // and placement honestly refuses the whole placement.
+  const couponInput = (opts.couponCode ?? '').trim();
+  let couponPreview: { code: string; discount: number } | null = null;
+  if (couponInput !== '') {
+    const preview = await validateCouponForOrder(orgId, couponInput, itemsTotal);
+    couponPreview = { code: preview.coupon.code, discount: preview.discount };
+  }
+
   // Active branches of this org (for DELIVERY's best-branch allocation).
   const activeBranches = await db.branch.findMany({
     where: { orgId, isActive: true },
@@ -480,6 +500,8 @@ export async function placeOrderFromCart(
         deliveryZoneId: zone?.id ?? null,
         deliveryZoneName: zone?.name ?? null,
         deliveryFee: zone?.fee ?? 0,
+        couponCode: couponPreview?.code ?? null,
+        discountAmount: couponPreview?.discount ?? 0,
         paymentMethod,
         paymentStatus: 'UNPAID',
         paymentToken: payment?.tokenHash ?? null,
@@ -497,6 +519,18 @@ export async function placeOrderFromCart(
         lineTotal: l.lineTotal,
       })),
     });
+
+    // Stage 7 — the authoritative coupon claim: re-validates inside the
+    // transaction, atomically advances redeemedCount (CAS on the usage cap)
+    // and writes the one-per-order redemption row. Any honest refusal rolls
+    // the whole placement back (order + items + reservations below).
+    if (couponPreview) {
+      await claimCouponRedemption(tx, orgId, couponInput, itemsTotal, {
+        id: created.id,
+        number: created.number,
+        customerId: opts.customerId ?? null,
+      });
+    }
 
     // Reserve real stock for tracked lines. PICKUP: the chosen branch.
     // DELIVERY: per product, the active branch holding the most available —
@@ -567,6 +601,8 @@ export async function placeOrderFromCart(
       branchId: branch?.id ?? undefined,
       deliveryZone: zone?.name ?? undefined,
       deliveryFee: zone?.fee ?? undefined,
+      couponCode: couponPreview?.code ?? undefined,
+      discountAmount: couponPreview?.discount ?? undefined,
       paymentMethod,
     },
   });
@@ -580,6 +616,8 @@ export async function placeOrderFromCart(
     itemCount,
     deliveryFee: zone?.fee ?? 0,
     deliveryZoneName: zone?.name ?? null,
+    couponCode: couponPreview?.code ?? null,
+    discountAmount: couponPreview?.discount ?? 0,
     branchName: branch?.name ?? null,
     paymentMethod,
     paymentToken: payment?.raw ?? null,
@@ -632,6 +670,8 @@ export async function listShopOrders(
         itemCount: true,
         deliveryFee: true,
         deliveryZoneName: true,
+        discountAmount: true,
+        couponCode: true,
         createdAt: true,
         customerId: true,
         paymentMethod: true,
@@ -673,6 +713,8 @@ export async function getShopOrder(orgId: string, id: string) {
       itemCount: true,
       deliveryFee: true,
       deliveryZoneName: true,
+      discountAmount: true,
+      couponCode: true,
       cancelReason: true,
       paymentMethod: true,
       paymentStatus: true,

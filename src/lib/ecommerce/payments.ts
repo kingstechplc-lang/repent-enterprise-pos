@@ -34,11 +34,15 @@ import { paystackConfigured } from '@/lib/paystack';
 
 // Stage 6 — THE single source of truth for what a customer PAYS for an order:
 // the pure line-sum itemsTotal plus the snapshotted delivery-fee (0 = pickup
-// / fee quoted on the call). Every money surface (Paystack attempt, SMS,
-// notifications, account history, admin queue/detail) derives from this —
-// never re-add ad-hoc math.
-export function shopOrderTotal(o: { itemsTotal: number; deliveryFee?: number | null }): number {
-  return Math.round(o.itemsTotal) + Math.max(0, Math.round(o.deliveryFee ?? 0));
+// / fee quoted on the call) minus the snapshotted coupon discount (Stage 7,
+// 0 = none; clamped so it can never push a total below zero). Every money
+// surface (Paystack attempt, SMS, notifications, account history, admin
+// queue/detail, analytics) derives from this — never re-add ad-hoc math.
+export function shopOrderTotal(o: { itemsTotal: number; deliveryFee?: number | null; discountAmount?: number | null }): number {
+  return Math.max(
+    0,
+    Math.round(o.itemsTotal) + Math.max(0, Math.round(o.deliveryFee ?? 0)) - Math.max(0, Math.round(o.discountAmount ?? 0))
+  );
 }
 
 // Hub (ORD-000007), branch (ORD-TMA-000001) AND the Task 48 merchant-unique
@@ -67,6 +71,8 @@ export type PayableShopOrder = {
   paymentStatus: string;
   itemsTotal: number;
   deliveryFee: number; // Stage 6 snapshot — 0 = no zone rate on this order
+  discountAmount: number; // Stage 7 snapshot — 0 = no coupon applied
+  couponCode: string | null; // Stage 7 snapshot — the applied code, for the payment panel copy
   branchId: string | null;
   customerEmail: string | null;
   customerName: string;
@@ -83,6 +89,8 @@ const PAYABLE_SELECT = {
   paymentStatus: true,
   itemsTotal: true,
   deliveryFee: true,
+  discountAmount: true,
+  couponCode: true,
   branchId: true,
   customerEmail: true,
   customerName: true,
@@ -167,7 +175,10 @@ export async function getPublicPaymentState(order: PayableShopOrder) {
       fulfilment: order.fulfilment,
       itemsTotal: order.itemsTotal,
       deliveryFee: order.deliveryFee,
-      // Stage 6: the payable amount — items plus the snapshotted zone fee.
+      discountAmount: order.discountAmount,
+      couponCode: order.couponCode,
+      // Stage 6/7: the payable amount — items plus the snapshotted zone fee
+      // minus the snapshotted coupon discount.
       total: shopOrderTotal(order),
     },
     attempt: attemptRow
