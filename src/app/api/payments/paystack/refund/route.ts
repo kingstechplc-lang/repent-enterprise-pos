@@ -25,7 +25,7 @@ export const POST = route({ permission: 'payments.gateway.manage' }, async (ctx)
 
   const gp = await db.gatewayPayment.findFirst({
     where: { reference: input.reference, orgId },
-    include: { refunds: true, sale: { select: { code: true, status: true } } },
+    include: { refunds: true, sale: { select: { code: true, status: true } }, shopOrder: { select: { number: true, status: true } } },
   });
   if (!gp) throw new ApiError(404, 'PAYMENT_NOT_FOUND', 'Payment attempt not found.');
   if (gp.status !== 'successful') {
@@ -64,7 +64,8 @@ export const POST = route({ permission: 'payments.gateway.manage' }, async (ctx)
 
   await audit({
     orgId, userId: ctx.user.id, action: 'payment.gateway.refund_initiated', entityType: 'GatewayRefund', entityId: refund.id,
-    meta: { reference: gp.reference, saleCode: gp.sale.code, amount, providerRef: created.refundId, providerStatus: created.status, note: input.note ?? null },
+    // Stage 5: the payment may collect for an online-shop order — name whichever it belongs to.
+    meta: { reference: gp.reference, saleCode: gp.sale?.code, orderNumber: gp.shopOrder?.number, amount, providerRef: created.refundId, providerStatus: created.status, note: input.note ?? null },
   });
 
   return {

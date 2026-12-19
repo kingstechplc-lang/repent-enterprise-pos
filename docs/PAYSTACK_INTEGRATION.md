@@ -87,12 +87,28 @@ online card and Mobile Money collection at the POS (GHS):
 | `PATCH /api/payments/paystack/refund` | `payments.gateway.manage` | Check a refund's provider status (may confirm `processed`) |
 | `POST /api/payments/paystack/webhook` | **HMAC signature** | Paystack events; raw-body HMAC-SHA512 validation, idempotent, re-verified |
 
+**Online-shop endpoints (e-commerce Stage 5, same state machine — see
+`docs/ECOMMERCE-STAGE5-PAYMENTS.md`):**
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `POST /api/public/shop/payment` | payment token OR shop session | Start/resume the **hosted checkout** attempt for a customer's order (server-priced `itemsTotal`; one live attempt per order; plain form → 303 to the hosted page). DB rate limit 6 / 10 min per IP. |
+| `GET /api/public/shop/payment?o=…&pt=…` | payment token OR shop session | Status poll for the thank-you page island; real Paystack verifications throttled to 1 / 5 s per attempt. DB rate limit 180 / 10 min per IP. |
+
+The shop deliberately uses **hosted checkout only** — the direct MoMo charge
+API stays cashier-mediated (a public endpoint must never become a push-prompt
+cannon). Shop attempts share the same `GatewayPayment` table, webhook,
+reconciler and Online Payments administration as POS attempts; a verified shop
+payment auto-confirms the order (payment-status-driven fulfilment).
+
 Permissions: `payments.gateway.view` (see Online Payments) and
 `payments.gateway.manage` (refund/reconcile) — granted to SUPER_ADMIN and
 BRANCH_MANAGER by default; cashiers operate the flow with `sales.create`.
 
 Audit trail: `payment.gateway.initiated`, `payment.gateway.initiation_failed`,
-`payment.gateway.completed`, `payment.gateway.webhook_processed`,
+`payment.gateway.completed`, `payment.gateway.shop_initiated`,
+`payment.gateway.shop_completed` (online-shop attempts),
+`payment.gateway.webhook_processed`,
 `payment.gateway.webhook_duplicate`, `payment.gateway.webhook_invalid_signature`,
 `payment.gateway.cancelled`, `payment.gateway.refund_initiated`,
 `payment.gateway.refund_processed/failed`, `payment.gateway.reconciled`,

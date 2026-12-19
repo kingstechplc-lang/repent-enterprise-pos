@@ -27,6 +27,8 @@ export const GET = route({ permission: 'payments.gateway.view' }, async (ctx) =>
       OR: [
         { reference: { contains: q, mode: 'insensitive' } },
         { sale: { code: { contains: q, mode: 'insensitive' } } },
+        // Stage 5: online-shop attempts are searchable by their order number.
+        { shopOrder: { number: { contains: q, mode: 'insensitive' } } },
         { customerPhone: { contains: q } },
       ],
     } : {}),
@@ -40,6 +42,7 @@ export const GET = route({ permission: 'payments.gateway.view' }, async (ctx) =>
       take, skip,
       include: {
         sale: { select: { id: true, code: true, status: true, createdAt: true, customer: { select: { name: true } }, user: { select: { name: true } }, branch: { select: { name: true } } } },
+        shopOrder: { select: { number: true, status: true, customerName: true, fulfilment: true } },
         refunds: { orderBy: { createdAt: 'desc' } },
       },
     }),
@@ -78,6 +81,11 @@ export const GET = route({ permission: 'payments.gateway.view' }, async (ctx) =>
       sale: gp.sale ? {
         id: gp.sale.id, code: gp.sale.code, status: gp.sale.status,
         customer: gp.sale.customer?.name ?? null, cashier: gp.sale.user.name, branch: gp.sale.branch.name,
+      } : null,
+      // Stage 5: the online-shop order this attempt collects for (when it is not a POS sale).
+      shopOrder: gp.shopOrder ? {
+        number: gp.shopOrder.number, status: gp.shopOrder.status,
+        customer: gp.shopOrder.customerName, fulfilment: gp.shopOrder.fulfilment,
       } : null,
       refunds: gp.refunds.map((r) => ({
         id: r.id, amount: r.amount, status: r.status, providerRef: r.providerRef,

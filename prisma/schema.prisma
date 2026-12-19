@@ -1008,10 +1008,11 @@ model SalePayment {
 model GatewayPayment {
   id               String    @id @default(cuid())
   orgId            String // scoping key (orgs are never deleted)
-  branchId         String
+  branchId         String? // POS sale branch; NULL for shop DELIVERY orders (Stage 5)
   provider         String    @default("paystack")
   reference        String    @unique // unique reference per attempt (also the Paystack reference)
-  saleId           String
+  saleId           String? // POS sale link (Stage 5: nullable — shop attempts link shopOrderId)
+  shopOrderId      String? // Stage 5: online-shop order this attempt collects for
   mode             String    @default("charge") // charge (MoMo push) | checkout (hosted page)
   channel          String? // mobile_money | card | bank | ussd | qr …(from Paystack verify)
   momoProvider     String? // mtn | vod | atl — cashier-selected MoMo network
@@ -1038,12 +1039,14 @@ model GatewayPayment {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  sale    Sale            @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
+  sale      Sale?     @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
+  shopOrder ShopOrder? @relation("ShopOrderGatewayPayments", fields: [shopOrderId], references: [id], onDelete: SetNull) // payments are money records — never die with an order
   refunds GatewayRefund[]
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
   @@index([saleId])
+  @@index([shopOrderId])
   @@index([branchId, status, createdAt])
 }
 
@@ -1983,7 +1986,9 @@ model ShopOrder {
   customerId    String? // Stage 4: the storefront account that placed it (guest = null)
   branchId      String? // Stage 4: pickup branch (PICKUP only; DELIVERY reserves per-product)
   paymentMethod String   @default("COD") // COD | PAYSTACK (Stage 5)
-  paymentStatus String   @default("UNPAID") // UNPAID | PAID (COMPLETED asserts COD settled)
+  paymentStatus String   @default("UNPAID") // UNPAID | PAID (gateway-verified for PAYSTACK; COMPLETED asserts COD settled)
+  paymentToken String? @unique // Stage 5: sha256 at rest — capability shown once in the guest thanks URL (?pt=)
+  paidAt       DateTime? // set when a verified gateway payment settles the order
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -1993,6 +1998,7 @@ model ShopOrder {
   items        ShopOrderItem[]
   events       ShopOrderEvent[]
   reservations ShopReservation[]
+  gatewayPayments GatewayPayment[] @relation("ShopOrderGatewayPayments")
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])

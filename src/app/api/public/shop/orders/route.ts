@@ -49,6 +49,8 @@ const bodySchema = z.object({
   branchId: z.string().trim().max(60).optional().nullable(), // PICKUP branch
   addressId: z.string().trim().max(60).optional().nullable(), // saved address (DELIVERY)
   saveAddress: z.string().optional().nullable(), // save the entered address (signed-in)
+  // Stage 5 addition:
+  paymentMethod: z.enum(['COD', 'PAYSTACK']).default('COD'), // online payment only when the gateway is configured
 });
 
 const jsonOk = (data: unknown) => NextResponse.json({ ok: true, data });
@@ -108,6 +110,7 @@ export const POST = route({ public: true }, async (ctx) => {
       {
         customerId: customer?.id ?? null,
         branchId: input.branchId ?? null,
+        paymentMethod: input.paymentMethod,
       }
     );
   } catch (err) {
@@ -135,7 +138,7 @@ export const POST = route({ public: true }, async (ctx) => {
       orgId: org.id,
       event: 'NEW_ORDER',
       title: `New online order ${order.number}`,
-      body: `${input.customerName} placed order ${order.number} for ${order.itemCount} item(s) — GH₵ ${(order.itemsTotal / 100).toFixed(2)} (${input.fulfilment === 'DELIVERY' ? 'delivery' : `pickup${order.branchName ? ` at ${order.branchName}` : ''}`}). Stock is reserved. Confirm it in Online Shop → Orders.`,
+      body: `${input.customerName} placed order ${order.number} for ${order.itemCount} item(s) — GH₵ ${(order.itemsTotal / 100).toFixed(2)} (${input.fulfilment === 'DELIVERY' ? 'delivery' : `pickup${order.branchName ? ` at ${order.branchName}` : ''}`}; ${order.paymentMethod === 'PAYSTACK' ? 'customer chose ONLINE PAYMENT — it confirms itself when the payment verifies' : 'payment on collection/delivery (COD)'}). Stock is reserved. Confirm it in Online Shop → Orders.`,
       link: '#ecommerce',
     });
   });
@@ -143,6 +146,9 @@ export const POST = route({ public: true }, async (ctx) => {
   if (isForm) {
     const url = new URL(shopPath(req, '/shop/thanks'), req.nextUrl.origin);
     url.searchParams.set('o', order.number);
+    // Stage 5: the raw payment token rides the PRG redirect ONCE — it unlocks
+    // the payment panel for guests (sha256 is all the database ever stores).
+    if (order.paymentToken) url.searchParams.set('pt', order.paymentToken);
     return NextResponse.redirect(url, 303);
   }
   return jsonOk({ order });

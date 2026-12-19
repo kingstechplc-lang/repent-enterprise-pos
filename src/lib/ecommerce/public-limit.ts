@@ -19,25 +19,31 @@ import { createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 
-export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth'] as const;
+export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth', 'public.shop.payment', 'public.shop.payment-status'] as const;
 export type PublicActionBucket = (typeof PUBLIC_ACTION_BUCKETS)[number];
 
 const WINDOW_MS = {
   'public.shop.cart': 5 * 60_000,
   'public.shop.order': 10 * 60_000,
   'public.shop.auth': 10 * 60_000,
+  'public.shop.payment': 10 * 60_000,
+  'public.shop.payment-status': 10 * 60_000,
 } as const;
 
 const DEFAULT_MAX: Record<PublicActionBucket, number> = {
   'public.shop.cart': 60,
   'public.shop.order': 5,
   'public.shop.auth': 10,
+  'public.shop.payment': 6,
+  'public.shop.payment-status': 180,
 };
 
 const ENV_NAME: Record<PublicActionBucket, string> = {
   'public.shop.cart': 'PUBLIC_CART_RATE_LIMIT_MAX',
   'public.shop.order': 'PUBLIC_ORDER_RATE_LIMIT_MAX',
   'public.shop.auth': 'PUBLIC_AUTH_RATE_LIMIT_MAX',
+  'public.shop.payment': 'PUBLIC_PAYMENT_RATE_LIMIT_MAX',
+  'public.shop.payment-status': 'PUBLIC_PAYMENT_STATUS_RATE_LIMIT_MAX',
 };
 
 function envMax(name: string, fallback: number): number {

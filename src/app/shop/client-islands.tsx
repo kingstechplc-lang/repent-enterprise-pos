@@ -12,12 +12,16 @@
 //     API; without JS the API answers with a 303 PRG redirect.
 //   - PlaceOrderForm (Stage 3 → 4): checkout with pickup-branch selection,
 //     saved-address selection, signed-in prefill and honest reservation copy.
+//   - ShopPaymentPanel (Stage 5): online payment (hosted Paystack checkout)
+//     from the thank-you page or the account order detail — plain form under
+//     the hood; with JS it also polls the payment status while it is live.
 //   - LoginForm / RegisterForm / RecoverForm / ResetForm (Stage 4): account
 //     forms posting to the public auth API — plain forms under the hood.
 // With JS the fetch path takes over (JSON in, inline errors or navigation);
 // without JS the same endpoints answer with 303 PRG + Set-Cookie.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { formatMoney } from '@/lib/money';
 
 export function ProductGallery({ images, name }: { images: string[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -294,7 +298,10 @@ export type CheckoutAddress = { id: string; label: string; address: string; reci
 
 /** Checkout form: contact + fulfilment + (Stage 4) pickup branch, saved
  *  addresses, signed-in prefill. A plain urlencoded POST (PRG to the
- *  thank-you page without JS); with JS, fetch → inline errors or navigate. */
+ *  thank-you page without JS); with JS, fetch → inline errors or navigate.
+ *  Stage 5: when the Paystack gateway is configured the form gains the
+ *  payment choice (online now vs. on collection/delivery); the thank-you
+ *  URL carries the one-time payment token (?pt=) for online orders. */
 export function PlaceOrderForm({
   prefix,
   symbol,
@@ -303,6 +310,7 @@ export function PlaceOrderForm({
   branches,
   addresses,
   reservationHours,
+  onlinePayments,
 }: {
   prefix: string;
   symbol: string;
@@ -311,11 +319,13 @@ export function PlaceOrderForm({
   branches: CheckoutBranch[];
   addresses: CheckoutAddress[];
   reservationHours: number;
+  onlinePayments: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fulfilment, setFulfilment] = useState<'PICKUP' | 'DELIVERY'>(branches.length > 0 ? 'PICKUP' : 'DELIVERY');
   const [addressChoice, setAddressChoice] = useState<string>(addresses.length > 0 ? addresses[0].id : 'new');
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'PAYSTACK'>('COD');
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -347,13 +357,17 @@ export function PlaceOrderForm({
           branchId: payload.branchId || null,
           saveAddress: payload.saveAddress === 'on' ? '1' : (payload.saveAddress ?? null),
           note: payload.note || null,
+          paymentMethod,
         }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
         throw new Error(json?.error?.message ?? 'Could not place your order. Please try again.');
       }
-      window.location.assign(`${prefix}/thanks?o=${encodeURIComponent(json.data.order.number)}`);
+      const thanks = new URL(`${prefix}/thanks`, window.location.origin);
+      thanks.searchParams.set('o', String(json.data.order.number));
+      if (json.data.order.paymentToken) thanks.searchParams.set('pt', String(json.data.order.paymentToken));
+      window.location.assign(thanks.toString());
     } catch (err: any) {
       setError(err?.message ?? 'Could not place your order. Please try again.');
       setBusy(false);
@@ -586,6 +600,44 @@ export function PlaceOrderForm({
         />
       </div>
 
+      {onlinePayments ? (
+        <fieldset>
+          <legend className="text-sm font-semibold text-slate-700">How would you like to pay?</legend>
+          <div className="mt-2 space-y-2">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50">
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="PAYSTACK"
+                checked={paymentMethod === 'PAYSTACK'}
+                onChange={() => setPaymentMethod('PAYSTACK')}
+                className="mt-0.5 accent-emerald-600"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">Pay online now</span>
+                <span className="block text-xs text-slate-500">
+                  Card or Mobile Money on Paystack's secure page — your order confirms itself the moment payment verifies.
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50">
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="COD"
+                checked={paymentMethod === 'COD'}
+                onChange={() => setPaymentMethod('COD')}
+                className="mt-0.5 accent-emerald-600"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-slate-800">Pay when you collect or on delivery</span>
+                <span className="block text-xs text-slate-500">We settle with you in person — our team confirms on the call.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+      ) : null}
+
       {error ? (
         <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
           {error}
@@ -605,11 +657,166 @@ export function PlaceOrderForm({
           {busy ? 'Placing your order…' : `Place order — ${itemsTotalLabel}`}
         </button>
         <p className="text-center text-xs text-slate-300">
-          Placing reserves your items for {reservationHours} hours while we confirm. Pay when you collect or on
-          delivery — no online payment yet.
+          {onlinePayments && paymentMethod === 'PAYSTACK'
+            ? `Placing reserves your items for ${reservationHours} hours. You will complete payment on Paystack's secure page next — the order confirms itself automatically once your payment verifies.`
+            : `Placing reserves your items for ${reservationHours} hours while we confirm${onlinePayments ? ' — you can also pay online from the confirmation page' : ''}. Payment is settled when you collect or on delivery.`}
         </p>
       </div>
     </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5 — online payment panel (thank-you page + account order detail)
+// ---------------------------------------------------------------------------
+
+export type ShopPaymentState = {
+  order: { number: string; status: string; paymentStatus: string; paymentMethod: string; fulfilment: string; itemsTotal: number };
+  attempt: { status: string; failureReason: string | null; expiresAt: string; amount: number; authorizationUrl: string | null } | null;
+  liveAttempt: boolean;
+  canPay: boolean;
+  onlineEnabled: boolean;
+};
+
+/**
+ * The customer-facing payment panel for an online order: pay now (hosted
+ * Paystack page), wait for an in-flight payment, retry after a failure, or
+ * celebrate a verified payment. Plain-form fallback (JS off) posts to the
+ * public payment API, which 303-redirects straight to Paystack's page; with
+ * JS it fetches and navigates, and polls the status while a payment is live.
+ * The server already verified once on render (payref return) — the island
+ * just keeps it fresh.
+ */
+export function ShopPaymentPanel({
+  o,
+  pt,
+  symbol,
+  initial,
+  paymentError,
+}: {
+  o: string;
+  pt: string | null;
+  symbol: string;
+  initial: ShopPaymentState;
+  paymentError?: string | null;
+}) {
+  const [state, setState] = useState<ShopPaymentState>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(paymentError ?? null);
+
+  const paid = state.order.paymentStatus === 'PAID';
+  const live = !!state.attempt && (state.attempt.status === 'pending' || state.attempt.status === 'processing');
+  const terminalFailure =
+    !!state.attempt && (state.attempt.status === 'failed' || state.attempt.status === 'cancelled' || state.attempt.status === 'expired');
+
+  // Poll while a payment is live or still payable (the server throttles real
+  // Paystack verifications to one per 5s per attempt).
+  useEffect(() => {
+    if (paid || state.order.status === 'CANCELLED' || state.order.status === 'COMPLETED') return;
+    if (!live && !state.canPay && !terminalFailure) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const qs = new URLSearchParams({ o });
+        if (pt) qs.set('pt', pt);
+        const res = await fetch(`/api/public/shop/payment?${qs.toString()}`, { headers: { Accept: 'application/json' } });
+        const json = await res.json().catch(() => null);
+        if (!stop && res.ok && json?.ok) setState(json.data as ShopPaymentState);
+      } catch { /* transient network error — next tick retries */ }
+    };
+    const timer = setInterval(tick, live ? 6000 : 15000);
+    return () => { stop = true; clearInterval(timer); };
+  }, [paid, live, state.canPay, state.order.status, o, pt, terminalFailure]);
+
+  async function startPayment(e?: React.FormEvent<HTMLFormElement>) {
+    e?.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/public/shop/payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pt ? { o, pt } : { o }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error?.message ?? 'Could not start the payment. Please try again.');
+      }
+      window.location.assign(String(json.data.authorizationUrl));
+    } catch (err: any) {
+      setError(err?.message ?? 'Could not start the payment. Please try again.');
+      setBusy(false);
+    }
+  }
+
+  const btnCls = 'rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60';
+
+  return (
+    <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm" aria-live="polite">
+      {paid ? (
+        <>
+          <div aria-hidden className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500 text-xl font-bold text-white">✓</div>
+          <h2 className="mt-3 text-lg font-bold text-emerald-900">Payment received — thank you!</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Your payment of <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> verified
+            successfully and your order <span className="font-semibold tabular-nums">{state.order.number}</span> is
+            confirmed. Our team will prepare it and call you to arrange{' '}
+            {state.order.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}.
+          </p>
+        </>
+      ) : state.order.status === 'CANCELLED' ? (
+        <>
+          <h2 className="text-lg font-bold text-slate-800">This order was cancelled</h2>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Online payment is closed for it. Place a new order if you still want the items — or call us and we will help.
+          </p>
+        </>
+      ) : live ? (
+        <>
+          <div aria-hidden className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-emerald-200 border-t-emerald-600" />
+          <h2 className="mt-3 text-lg font-bold text-slate-800">Waiting for your payment…</h2>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Complete the payment of <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> on
+            Paystack's secure page. This page updates automatically — keep it open.
+          </p>
+          {state.attempt?.authorizationUrl ? (
+            <a href={state.attempt.authorizationUrl} className={`mt-4 inline-block ${btnCls}`}>
+              Back to the payment page
+            </a>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <h2 className="text-lg font-bold text-slate-800">
+            {terminalFailure ? 'The payment did not go through' : 'Pay online to confirm your order'}
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Amount due:{' '}
+            <span className="font-bold">{formatMoney(state.order.itemsTotal, symbol)}</span> — card or Mobile Money on
+            Paystack's secure page. Your order confirms itself the moment the payment verifies.
+          </p>
+          {terminalFailure && state.attempt?.failureReason ? (
+            <p className="mx-auto mt-2 max-w-md text-xs text-rose-700">{state.attempt.failureReason}</p>
+          ) : null}
+          <form method="post" action="/api/public/shop/payment" onSubmit={startPayment} className="mt-4">
+            <input type="hidden" name="o" value={o} />
+            {pt ? <input type="hidden" name="pt" value={pt} /> : null}
+            <button type="submit" disabled={busy || !state.canPay} className={btnCls}>
+              {busy ? 'Opening Paystack…' : terminalFailure ? 'Try paying again' : `Pay ${formatMoney(state.order.itemsTotal, symbol)} online`}
+            </button>
+          </form>
+          <p className="mt-2 text-xs text-slate-500">
+            Prefer to pay in person? No problem — our team will settle with you on{' '}
+            {state.order.fulfilment === 'DELIVERY' ? 'delivery' : 'collection'} when we call to confirm.
+          </p>
+        </>
+      )}
+      {error ? (
+        <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

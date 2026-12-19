@@ -103,6 +103,7 @@ type ShopOrderRow = {
   itemCount: number;
   createdAt: string;
   customerId: string | null;
+  paymentMethod: string;
   paymentStatus: string;
   branchName: string | null;
 };
@@ -131,12 +132,14 @@ type ShopOrderDetail = {
   cancelReason: string | null;
   paymentMethod: string;
   paymentStatus: string;
+  paidAt: string | null;
   createdAt: string;
   updatedAt: string;
   customer: { id: string; name: string; email: string } | null;
   branch: { id: string; name: string } | null;
   reservedUnits: number;
   reservations: { id: string; quantity: number; locationName: string | null; branchName: string | null }[];
+  payments: { id: string; reference: string; amount: number; status: string; providerStatus: string | null; channel: string | null; momoProvider: string | null; failureReason: string | null; verifySource: string | null; createdAt: string; paidAt: string | null }[];
   items: { id: string; name: string; slug: string | null; unitPrice: number; quantity: number; lineTotal: number }[];
   events: ShopOrderEventRow[];
 };
@@ -1086,7 +1089,16 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
     {
       key: 'status',
       header: 'Status',
-      render: (o) => <Badge2 tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge2>,
+      render: (o) => (
+        <div className="space-y-1">
+          <Badge2 tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge2>
+          {o.paymentMethod === 'PAYSTACK' ? (
+            <span className={`block text-[10px] font-semibold ${o.paymentStatus === 'PAID' ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {o.paymentStatus === 'PAID' ? 'Paid online' : 'Awaiting payment'}
+            </span>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'actions',
@@ -1236,8 +1248,10 @@ function OrderDetailDialog({
                 ) : (
                   <Badge2 tone="amber">COD · Pay on handover</Badge2>
                 )
+              ) : order.paymentStatus === 'PAID' ? (
+                <Badge2 tone="green">Paystack · Paid {order.paidAt ? `· ${formatDate(order.paidAt)}` : ''}</Badge2>
               ) : (
-                <Badge2 tone="slate">{order.paymentMethod} · {order.paymentStatus}</Badge2>
+                <Badge2 tone="amber">Paystack · Awaiting online payment</Badge2>
               )}
               {order.reservedUnits > 0 ? (
                 <Badge2 tone="sky">Stock reserved: {order.reservedUnits} unit{order.reservedUnits === 1 ? '' : 's'}</Badge2>
@@ -1257,7 +1271,7 @@ function OrderDetailDialog({
                 )}
                 {order.status === 'READY' && (
                   <Button size="sm" disabled={busy} onClick={() => transition('COMPLETED', order.fulfilment === 'PICKUP' ? 'Collected by customer' : 'Delivered')}>
-                    <ClipboardList className="h-4 w-4" /> Complete — paid &amp; handed over
+                    <ClipboardList className="h-4 w-4" /> {order.paymentMethod === 'PAYSTACK' ? 'Complete — handed over (paid online)' : 'Complete — paid & handed over'}
                   </Button>
                 )}
                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => setCancelOpen((v) => !v)}>
@@ -1341,6 +1355,30 @@ function OrderDetailDialog({
             </div>
           </div>
 
+          {/* gateway attempts (Stage 5) */}
+          {order.payments.length > 0 ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                Online payment attempts ({order.payments.length})
+              </p>
+              <ul className="mt-1.5 space-y-1.5 text-xs text-emerald-900/80">
+                {order.payments.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px]">{p.reference}</span>
+                    <span className="flex items-center gap-2">
+                      <Money minor={p.amount} />
+                      <Badge2 tone={p.status === 'successful' ? 'green' : p.status === 'pending' || p.status === 'processing' ? 'amber' : 'slate'}>{p.status}</Badge2>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-900/60">
+                Hosted Paystack checkout, server-verified. A live attempt blocks cancellation; delayed webhooks recover from
+                Sales → Online Payments → Reconcile pending. Refunds stay gateway-level (Online Payments).
+              </p>
+            </div>
+          ) : null}
+
           {/* reservations — where the held stock sits (Stage 4) */}
           {order.reservations.length > 0 ? (
             <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3">
@@ -1398,8 +1436,9 @@ function OrderDetailDialog({
               </table>
             </div>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Completing this order records COD settlement and moves the reserved stock out through the same ledger POS
-              sales use. Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone rates.
+              {order.paymentMethod === 'PAYSTACK'
+                ? 'Completing this order converts the reserved stock into a real SALE movement through the same ledger POS sales use — the money already arrived online. Delivery fees (when chosen) are arranged on the call — Stage 6 adds zone rates.'
+                : 'Completing this order records COD settlement and moves the reserved stock out through the same ledger POS sales use. Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone rates.'}
             </p>
           </div>
 
@@ -1415,7 +1454,13 @@ function OrderDetailDialog({
                     <span className="ml-2 font-normal text-muted-foreground">{formatDate(ev.createdAt)}</span>
                   </p>
                   <p className="text-muted-foreground">
-                    {ev.user ? `by ${ev.user.name}` : 'placed by the customer'}
+                    {ev.user
+                      ? `by ${ev.user.name}`
+                      : ev.note?.startsWith('Payment received')
+                        ? 'automatically — gateway-verified'
+                        : ev.note?.startsWith('Reservation expired')
+                          ? 'automatic expiry'
+                          : 'placed by the customer'}
                     {ev.note ? ` — ${ev.note}` : ''}
                   </p>
                 </li>

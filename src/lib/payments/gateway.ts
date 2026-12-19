@@ -2,15 +2,21 @@
 // verified payment state machine, and atomic sale completion.
 // Developed and Powered by KINGTECH PLC.
 //
+// Stage 5: the SAME state machine now also settles ONLINE-SHOP orders
+// (GatewayPayment.shopOrderId) — finalizeShopOrderPayment is the sibling of
+// finalizeGatewaySale and reuses its invariants verbatim: exactly-once
+// claim, full provider re-verification, honest races surfaced loudly.
+//
 // INVARIANTS (binding):
-//  1. The gateway amount is ALWAYS the total of the server-created sale —
-//     never a browser-submitted amount.
+//  1. The gateway amount is ALWAYS the total of the server-created sale or
+//     shop order — never a browser-submitted amount.
 //  2. A sale completes (and stock moves) ONLY through finalizeGatewaySale,
-//     which runs inside ONE database transaction guarded by an atomic status
-//     claim (updateMany where status IN pending/processing). Duplicate webhooks,
-//     duplicate polls and races can never double-complete a sale, create a
-//     duplicate payment or move stock twice.
-//  3. A webhook NEVER completes a sale on its own: every charge.success is
+//     and a shop order settles ONLY through finalizeShopOrderPayment — both
+//     run inside ONE database transaction guarded by an atomic status claim
+//     (updateMany where status IN pending/processing). Duplicate webhooks,
+//     duplicate polls and races can never double-complete, duplicate a
+//     payment or move stock twice.
+//  3. A webhook NEVER completes anything by itself: every charge.success is
 //     re-verified server-side against Paystack's verify API (amount, currency,
 //     reference and status all must match) before finalization.
 //  4. Network failures reaching Paystack are NEVER mapped to payment failure —
@@ -25,6 +31,8 @@ import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
 import { resolveStorefront } from '@/lib/storefront';
 import { categoryClosure } from '@/lib/categories';
 import { verifyTransaction, MOMO_PROVIDERS, type MomoProvider } from '@/lib/paystack';
+import { notify } from '@/lib/notifications';
+import { sendEmail, emailEnvelope, smtpConfigured } from '@/lib/email';
 import type { SessionUser } from '@/lib/auth';
 
 export const GATEWAY_PENDING_STATUSES = ['pending', 'processing'] as const;
@@ -270,6 +278,10 @@ export async function finalizeGatewaySale(
 
     const gp = await tx.gatewayPayment.findUnique({ where: { id: payment.id }, include: { sale: true } });
     if (!gp) throw new ApiError(500, 'PAYMENT_GONE', 'Gateway payment vanished.');
+    // Stage 5 dispatch guarantee: this finalize only ever receives sale attempts
+    // (shop attempts route to finalizeShopOrderPayment) — enforce it, because a
+    // null saleId here would mean a routing bug, not a data state.
+    if (!gp.saleId) throw new ApiError(500, 'NOT_A_SALE_ATTEMPT', 'This attempt does not belong to a POS sale.');
     const sale = await tx.sale.findUnique({ where: { id: gp.saleId }, include: { lines: true } });
     if (!sale) throw new ApiError(500, 'SALE_GONE', 'Sale vanished.');
     if (sale.status !== 'PENDING_PAYMENT') {
@@ -445,6 +457,176 @@ export async function finalizeGatewaySale(
 }
 
 // ---------------------------------------------------------------------------
+// FINALIZE — settle a VERIFIED gateway payment against an online-shop order
+// (Stage 5). Exactly-once via the same atomic claim as finalizeGatewaySale.
+// Payment-status-driven fulfilment: a PENDING order auto-CONFIRMS; a
+// CANCELLED/COMPLETED race is surfaced loudly (money arrived — refund review),
+// never silently absorbed. Stock never moves here: Stage 4 reservations
+// already hold the goods; COMPLETED converts them through the shared ledger.
+// ---------------------------------------------------------------------------
+export async function finalizeShopOrderPayment(
+  payment: { id: string; amount: number; reference: string; channel: string | null; orgId: string },
+  verified: { channel?: string | null; providerRef?: string | null; paidAt?: string | null; source: string },
+) {
+  const methodLabel = channelDisplayLabel(verified.channel ?? payment.channel);
+
+  const result = await db.$transaction(async (tx) => {
+    // ---- Atomic claim: only one caller ever transitions pending → successful ----
+    const claim = await tx.gatewayPayment.updateMany({
+      where: { id: payment.id, status: { in: [...GATEWAY_PENDING_STATUSES] } },
+      data: {
+        status: 'successful',
+        channel: verified.channel ?? payment.channel,
+        providerRef: verified.providerRef ?? undefined,
+        paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date(),
+        verifiedAt: new Date(),
+        verifySource: verified.source,
+        failureReason: null,
+      },
+    });
+    if (claim.count === 0) {
+      const current = await tx.gatewayPayment.findUnique({ where: { id: payment.id } });
+      return { alreadyFinal: true, order: null as any, payment: current, cancelledRace: false };
+    }
+
+    const gp = await tx.gatewayPayment.findUnique({ where: { id: payment.id }, include: { shopOrder: true } });
+    if (!gp || !gp.shopOrder) {
+      // The attempt existed without its order — an integrity incident.
+      await tx.notification.create({
+        data: {
+          orgId: payment.orgId, title: 'Gateway payment needs review',
+          body: `Payment ${payment.reference} was verified but its online order is missing. Review it in Online Payments.`,
+          type: 'CRITICAL',
+        },
+      });
+      return { alreadyFinal: true, order: null, payment: gp, cancelledRace: false };
+    }
+    const order = gp.shopOrder;
+    const amountGhs = (gp.amount / 100).toFixed(2);
+    const payNote = `Payment received online — GH₵ ${amountGhs} via ${methodLabel} (ref ${gp.reference}).`;
+
+    // ---- CANCELLED / auto-expired while the money was in flight ----
+    // (staff cancel is blocked while an attempt is live, but the expiry sweep
+    // and the webhook can still race). Money was taken — record it honestly
+    // and demand a human refund decision. Never silently re-open the order.
+    if (order.status === 'CANCELLED' || order.status === 'COMPLETED') {
+      const cancelled = order.status === 'CANCELLED';
+      await tx.shopOrder.update({
+        where: { id: order.id },
+        data: { paymentStatus: 'PAID', paidAt: new Date() },
+      });
+      await tx.shopOrderEvent.create({
+        data: {
+          orderId: order.id, fromStatus: null, toStatus: order.status,
+          note: `${payNote} The order was already ${order.status} when the payment verified — needs review (refund or handover).`,
+        },
+      });
+      await tx.gatewayPayment.update({ where: { id: gp.id }, data: { failureReason: cancelled ? 'ORDER_CANCELLED_ON_SUCCESS' : 'ORDER_COMPLETED_ON_SUCCESS' } });
+      await tx.notification.create({
+        data: {
+          orgId: order.orgId, title: 'Gateway payment arrived on a settled order',
+          body: `Payment ${gp.reference} (GH₵ ${amountGhs}) verified for order ${order.number}, which is already ${order.status}. Review it in Online Payments — refund via Paystack if the goods were not delivered.`,
+          type: 'CRITICAL',
+        },
+      });
+      return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: true };
+    }
+
+    // ---- Payment-status-driven fulfilment: PENDING → CONFIRMED atomically.
+    // A lost race with the auto-expiry sweep re-reads below and lands in the
+    // CANCELLED branch on the retry path — never two writes.
+    const confirmed = await tx.shopOrder.updateMany({
+      where: { id: order.id, status: 'PENDING' },
+      data: { status: 'CONFIRMED', paymentStatus: 'PAID', paidAt: new Date() },
+    });
+
+    if (confirmed.count === 1) {
+      await tx.shopOrderEvent.create({
+        data: {
+          orderId: order.id, fromStatus: 'PENDING', toStatus: 'CONFIRMED',
+          note: `${payNote} Order confirmed automatically.`,
+        },
+      });
+      return { alreadyFinal: false, order: { ...order, status: 'CONFIRMED', paymentStatus: 'PAID' }, payment: gp, cancelledRace: false };
+    }
+
+    // Already CONFIRMED/READY (staff confirmed by phone before the money
+    // landed) — the payment settles the money side; the status stays.
+    await tx.shopOrder.update({
+      where: { id: order.id },
+      data: { paymentStatus: 'PAID', paidAt: new Date() },
+    });
+    await tx.shopOrderEvent.create({
+      data: {
+        orderId: order.id, fromStatus: null, toStatus: order.status,
+        note: `${payNote} Payment settled after our team confirmed — thank the customer on the call.`,
+      },
+    });
+    return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: false };
+  }, { timeout: 30000 });
+
+  if (result.alreadyFinal) return result;
+
+  await audit({
+    orgId: payment.orgId,
+    action: 'payment.gateway.shop_completed',
+    entityType: 'GatewayPayment',
+    entityId: payment.id,
+    meta: {
+      reference: payment.reference,
+      orderNumber: result.order?.number,
+      amount: payment.amount,
+      method: methodLabel,
+      source: verified.source,
+      race: result.cancelledRace ? 'order-settled-before-payment' : undefined,
+    },
+  });
+
+  if (!result.cancelledRace && result.order) {
+    const o = result.order;
+    const amountGhs = (payment.amount / 100).toFixed(2);
+    // Staff notification (in-app + email per the admin-configured methods).
+    await notify({
+      orgId: o.orgId,
+      event: 'ORDER_PAID',
+      title: `Payment received — order ${o.number}`,
+      body: `GH₵ ${amountGhs} was paid online (${methodLabel}, ref ${payment.reference}) for order ${o.number} — ${o.customerName}. The order confirmed automatically; prepare it for ${o.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}. See Online Shop → Orders.`,
+      link: '#ecommerce',
+      dedupKey: `payment:${payment.reference}`,
+    });
+    // Best-effort customer receipt — the HONEST SMTP boundary from Stage 4
+    // applies: nothing is sent (and nothing pretends to be) without SMTP_*.
+    const email = o.customerEmail?.trim();
+    if (email && smtpConfigured()) {
+      const org = await db.organization.findUnique({ where: { id: o.orgId }, select: { name: true, currencySymbol: true } });
+      const symbol = org?.currencySymbol || 'GH₵';
+      await sendEmail({
+        to: [email],
+        subject: `Payment received — order ${o.number}`,
+        text: `We received your payment of ${symbol} ${amountGhs} for order ${o.number} (reference ${payment.reference}, ${methodLabel}). Our team will prepare your order and call ${o.customerPhone} to arrange ${o.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}. Thank you for shopping with us.`,
+        html: emailEnvelope(org?.name ?? 'Repent Enterprise', `Payment received — order ${o.number}`, `
+          <p>We received your payment of <strong>${symbol} ${amountGhs}</strong> for order <strong>${o.number}</strong>.</p>
+          <p>Reference: <code>${payment.reference}</code> &middot; Method: ${methodLabel}</p>
+          <p>Our team will prepare your order and call <strong>${o.customerPhone}</strong> to arrange ${o.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}.</p>
+          <p>Thank you for shopping with us.</p>`),
+      }).catch(() => null);
+    }
+  }
+
+  return result;
+}
+
+/** Human label for a Paystack channel (receipts, notes, notifications). */
+export function channelDisplayLabel(channel: string | null): string {
+  if (channel === 'mobile_money') return 'Mobile Money';
+  if (channel === 'card') return 'Card';
+  if (channel === 'bank' || channel === 'bank_transfer' || channel === 'bank_transfer_financial') return 'Bank transfer';
+  if (channel === 'ussd') return 'USSD';
+  if (channel === 'qr') return 'QR';
+  return channel ? channel.replace(/_/g, ' ') : 'Paystack';
+}
+
+// ---------------------------------------------------------------------------
 // VERIFIED STATE MACHINE — Paystack verify → our status. The single path for
 // webhook handling, POS polling, redirect returns and admin reconciliation.
 // ---------------------------------------------------------------------------
@@ -457,7 +639,7 @@ export type SyncOutcome = {
 };
 
 export async function syncGatewayPayment(
-  gp: { id: string; reference: string; amount: number; currency: string; status: string; expiresAt: Date; saleId: string; orgId: string; createdAt: Date },
+  gp: { id: string; reference: string; amount: number; currency: string; status: string; expiresAt: Date; saleId: string | null; shopOrderId: string | null; orgId: string; createdAt: Date },
   source: 'webhook' | 'poll' | 'redirect' | 'reconcile' | 'admin',
 ): Promise<SyncOutcome> {
   // Terminal states never re-sync.
@@ -538,7 +720,15 @@ export async function syncGatewayPayment(
       await markTerminal(gp.id, 'failed', 'REFERENCE_MISMATCH', source, tx);
       return { status: 'failed', mismatch: true, reason: 'REFERENCE_MISMATCH' };
     }
-    // All checks pass → exactly-once completion.
+    // All checks pass → exactly-once completion. POS sales and online-shop
+    // orders share the verification; only the settlement differs.
+    if (gp.shopOrderId) {
+      const fin = await finalizeShopOrderPayment(
+        { id: gp.id, amount: gp.amount, reference: gp.reference, channel: tx.channel, orgId: gp.orgId },
+        { channel: tx.channel, providerRef: tx.providerRef, paidAt: tx.paidAt, source },
+      );
+      return { status: 'successful', completed: !fin.alreadyFinal };
+    }
     const fin = await finalizeGatewaySale(
       { id: gp.id, amount: gp.amount, reference: gp.reference, channel: tx.channel, createdBy: null },
       { channel: tx.channel, providerRef: tx.providerRef, paidAt: tx.paidAt, source },

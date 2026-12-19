@@ -161,7 +161,7 @@ export default async function ShopCartPage() {
                 )}
                 <p className="mt-3 text-center text-[11px] leading-relaxed text-slate-500">
                   Placing your order reserves your items while our team calls you to confirm. Pay on pickup or on
-                  delivery — no online payment yet.
+                  delivery — or online with card or Mobile Money at checkout when available.
                 </p>
               </div>
             </aside>

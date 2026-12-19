@@ -16,7 +16,7 @@ import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
 import { sendEmail, emailEnvelope, smtpConfigured, smtpFromAddress } from '@/lib/email';
 
-export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER'] as const;
+export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER', 'ORDER_PAID'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export type EventMethods = { inApp: boolean; email: boolean };
@@ -47,6 +47,11 @@ export const EVENT_META: Record<NotificationEvent, { label: string; type: string
     type: 'INFO',
     description: 'A customer places an order on the public storefront (Stage 3 order queue).',
   },
+  ORDER_PAID: {
+    label: 'Online payment received',
+    type: 'INFO',
+    description: 'A customer pays for a shop order online (Paystack) — the order confirms automatically. Deduplicated per payment reference.',
+  },
 };
 
 export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
@@ -55,6 +60,7 @@ export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
   ANNOUNCEMENT: { inApp: true, email: false },
   TEST: { inApp: true, email: true },
   NEW_ORDER: { inApp: true, email: false },
+  ORDER_PAID: { inApp: true, email: false },
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

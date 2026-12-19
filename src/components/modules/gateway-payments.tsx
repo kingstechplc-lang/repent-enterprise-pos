@@ -51,6 +51,8 @@ type PaymentRow = {
   duplicateEvents: number;
   rawSnapshot: string | null;
   sale: { id: string; code: string; status: string; customer: string | null; cashier: string; branch: string } | null;
+  // Stage 5: online-shop attempts collect for an order instead of a POS sale.
+  shopOrder: { number: string; status: string; customer: string; fulfilment: string } | null;
   refunds: RefundRow[];
 };
 
@@ -196,7 +198,11 @@ export default function GatewayPaymentsModule() {
         <div className="min-w-0">
           <p className="truncate font-mono text-xs font-semibold">{row.reference}</p>
           <p className="text-[11px] text-muted-foreground">
-            {row.sale ? <>{row.sale.code} · {row.sale.cashier}</> : '—'}
+            {row.sale
+              ? <>{row.sale.code} · {row.sale.cashier}</>
+              : row.shopOrder
+                ? <>Shop order {row.shopOrder.number} · {row.shopOrder.customer}</>
+                : '—'}
           </p>
         </div>
       ),
@@ -269,7 +275,7 @@ export default function GatewayPaymentsModule() {
     <div className="mx-auto max-w-7xl space-y-4">
       <PageHeader
         title="Online Payments"
-        description="Paystack gateway transactions — MTN MoMo, Telecel Cash, AirtelTigo Money and card checkout, server-verified before any sale completes."
+        description="Paystack gateway transactions — POS MoMo & card checkout plus online-shop orders, server-verified before anything completes."
         actions={
           <>
             <Button variant="outline" onClick={() => void load()}>
@@ -316,7 +322,7 @@ export default function GatewayPaymentsModule() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input
           value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }}
-          placeholder="Search reference, sale code or phone…" className="sm:max-w-xs"
+          placeholder="Search reference, sale/order code or phone…" className="sm:max-w-xs"
           aria-label="Search payments"
         />
         <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>
@@ -355,7 +361,11 @@ export default function GatewayPaymentsModule() {
                 <div className="min-w-0">
                   <p className="font-mono text-sm font-semibold">{detail.reference}</p>
                   <p className="text-xs text-muted-foreground">
-                    {detail.sale ? <>Sale {detail.sale.code} · {detail.sale.cashier} · {detail.sale.branch} · customer {detail.sale.customer ?? 'walk-in'}</> : 'No linked sale'}
+                    {detail.sale
+                      ? <>Sale {detail.sale.code} · {detail.sale.cashier} · {detail.sale.branch} · customer {detail.sale.customer ?? 'walk-in'}</>
+                      : detail.shopOrder
+                        ? <>Shop order {detail.shopOrder.number} · {detail.shopOrder.customer} · {detail.shopOrder.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'} · {detail.shopOrder.status}</>
+                        : 'No linked sale or order'}
                   </p>
                 </div>
                 <Badge2 tone={STATUS_TONE[detail.status] ?? 'slate'}><StatusIcon status={detail.status} />{detail.status}</Badge2>
@@ -445,7 +455,7 @@ export default function GatewayPaymentsModule() {
               <div>
                 <h2 className="text-base font-semibold">Refund this payment</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {refundTarget.reference} · {refundTarget.sale?.code ?? 'no linked sale'} · collected <Money minor={refundTarget.amount} />.
+                  {refundTarget.reference} · {refundTarget.sale?.code ?? (refundTarget.shopOrder ? `shop order ${refundTarget.shopOrder.number}` : 'no linked sale')} · collected <Money minor={refundTarget.amount} />.
                   The refund is requested at Paystack and recorded as PENDING — it is only marked processed when Paystack confirms it.
                 </p>
               </div>

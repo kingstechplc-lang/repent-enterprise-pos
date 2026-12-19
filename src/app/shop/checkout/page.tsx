@@ -1,8 +1,10 @@
-// Repent Enterprise — storefront checkout page (e-commerce Stages 3–4).
+// Repent Enterprise — storefront checkout page (e-commerce Stages 3–5).
 // Developed and Powered by KINGTECH PLC.
 //
 // The Stage 4 conversion: server-priced + RESERVED placement with the honest
-// COD contract (pay on pickup / cash on delivery — online payment is Stage 5).
+// COD contract (pay on pickup / cash on delivery). Stage 5 adds ONLINE
+// PAYMENT — offered ONLY when the Paystack gateway is actually configured
+// (the page imports the server-only flag; a dead option is never shown).
 // The customer confirms contact details + fulfilment (pickup at a chosen
 // branch, or delivery to a typed or saved address); placing RESERVES real
 // stock for SHOP_RESERVATION_HOURS. Signed-in customers get prefilled
@@ -16,6 +18,7 @@ import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { listShopCustomerAddresses, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
+import { paystackConfigured } from '@/lib/paystack';
 import { formatMoney } from '@/lib/money';
 import { Breadcrumbs, ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../_lib';
 import { PlaceOrderForm } from '../client-islands';
@@ -61,6 +64,8 @@ export default async function ShopCheckoutPage({
   const symbol = org.currencySymbol || 'GH₵';
   const purchasable = cart.lines.filter((l) => l.available);
   const blocked = cart.itemCount === 0 || purchasable.length === 0;
+  // Honest flag: online payment appears ONLY when the gateway is configured.
+  const onlinePayments = paystackConfigured();
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -77,8 +82,9 @@ export default async function ShopCheckoutPage({
         <h1 className="mt-4 text-2xl font-bold sm:text-3xl">Place your order</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
           Tell us how to reach you — our team calls to confirm your order and arrange pickup or delivery. Placing your
-          order <span className="font-semibold">reserves your items</span> for {reservationTtlHours()} hours and payment
-          is settled when you collect or on delivery.
+          order <span className="font-semibold">reserves your items</span> for {reservationTtlHours()} hours
+          {onlinePayments ? ' — pay online now with card or Mobile Money, or settle when you collect or on delivery.'
+            : ' and payment is settled when you collect or on delivery.'}
         </p>
 
         {formError ? (
@@ -131,6 +137,7 @@ export default async function ShopCheckoutPage({
                   phone: a.phone,
                 }))}
                 reservationHours={reservationTtlHours()}
+                onlinePayments={onlinePayments}
               />
             </section>
 

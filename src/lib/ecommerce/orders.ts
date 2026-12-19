@@ -24,6 +24,8 @@ import { ApiError, audit } from '@/lib/api';
 import { nextCode, CODE_PREFIX } from '@/lib/numbering';
 import { Prisma } from '@prisma/client';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
+import { paystackConfigured } from '@/lib/paystack';
+import { mintPaymentToken } from '@/lib/ecommerce/payments';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
@@ -109,6 +111,9 @@ export type PlacedOrder = {
   itemsTotal: number;
   itemCount: number;
   branchName: string | null;
+  paymentMethod: 'COD' | 'PAYSTACK';
+  /** RAW payment token (PAYSTACK only) — returned ONCE for the thank-you URL (?pt=); only its sha256 is stored. */
+  paymentToken: string | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -319,9 +324,18 @@ export async function placeOrderFromCart(
   orgId: string,
   cartId: string,
   rawInput: PlaceOrderInput,
-  opts: { customerId?: string | null; branchId?: string | null } = {}
+  opts: { customerId?: string | null; branchId?: string | null; paymentMethod?: 'COD' | 'PAYSTACK' } = {}
 ): Promise<PlacedOrder> {
   const input = validatePlaceOrderInput(rawInput);
+
+  // Stage 5: PAYSTACK placement requires the gateway to be configured — the
+  // honest refusal keeps the form (which hides the option) from being the
+  // only line of defense.
+  const paymentMethod: 'COD' | 'PAYSTACK' = opts.paymentMethod === 'PAYSTACK' ? 'PAYSTACK' : 'COD';
+  if (paymentMethod === 'PAYSTACK' && !paystackConfigured()) {
+    throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'Online payment is not available right now. Please choose pay on collection or delivery.');
+  }
+  const payment = paymentMethod === 'PAYSTACK' ? mintPaymentToken() : null;
 
   // PICKUP requires a real, active branch of THIS org (the pickup shop).
   let branch: { id: string; name: string } | null = null;
@@ -426,8 +440,9 @@ export async function placeOrderFromCart(
         itemCount,
         customerId: opts.customerId ?? null,
         branchId: branch?.id ?? null,
-        paymentMethod: 'COD',
+        paymentMethod,
         paymentStatus: 'UNPAID',
+        paymentToken: payment?.tokenHash ?? null,
       },
       select: { id: true, number: true },
     });
@@ -510,7 +525,7 @@ export async function placeOrderFromCart(
       itemCount,
       customerId: opts.customerId ?? undefined,
       branchId: branch?.id ?? undefined,
-      paymentMethod: 'COD',
+      paymentMethod,
     },
   });
 
@@ -522,6 +537,8 @@ export async function placeOrderFromCart(
     itemsTotal,
     itemCount,
     branchName: branch?.name ?? null,
+    paymentMethod,
+    paymentToken: payment?.raw ?? null,
   };
 }
 
@@ -571,6 +588,7 @@ export async function listShopOrders(
         itemCount: true,
         createdAt: true,
         customerId: true,
+        paymentMethod: true,
         paymentStatus: true,
         branch: { select: { name: true } },
       },
@@ -610,6 +628,7 @@ export async function getShopOrder(orgId: string, id: string) {
       cancelReason: true,
       paymentMethod: true,
       paymentStatus: true,
+      paidAt: true,
       createdAt: true,
       updatedAt: true,
       customer: { select: { id: true, name: true, email: true } },
@@ -645,6 +664,25 @@ export async function getShopOrder(orgId: string, id: string) {
     },
   });
 
+  // Stage 5: gateway attempts that collected (or tried to collect) this order.
+  const payments = await db.gatewayPayment.findMany({
+    where: { shopOrderId: order.id },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      reference: true,
+      amount: true,
+      status: true,
+      providerStatus: true,
+      channel: true,
+      momoProvider: true,
+      failureReason: true,
+      verifySource: true,
+      createdAt: true,
+      paidAt: true,
+    },
+  });
+
   return {
     ...order,
     reservedUnits: reservations.reduce((n, r) => n + r.quantity, 0),
@@ -654,6 +692,7 @@ export async function getShopOrder(orgId: string, id: string) {
       locationName: r.location?.name ?? null,
       branchName: r.location?.branch?.name ?? null,
     })),
+    payments,
   };
 }
 
@@ -673,7 +712,7 @@ export async function transitionShopOrder(
 
   const order = await db.shopOrder.findFirst({
     where: { id, orgId },
-    select: { id: true, number: true, status: true },
+    select: { id: true, number: true, status: true, paymentMethod: true, paymentStatus: true },
   });
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
 
@@ -682,10 +721,26 @@ export async function transitionShopOrder(
   if (!TRANSITIONS[from].includes(toStatus)) {
     throw new ApiError(400, 'INVALID_TRANSITION', `An order cannot move from ${from} to ${toStatus}.`);
   }
+  const completing = toStatus === 'COMPLETED';
   if (toStatus === 'CANCELLED') {
     const reason = cancelReason?.trim() ?? '';
     if (reason.length < 3 || reason.length > 300) {
       throw new ApiError(400, 'CANCEL_REASON_REQUIRED', 'A cancellation reason (3–300 characters) is required — the customer may ask why.');
+    }
+    // Stage 5: never cancel under a live gateway attempt — a late verified
+    // payment must not land on a cancelled order. Attempts die on their own
+    // within 30 minutes (or Reconcile closes them); cancelling stays possible
+    // immediately after.
+    const liveAttempt = await db.gatewayPayment.findFirst({
+      where: { shopOrderId: id, status: { in: ['pending', 'processing'] } },
+      select: { reference: true },
+    });
+    if (liveAttempt) {
+      throw new ApiError(
+        409,
+        'PAYMENT_ATTEMPT_ACTIVE',
+        `A Paystack payment (${liveAttempt.reference}) is still in progress on this order. Wait for it to complete or expire, then cancel — so a late payment can never land on a cancelled order.`
+      );
     }
     await db.$transaction(async (tx) => {
       await tx.shopOrder.update({ where: { id }, data: { status: toStatus, cancelReason: reason } });
@@ -696,14 +751,24 @@ export async function transitionShopOrder(
     });
   } else {
     const cleanNote = note?.trim() ? note.trim().slice(0, 300) : null;
+    // Stage 5: completing a PAYSTACK order asserts the money arrived through
+    // the verified gateway — an UNPAID online order cannot be completed by
+    // hand (wait for the payment, or cancel). COD completion keeps asserting
+    // settlement at handover (paymentStatus PAID) exactly as in Stage 4.
+    if (completing && order.paymentMethod === 'PAYSTACK' && order.paymentStatus !== 'PAID') {
+      throw new ApiError(
+        409,
+        'PAYMENT_NOT_RECEIVED',
+        'The online payment for this order has not been verified yet. Complete it after the payment lands (Online Payments → Re-verify recovers a delayed webhook), or cancel it.'
+      );
+    }
     await db.$transaction(async (tx) => {
       // COMPLETED on a COD order asserts settlement at handover — cash was
       // collected (or the goods were paid for in the agreed way). Stock
       // reservations become real SALE movements in the same transaction.
-      const completing = toStatus === 'COMPLETED';
       await tx.shopOrder.update({
         where: { id },
-        data: { status: toStatus, ...(completing ? { paymentStatus: 'PAID' } : {}) },
+        data: { status: toStatus, ...(completing && order.paymentMethod === 'COD' ? { paymentStatus: 'PAID' } : {}) },
       });
       if (completing) {
         await consumeReservations(tx, { id, number: order.number }, orgId, userId);
@@ -720,7 +785,7 @@ export async function transitionShopOrder(
     action: 'ecommerce.order.status',
     entityType: 'ShopOrder',
     entityId: id,
-    meta: { number: order.number, from, to: toStatus, cancelReason: cancelReason?.trim() || undefined, paymentStatus: toStatus === 'COMPLETED' ? 'PAID' : undefined },
+    meta: { number: order.number, from, to: toStatus, cancelReason: cancelReason?.trim() || undefined, paymentStatus: completing && order.paymentMethod === 'COD' ? 'PAID' : undefined },
   });
 
   return getShopOrder(orgId, id);

@@ -14,7 +14,9 @@ import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { formatMoney } from '@/lib/money';
 import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
+import { findAccountShopOrderForPayment, getPublicPaymentState } from '@/lib/ecommerce/payments';
 import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../_lib';
+import { ShopPaymentPanel, type ShopPaymentState } from '../../../client-islands';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +61,21 @@ export default async function CustomerOrderPage({
   const order = await getShopCustomerOrder(org.id, customer.id, decodeURIComponent(number)).catch(() => null);
   const symbol = org.currencySymbol || 'GH₵';
 
+  // Stage 5: the payment panel for this customer's OWN online order — the
+  // shop session IS the authorization here (no token needed).
+  let paymentState: ShopPaymentState | null = null;
+  if (order && order.paymentMethod === 'PAYSTACK') {
+    const payable = await findAccountShopOrderForPayment(org.id, customer.id, order.number).catch(() => null);
+    const state = payable ? await getPublicPaymentState(payable).catch(() => null) : null;
+    if (state) {
+      // Dates become strings across the RSC boundary — the client type says so.
+      paymentState = {
+        ...state,
+        attempt: state.attempt ? { ...state.attempt, expiresAt: String(state.attempt.expiresAt) } : null,
+      };
+    }
+  }
+
   return (
     <div className="flex min-h-dvh flex-col">
       <ShopHeader org={org} categories={[]} prefix={prefix} cartCount={0} />
@@ -89,9 +106,16 @@ export default async function CustomerOrderPage({
                   Placed {new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </p>
               </div>
-              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${STATUS_BADGE[order.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                {STATUS_LABEL[order.status] ?? order.status}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-full border px-3 py-1 text-xs font-bold ${STATUS_BADGE[order.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                  {STATUS_LABEL[order.status] ?? order.status}
+                </span>
+                {order.paymentMethod === 'PAYSTACK' ? (
+                  <span className={`rounded-full border px-3 py-1 text-xs font-bold ${order.paymentStatus === 'PAID' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
+                    {order.paymentStatus === 'PAID' ? 'Paid online' : 'Online payment'}
+                  </span>
+                ) : null}
+              </div>
             </div>
 
             {order.status === 'CANCELLED' && order.cancelReason ? (
@@ -120,10 +144,14 @@ export default async function CustomerOrderPage({
                 <span className="tabular-nums text-emerald-700">{formatMoney(order.itemsTotal, symbol)}</span>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Payment is settled when you collect or on delivery — no online payment yet.{' '}
+                {order.paymentMethod === 'PAYSTACK'
+                  ? order.paymentStatus === 'PAID'
+                    ? 'Paid online — nothing more to pay. '
+                    : 'Pay online from the panel below — the order confirms itself when the payment verifies. '
+                    : 'Payment is settled when you collect or on delivery. '}
                 {order.fulfilment === 'DELIVERY'
                   ? 'Delivery fees are quoted on the confirmation call.'
-                  : 'Nothing more to pay online.'}
+                  : ''}
               </p>
             </div>
 
@@ -148,7 +176,13 @@ export default async function CustomerOrderPage({
                     <li>Your items stay reserved for {reservationTtlHours()} hours pending confirmation.</li>
                   ) : null}
                   <li>We prepare your order and let you know it is ready.</li>
-                  <li>You collect and pay — or pay on delivery.</li>
+                  {order.paymentMethod === 'PAYSTACK' ? (
+                    order.paymentStatus === 'PAID'
+                      ? <li>You collect your order — it is already paid online.</li>
+                      : <li>Pay online below — the order confirms itself the moment the payment verifies.</li>
+                  ) : (
+                    <li>You collect and pay — or pay on delivery.</li>
+                  )}
                 </ol>
               </div>
             </div>
@@ -170,6 +204,10 @@ export default async function CustomerOrderPage({
                 ))}
               </ol>
             </div>
+
+            {paymentState ? (
+              <ShopPaymentPanel o={order.number} pt={null} symbol={symbol} initial={paymentState} />
+            ) : null}
           </div>
         )}
       </main>

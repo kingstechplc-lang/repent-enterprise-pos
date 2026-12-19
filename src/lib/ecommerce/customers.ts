@@ -524,6 +524,7 @@ export async function getShopCustomerOrder(
     select: {
       id: true, number: true, status: true, fulfilment: true, address: true, note: true,
       itemsTotal: true, itemCount: true, cancelReason: true, createdAt: true,
+      paymentMethod: true, paymentStatus: true, paidAt: true,
       items: { orderBy: { name: 'asc' }, select: { id: true, name: true, unitPrice: true, quantity: true, lineTotal: true } },
       events: { orderBy: { createdAt: 'asc' }, select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true } },
     },

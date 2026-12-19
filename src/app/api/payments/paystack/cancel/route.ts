@@ -24,29 +24,41 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
   // ---- Cancel one attempt by reference ----
   if (input.reference) {
-    const gp = await db.gatewayPayment.findFirst({ where: { reference: input.reference, OR: [{ orgId }, { sale: { orgId } }] }, include: { sale: true } });
+    const gp = await db.gatewayPayment.findFirst({
+      where: { reference: input.reference, OR: [{ orgId }, { sale: { orgId } }] },
+      include: { sale: true, shopOrder: { select: { number: true } } },
+    });
     if (!gp) throw new ApiError(404, 'PAYMENT_NOT_FOUND', 'Payment attempt not found.');
     if (GATEWAY_PENDING_STATUSES.includes(gp.status as any)) {
       // Only cancel while provably un-paid at the provider; a late charge.success
       // webhook / reconcile will surface any payment that sneaks in after.
       const claim = await db.gatewayPayment.updateMany({
         where: { id: gp.id, status: { in: [...GATEWAY_PENDING_STATUSES] } },
-        data: { status: 'cancelled', failureReason: 'Cancelled by cashier', verifySource: 'cashier', lastCheckedAt: new Date() },
+        data: { status: 'cancelled', failureReason: 'Cancelled at the till', verifySource: 'cashier', lastCheckedAt: new Date() },
       });
       if (claim.count > 0) {
         await audit({
           orgId, branchId: gp.branchId, userId: ctx.user.id,
           action: 'payment.gateway.cancelled', entityType: 'GatewayPayment', entityId: gp.id,
-          meta: { reference: gp.reference, saleCode: gp.sale.code, amount: gp.amount },
+          // Stage 5: an attempt may collect for an online-shop order instead of
+          // a POS sale — the audit names whichever it belongs to.
+          meta: { reference: gp.reference, saleCode: gp.sale?.code, orderNumber: gp.shopOrder?.number, amount: gp.amount },
         });
       }
     }
-    sale = sale ?? (await db.sale.findUnique({ where: { id: gp.saleId }, include: { gatewayPayments: true } }));
+    // Stage 5: shop-order attempts have no sale to resume — only POS attempts do.
+    sale = sale ?? (gp.saleId ? await db.sale.findUnique({ where: { id: gp.saleId }, include: { gatewayPayments: true } }) : null);
   }
 
   // ---- Void the pending sale (no successful payment exists — safe) ----
   if (input.voidSale) {
-    if (!sale) throw new ApiError(404, 'SALE_NOT_FOUND', 'Sale not found.');
+    if (!sale) {
+      // An online-shop attempt was passed without a POS sale (or the sale is
+      // gone): voiding POS sales is not the shop-order workflow — online
+      // orders are cancelled from Online Shop → Orders by staff with the
+      // orders permission, which also releases their reservations safely.
+      throw new ApiError(404, 'SALE_NOT_FOUND', 'No POS sale is attached to this attempt — online-shop orders are cancelled from Online Shop → Orders, which releases their reserved stock.');
+    }
     if (sale.status === 'COMPLETED' || sale.status === 'PARTIALLY_RETURNED' || sale.status === 'RETURNED') {
       throw new ApiError(409, 'SALE_COMPLETED', `Sale ${sale.code} is already completed — it cannot be voided here. Use Returns & Exchanges.`);
     }
