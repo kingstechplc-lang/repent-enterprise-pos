@@ -82,9 +82,31 @@ Every dispatch sends one email to the whole recipient list (max 20) via one SMTP
 | Low-stock email not arriving | Check the event's Email toggle is on, recipients saved, SMTP configured — then Audit Log → `notification.email` for the real outcome. |
 | Duplicate stock alerts | Dedup window is 12 h per product/event; check `dedupKey` on the rows. |
 
-## 8. Future work (not part of Stage 1)
+## 8. Customer order SMS (Task 48 — delivered)
 
-- SMS / WhatsApp delivery channels (adapter boundary already declared in Integrations; needs provider credentials).
+The shop texts the CUSTOMER (not staff) at every lifecycle step of their order —
+PLACED / CONFIRMED / READY / COMPLETED / CANCELLED — to the phone number they
+gave at checkout. **Admin-managed** in Administration → Notifications →
+**Customer Order SMS**: a master switch (OFF by default), per-event toggles, and
+a test-send with honest outcomes.
+
+- **Gateway**: `SMS_API_KEY` + `SMS_SENDER_ID` (Arkesel v2 shape; an alternate
+  Arkesel-shaped endpoint may be set with `SMS_API_URL`). Until both exist,
+  attempts report `NOT_CONFIGURED` and NOTHING is sent — but every attempt is
+  still audit-logged (`ecommerce.order.customer_sms` for lifecycle sends,
+  `customer_sms.test` for tests) with its real outcome.
+- **Exactly-once by construction**: each SMS fires only after the lifecycle
+  transition has committed (the order state machine guarantees each step
+  happens at most once per order — including the payment-driven auto-confirm
+  and the reservation auto-expiry sweep).
+- **Never-throw**: a gateway failure can never break checkout, a staff
+  transition, or the payment webhook.
+- Admin surface: GET/PATCH `/api/notifications/config` (`customerSms` section)
+  and POST `/api/notifications/customer-sms/test` (settings managers only).
+
+## 9. Future work (not part of Stage 1 / 48)
+
+- WhatsApp delivery channel (adapter boundary already declared in Integrations; needs provider credentials).
 - Daily sales digests, scheduled reports by email.
 - Per-user (role-targeted) in-app notifications; currently in-app rows are org-wide.
 

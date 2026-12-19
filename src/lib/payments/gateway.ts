@@ -33,6 +33,7 @@ import { categoryClosure } from '@/lib/categories';
 import { verifyTransaction, MOMO_PROVIDERS, type MomoProvider } from '@/lib/paystack';
 import { notify } from '@/lib/notifications';
 import { sendEmail, emailEnvelope, smtpConfigured } from '@/lib/email';
+import { sendOrderSmsByOrderId } from '@/lib/ecommerce/order-sms';
 import type { SessionUser } from '@/lib/auth';
 
 export const GATEWAY_PENDING_STATUSES = ['pending', 'processing'] as const;
@@ -486,7 +487,7 @@ export async function finalizeShopOrderPayment(
     });
     if (claim.count === 0) {
       const current = await tx.gatewayPayment.findUnique({ where: { id: payment.id } });
-      return { alreadyFinal: true, order: null as any, payment: current, cancelledRace: false };
+      return { alreadyFinal: true, order: null as any, payment: current, cancelledRace: false, freshlyConfirmed: false };
     }
 
     const gp = await tx.gatewayPayment.findUnique({ where: { id: payment.id }, include: { shopOrder: true } });
@@ -499,7 +500,7 @@ export async function finalizeShopOrderPayment(
           type: 'CRITICAL',
         },
       });
-      return { alreadyFinal: true, order: null, payment: gp, cancelledRace: false };
+      return { alreadyFinal: true, order: null, payment: gp, cancelledRace: false, freshlyConfirmed: false };
     }
     const order = gp.shopOrder;
     const amountGhs = (gp.amount / 100).toFixed(2);
@@ -529,7 +530,7 @@ export async function finalizeShopOrderPayment(
           type: 'CRITICAL',
         },
       });
-      return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: true };
+      return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: true, freshlyConfirmed: false };
     }
 
     // ---- Payment-status-driven fulfilment: PENDING → CONFIRMED atomically.
@@ -547,7 +548,7 @@ export async function finalizeShopOrderPayment(
           note: `${payNote} Order confirmed automatically.`,
         },
       });
-      return { alreadyFinal: false, order: { ...order, status: 'CONFIRMED', paymentStatus: 'PAID' }, payment: gp, cancelledRace: false };
+      return { alreadyFinal: false, order: { ...order, status: 'CONFIRMED', paymentStatus: 'PAID' }, payment: gp, cancelledRace: false, freshlyConfirmed: true };
     }
 
     // Already CONFIRMED/READY (staff confirmed by phone before the money
@@ -562,7 +563,7 @@ export async function finalizeShopOrderPayment(
         note: `${payNote} Payment settled after our team confirmed — thank the customer on the call.`,
       },
     });
-    return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: false };
+    return { alreadyFinal: false, order: { ...order, paymentStatus: 'PAID' }, payment: gp, cancelledRace: false, freshlyConfirmed: false };
   }, { timeout: 30000 });
 
   if (result.alreadyFinal) return result;
@@ -610,6 +611,13 @@ export async function finalizeShopOrderPayment(
           <p>Our team will prepare your order and call <strong>${o.customerPhone}</strong> to arrange ${o.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}.</p>
           <p>Thank you for shopping with us.</p>`),
       }).catch(() => null);
+    }
+
+    // Task 48: when the payment itself drove PENDING → CONFIRMED, the customer
+    // gets the CONFIRMED lifecycle SMS exactly like a staff confirm would have
+    // sent it (a staff confirm already texted — hence the fresh-only guard).
+    if (result.freshlyConfirmed) {
+      await sendOrderSmsByOrderId(o.orgId, o.id, 'CONFIRMED');
     }
   }
 

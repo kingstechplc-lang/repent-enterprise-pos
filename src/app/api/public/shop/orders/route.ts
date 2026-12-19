@@ -36,6 +36,7 @@ import {
   shopCustomerFromRequest,
 } from '@/lib/ecommerce/customers';
 import { notify } from '@/lib/notifications';
+import { sendOrderSmsByOrderId } from '@/lib/ecommerce/order-sms';
 import { isFormRequest, readFormOrJson, formFlag, shopPath, shopRedirect } from '@/lib/ecommerce/public-form';
 
 const bodySchema = z.object({
@@ -133,6 +134,7 @@ export const POST = route({ public: true }, async (ctx) => {
   }
 
   // Staff alert — never blocks/delays the customer's response (after() pattern).
+  // Task 48: the customer's own PLACED lifecycle SMS rides the same after().
   after(async () => {
     await notify({
       orgId: org.id,
@@ -141,6 +143,7 @@ export const POST = route({ public: true }, async (ctx) => {
       body: `${input.customerName} placed order ${order.number} for ${order.itemCount} item(s) — GH₵ ${(order.itemsTotal / 100).toFixed(2)} (${input.fulfilment === 'DELIVERY' ? 'delivery' : `pickup${order.branchName ? ` at ${order.branchName}` : ''}`}; ${order.paymentMethod === 'PAYSTACK' ? 'customer chose ONLINE PAYMENT — it confirms itself when the payment verifies' : 'payment on collection/delivery (COD)'}). Stock is reserved. Confirm it in Online Shop → Orders.`,
       link: '#ecommerce',
     });
+    await sendOrderSmsByOrderId(org.id, order.id, 'PLACED');
   });
 
   if (isForm) {

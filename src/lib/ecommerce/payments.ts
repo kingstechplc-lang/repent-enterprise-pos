@@ -31,9 +31,10 @@ import { db } from '@/lib/db';
 import { GATEWAY_PENDING_STATUSES } from '@/lib/payments/gateway';
 import { paystackConfigured } from '@/lib/paystack';
 
-// Hub (ORD-000007) or branch (ORD-TMA-000001) order-number shape — same
-// check as the thank-you page; shape only, never an enumeration oracle.
-export const SHOP_ORDER_NUMBER_RE = /^ORD(-[A-Z0-9]{1,8})?-\d{4,10}$/;
+// Hub (ORD-000007), branch (ORD-TMA-000001) AND the Task 48 merchant-unique
+// form (REP-ORD000013-2026) order-number shapes — shape only, never an
+// enumeration oracle. Old orders keep their original numbers forever.
+export const SHOP_ORDER_NUMBER_RE = /^(?:ORD(?:-[A-Z0-9]{1,8})?-[0-9]{4,10}|[A-Z0-9]{2,8}-ORD[0-9]{4,10}-[0-9]{4})$/;
 
 function hashToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');

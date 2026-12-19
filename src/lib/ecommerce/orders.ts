@@ -21,11 +21,12 @@
 //     timeline-evented and audit-logged. Cancellation requires a reason.
 import { db } from '@/lib/db';
 import { ApiError, audit } from '@/lib/api';
-import { nextCode, CODE_PREFIX } from '@/lib/numbering';
+import { nextCode, nextShopOrderNumber, CODE_PREFIX } from '@/lib/numbering';
 import { Prisma } from '@prisma/client';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { paystackConfigured } from '@/lib/paystack';
 import { mintPaymentToken } from '@/lib/ecommerce/payments';
+import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
@@ -309,6 +310,9 @@ export async function expirePendingShopOrders(orgId: string): Promise<number> {
         entityId: s.id,
         meta: { number: s.number },
       });
+      // Task 48: the customer must learn their reservation lapsed — same
+      // CANCELLED lifecycle SMS as a staff cancellation (admin-managed).
+      await sendOrderSmsByOrderId(orgId, s.id, 'CANCELLED');
     }
   }
   return expired;
@@ -423,8 +427,8 @@ export async function placeOrderFromCart(
 
   // ---- transactional placement + reservation ----
   const order = await db.$transaction(async (tx) => {
-    const [key, prefix] = CODE_PREFIX.shopOrder;
-    const number = await nextCode(tx, orgId, key, prefix);
+    // Task 48: merchant-unique number {ORGCODE}-ORD{seq}-{year} (e.g. REP-ORD000013-2026).
+    const number = await nextShopOrderNumber(tx, orgId);
     const created = await tx.shopOrder.create({
       data: {
         orgId,
@@ -787,6 +791,13 @@ export async function transitionShopOrder(
     entityId: id,
     meta: { number: order.number, from, to: toStatus, cancelReason: cancelReason?.trim() || undefined, paymentStatus: completing && order.paymentMethod === 'COD' ? 'PAID' : undefined },
   });
+
+  // Task 48: customer lifecycle SMS (admin-managed in Notifications → Customer
+  // Order SMS). Fired only here — AFTER the transition committed — so each
+  // step texts at most once per order by construction. Never throws.
+  const smsKind: CustomerSmsEvent | null =
+    toStatus === 'CONFIRMED' || toStatus === 'READY' || toStatus === 'COMPLETED' || toStatus === 'CANCELLED' ? toStatus : null;
+  if (smsKind) await sendOrderSmsByOrderId(orgId, id, smsKind);
 
   return getShopOrder(orgId, id);
 }

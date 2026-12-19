@@ -28,6 +28,28 @@ export async function nextCode(tx: Tx, orgId: string, key: string, prefix: strin
   return tag ? `${prefix}-${tag}-${n}` : `${prefix}-${n}`;
 }
 
+/** MERCHANT-UNIQUE shop-order numbers (Task 48, owner request): the cloud hub
+ *  mints {ORGCODE}-ORD{seq}-{year} — e.g. REP-ORD000013-2026 — instead of the
+ *  generic ORD-000013. A generic number is easy to guess/forge in a social
+ *  engineering attempt; the org code + year make every number unmistakably
+ *  THIS business's. The ORG code derives from the organization's own name
+ *  (first 3 letters/digits, uppercased — "Repent Enterprise" → REP) so each
+ *  tenant gets its own namespace automatically. The sequence CONTINUES the
+ *  existing SHOPORDER counter (old orders keep their ORD-000001… form — the
+ *  two shapes can never collide) and the year is the placement year (Ghana is
+ *  UTC+0, so UTC year == local year). Defensive: on a tagged branch device
+ *  (which never serves the public shop in practice) the collision-unique
+ *  legacy device form is kept verbatim. */
+export async function nextShopOrderNumber(tx: Tx, orgId: string): Promise<string> {
+  const [key, prefix] = CODE_PREFIX.shopOrder;
+  const legacy = await nextCode(tx, orgId, key, prefix);
+  if (deviceCodeTag()) return legacy;
+  const digits = legacy.split('-').pop() ?? '000001';
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { name: true } });
+  const code = (org?.name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'SHOP';
+  return `${code}-ORD${digits}-${new Date().getUTCFullYear()}`;
+}
+
 export const CODE_PREFIX = {
   sale: ['SALE', 'RCP'],
   return: ['RETURN', 'RET'],

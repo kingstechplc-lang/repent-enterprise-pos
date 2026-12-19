@@ -23,7 +23,7 @@ These are the **exact** variables checked by the integrations status endpoint (`
 | Provider | Required env vars | Purpose |
 |---|---|---|
 | **Paystack (Card & Mobile Money)** | `PAYSTACK_SECRET_KEY` · `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` (webhook signature: `PAYSTACK_WEBHOOK_SECRET`, optional) | Server-verified online card and MoMo payment collection at the POS — see [PAYSTACK_INTEGRATION.md](PAYSTACK_INTEGRATION.md) |
-| **SMS Notifications** | `SMS_API_KEY` · `SMS_SENDER_ID` | Transaction alerts and customer messaging |
+| **SMS Notifications** | `SMS_API_KEY` · `SMS_SENDER_ID` (`SMS_API_URL` optional) | Customer order lifecycle updates (Task 48) + transaction alerts |
 | **WhatsApp Business** | `WHATSAPP_TOKEN` · `WHATSAPP_PHONE_ID` | Digital receipts and customer engagement over WhatsApp |
 | **Email (SMTP)** | `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` | Email delivery for notifications (In-app/Email delivery-methods system), reports and digital receipts — see [NOTIFICATIONS.md](NOTIFICATIONS.md) |
 | **Accounting Data Export (CSV)** | — (none) | Export sales, inventory and financial data for your accountant — available now from Reports & Analytics |
@@ -34,7 +34,7 @@ A commented template for all of these ships in [`.env.example`](../.env.example)
 
 **Paystack (card & mobile money).** The payment gateway is implemented against Paystack (Task 40): set `PAYSTACK_SECRET_KEY` and `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` (from your Paystack dashboard — test keys first), optionally `PAYSTACK_WEBHOOK_SECRET`. Until they are set, the POS honestly reports Paystack as `NOT_CONFIGURED` and no online payment tiles appear. Full onboarding, webhook registration and the 17-case sandbox test matrix: [PAYSTACK_INTEGRATION.md](PAYSTACK_INTEGRATION.md). The POS payment methods (Card, Mobile Money) are already modelled against clearing accounts (1030 / 1020) with mandatory transaction references and *pending verification* status; once the gateway is live, verification moves from statement reconciliation to gateway confirmation.
 
-**SMS.** Set `SMS_API_KEY` (provider API key) and `SMS_SENDER_ID` (registered sender name, max 11 characters for most Ghanaian providers). Used for transaction alerts and customer messaging (receipts-by-SMS, journey reminders once consents allow).
+**SMS.** Set `SMS_API_KEY` (provider API key) and `SMS_SENDER_ID` (registered sender name, max 11 characters for most Ghanaian providers). Default adapter is the Arkesel v2 API (POST `{sender, message, recipients}` with an `api-key` header); any Arkesel-shaped gateway can be pointed at via `SMS_API_URL`. Live use today: **customer order lifecycle SMS** (placed/confirmed/ready/completed/cancelled — admin-managed in Administration → Notifications → Customer Order SMS). Future: transaction alerts and customer messaging (receipts-by-SMS, journey reminders once consents allow).
 
 **WhatsApp Business.** Set `WHATSAPP_TOKEN` (permanent access token from the Meta Business portfolio) and `WHATSAPP_PHONE_ID` (the WhatsApp Business phone number id). Used for digital receipts and customer engagement.
 

@@ -20,7 +20,7 @@ import { FormDialog, Field } from '../app/shared';
 import { useToast } from '@/hooks/use-toast';
 import {
   Bell, CheckCheck, Megaphone, Info, AlertTriangle, Siren, RefreshCw, Mail, MailX,
-  SendHorizonal, Settings2, CheckCircle2, XCircle,
+  SendHorizonal, Settings2, CheckCircle2, XCircle, MessageSquare,
 } from 'lucide-react';
 
 type NotificationRow = {
@@ -191,6 +191,13 @@ export default function NotificationsModule() {
         />
       )}
 
+      {canAnnounce && (
+        <CustomerOrderSmsCard
+          reloadKey={methodsKey}
+          onChanged={() => { setMethodsKey((k) => k + 1); void load(1); }}
+        />
+      )}
+
       <AnnounceDialog open={announceOpen} onOpenChange={setAnnounceOpen} onSaved={() => { setPage(1); void load(1); setMethodsKey((k) => k + 1); }} />
     </div>
   );
@@ -209,6 +216,11 @@ type NotifyConfig = {
   emailRecipients: string[];
   smtp: { configured: boolean; host: string | null; from: string | null; requiredVars: string[]; missingVars: string[] };
   orgEmail: string | null;
+  customerSms?: {
+    enabled: boolean;
+    events: { key: string; label: string; on: boolean }[];
+    sms: { configured: boolean; senderId: string | null; requiredVars: string[]; missingVars: string[] };
+  };
 };
 
 function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => void }) {
@@ -371,6 +383,166 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
           </Button>
           <p className="text-xs text-muted-foreground">
             The test runs through the same dispatch path as real events and reports exactly what each method did.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================== Customer Order SMS ==========================
+
+function CustomerOrderSmsCard({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [cfg, setCfg] = useState<NotifyConfig['customerSms'] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testPhone, setTestPhone] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await apiGet<NotifyConfig>('/api/notifications/config');
+      setCfg(d.customerSms ?? null);
+    } catch (err) {
+      toast({ title: 'Could not load customer SMS settings', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load, reloadKey]);
+
+  const setEvent = (key: string, value: boolean) => {
+    setCfg((c) => (c ? { ...c, events: c.events.map((e) => (e.key === key ? { ...e, on: value } : e)) } : c));
+  };
+
+  const save = async () => {
+    if (!cfg || saving) return;
+    setSaving(true);
+    try {
+      await apiPatch('/api/notifications/config', {
+        customerSms: {
+          enabled: cfg.enabled,
+          events: Object.fromEntries(cfg.events.map((e) => [e.key, e.on])),
+        },
+      });
+      toast({
+        title: 'Customer SMS settings saved',
+        description: cfg.enabled
+          ? 'Lifecycle updates now text the customer on every order. Attempts are audit-logged with their real outcome.'
+          : 'Customer SMS updates are OFF — no order messages are sent.',
+      });
+      await load();
+      onChanged();
+    } catch (err) {
+      toast({ title: 'Could not save', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendTest = async () => {
+    if (testing) return;
+    setTesting(true);
+    try {
+      const d = await apiPost<{ recipient: string; summary: string }>('/api/notifications/customer-sms/test', { phone: testPhone });
+      toast({ title: 'Test SMS sent', description: d.summary });
+      onChanged();
+    } catch (err) {
+      toast({ title: 'Test SMS not sent', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  if (loading) return <Loading rows={3} />;
+
+  return (
+    <Card className="mt-4">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium flex items-center gap-2">
+          <MessageSquare className="h-4 w-4" /> Customer Order SMS
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-xs text-muted-foreground">
+          When enabled, customers receive a text message on the phone number they gave — at each step of their order
+          (using the same lifecycle the staff queue follows). Delivery details (pickup branch / delivery address) are
+          included where they matter.
+        </p>
+
+        {/* Honest gateway banner */}
+        {cfg?.sms.configured ? (
+          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+            <p className="text-xs text-emerald-900">
+              SMS gateway is configured{cfg.sms.senderId ? <> — sender <code className="font-mono text-[11px]">{cfg.sms.senderId}</code></> : ''}. Send a test below to confirm deliverability.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <XCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" aria-hidden />
+            <p className="text-xs text-amber-900">
+              The SMS gateway is <strong>not configured</strong> yet — lifecycle attempts will honestly report
+              {' '}NOT_CONFIGURED and nothing is sent (each attempt is still audit-logged). Set{' '}
+              <code className="font-mono text-[11px]">{(cfg?.sms.missingVars ?? ['SMS_API_KEY', 'SMS_SENDER_ID']).join(', ')}</code>{' '}
+              (Vercel → Project → Settings → Environment Variables), redeploy, and send a test here. Arkesel-shaped
+              gateways are supported; an alternate endpoint can be set with <code className="font-mono text-[11px]">SMS_API_URL</code>.
+            </p>
+          </div>
+        )}
+
+        {/* Master switch + per-event toggles */}
+        <div className="rounded-lg border divide-y">
+          <div className="flex items-center gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Send customers order updates</p>
+              <p className="text-xs text-muted-foreground">The master switch — no order SMS is sent while this is off.</p>
+            </div>
+            <Switch
+              checked={cfg?.enabled ?? false}
+              onCheckedChange={(v) => setCfg((c) => (c ? { ...c, enabled: v } : c))}
+              aria-label="Enable customer order SMS updates"
+            />
+          </div>
+          {cfg?.events.map((e) => (
+            <div key={e.key} className="flex flex-col sm:flex-row sm:items-center gap-3 px-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{e.label}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Label htmlFor={`csms-${e.key}`} className="text-xs text-muted-foreground">Text the customer</Label>
+                <Switch
+                  id={`csms-${e.key}`}
+                  checked={e.on}
+                  onCheckedChange={(v) => setEvent(e.key, v)}
+                  aria-label={`${e.label} customer SMS`}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => void save()} disabled={saving || !cfg}>
+            <CheckCheck className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save customer SMS settings'}
+          </Button>
+          <div className="flex items-center gap-2">
+            <Input
+              value={testPhone}
+              onChange={(e) => setTestPhone(e.target.value)}
+              placeholder="Your phone, e.g. 024 123 4567"
+              className="w-48 bg-background"
+              aria-label="Test SMS recipient phone"
+            />
+            <Button variant="outline" onClick={() => void sendTest()} disabled={testing || !testPhone.trim()}>
+              <SendHorizonal className="h-4 w-4 mr-1" />{testing ? 'Sending…' : 'Send test SMS'}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Every attempt — real or test — is recorded in the Audit Log with its honest outcome.
           </p>
         </div>
       </CardContent>

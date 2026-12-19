@@ -515,8 +515,9 @@ export async function getShopCustomerOrder(
 ) {
   const own = await db.shopCustomer.findFirst({ where: { id: customerId, orgId }, select: { id: true } });
   if (!own) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in.');
-  // Hub (ORD-000007) OR branch (ORD-TMA-000001) number forms — shape-checked.
-  if (!/^ORD(-[A-Z0-9]{2,8})?-\d{4,10}$/.test(number)) {
+  // Hub (ORD-000007), branch (ORD-TMA-000001) or Task 48 merchant-unique
+  // (REP-ORD000013-2026) number forms — shape-checked.
+  if (!/^(?:ORD(?:-[A-Z0-9]{2,8})?-[0-9]{4,10}|[A-Z0-9]{2,8}-ORD[0-9]{4,10}-[0-9]{4})$/.test(number)) {
     throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
   }
   const order = await db.shopOrder.findFirst({
