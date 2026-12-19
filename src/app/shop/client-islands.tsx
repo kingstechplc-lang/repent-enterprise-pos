@@ -299,9 +299,12 @@ export type CheckoutAddress = { id: string; label: string; address: string; reci
 /** Checkout form: contact + fulfilment + (Stage 4) pickup branch, saved
  *  addresses, signed-in prefill. A plain urlencoded POST (PRG to the
  *  thank-you page without JS); with JS, fetch → inline errors or navigate.
- *  Stage 5: when the Paystack gateway is configured the form gains the
- *  payment choice (online now vs. on collection/delivery); the thank-you
- *  URL carries the one-time payment token (?pt=) for online orders. */
+ *  Stage 5/Task 47: the payment choice is ALWAYS rendered — "pay online
+ *  now" vs "on collection/delivery". When the Paystack gateway is not yet
+ *  configured the online card is visibly DISABLED with an honest "being
+ *  set up" note (never a dead click; the server 503 stays the real gate)
+ *  and arms itself the moment keys exist. The thank-you URL carries the
+ *  one-time payment token (?pt=) for online orders. */
 export function PlaceOrderForm({
   prefix,
   symbol,
@@ -600,43 +603,55 @@ export function PlaceOrderForm({
         />
       </div>
 
-      {onlinePayments ? (
-        <fieldset>
-          <legend className="text-sm font-semibold text-slate-700">How would you like to pay?</legend>
-          <div className="mt-2 space-y-2">
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="PAYSTACK"
-                checked={paymentMethod === 'PAYSTACK'}
-                onChange={() => setPaymentMethod('PAYSTACK')}
-                className="mt-0.5 accent-emerald-600"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-slate-800">Pay online now</span>
-                <span className="block text-xs text-slate-500">
-                  Card or Mobile Money on Paystack's secure page — your order confirms itself the moment payment verifies.
-                </span>
+      <fieldset>
+        <legend className="text-sm font-semibold text-slate-700">How would you like to pay?</legend>
+        <div className="mt-2 space-y-2">
+          <label
+            className={`flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition ${
+              onlinePayments
+                ? 'cursor-pointer has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50'
+                : 'cursor-not-allowed opacity-60'
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentMethod"
+              value="PAYSTACK"
+              disabled={!onlinePayments}
+              checked={onlinePayments && paymentMethod === 'PAYSTACK'}
+              onChange={() => onlinePayments && setPaymentMethod('PAYSTACK')}
+              className="mt-0.5 accent-emerald-600"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800">
+                Pay online now{onlinePayments ? '' : ' — coming soon'}
               </span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="COD"
-                checked={paymentMethod === 'COD'}
-                onChange={() => setPaymentMethod('COD')}
-                className="mt-0.5 accent-emerald-600"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-slate-800">Pay when you collect or on delivery</span>
-                <span className="block text-xs text-slate-500">We settle with you in person — our team confirms on the call.</span>
+              <span className="block text-xs text-slate-500">
+                {onlinePayments
+                  ? "Card or Mobile Money on Paystack's secure page — your order confirms itself the moment payment verifies."
+                  : 'Online payment is still being set up — please choose pay on collection or delivery below for now.'}
               </span>
-            </label>
-          </div>
-        </fieldset>
-      ) : null}
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3 transition has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50">
+            <input
+              type="radio"
+              name="paymentMethod"
+              value="COD"
+              checked={paymentMethod === 'COD'}
+              onChange={() => setPaymentMethod('COD')}
+              className="mt-0.5 accent-emerald-600"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800">Pay when you collect or on delivery</span>
+              <span className="block text-xs text-slate-500">We settle with you in person — our team confirms on the call.</span>
+            </span>
+          </label>
+        </div>
+        {!onlinePayments ? (
+          <p className="mt-2 text-xs text-slate-500">Online payment appears here automatically as soon as it is switched on.</p>
+        ) : null}
+      </fieldset>
 
       {error ? (
         <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">

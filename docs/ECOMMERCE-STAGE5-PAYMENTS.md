@@ -15,11 +15,13 @@ reuses the same verified state machine, one attempt table and one webhook.
 
 - Checkout gains **"Pay online now"** (card / Mobile Money on Paystack's
   hosted page) vs **"Pay when you collect or on delivery"** (the Stage 4 COD
-  contract, default). The option appears **only when the gateway is actually
-  configured** (`paystackConfigured()`); the public config API exposes the
-  same `onlinePayments` flag. A dead option is never rendered, and the
-  placement API refuses `paymentMethod: 'PAYSTACK'` with an honest 503 when
-  the keys are missing — the form is never the only line of defense.
+  contract, default). Since **Task 47** the choice is **always visible**: the
+  public config API exposes the same `onlinePayments` flag and, when the
+  gateway is not configured, the online card renders **visibly disabled**
+  with an honest "being set up — coming soon" note (owner-requested
+  visibility; never a dead click). The placement API refuses
+  `paymentMethod: 'PAYSTACK'` with an honest 503 when the keys are missing —
+  the form is never the only line of defense.
 - `POST /api/public/shop/orders` accepts `paymentMethod` (`COD` default);
   a PAYSTACK placement mints a **payment token** (below) and returns it ONCE
   for the thank-you URL. The NEW_ORDER staff notification now says whether
@@ -156,7 +158,8 @@ completed payment by refresh alone; JS users additionally poll.
 ## 3. Honest limits (not faked)
 
 - **The gateway is not configured yet** (all `PAYSTACK_*` empty): the shop
-  shows ONLY the COD option, `POST /api/public/shop/payment` answers the
+  shows the full payment choice with the online card **visibly disabled**
+  ("being set up — coming soon"), `POST /api/public/shop/payment` answers the
   honest 503 `PAYSTACK_NOT_CONFIGURED`, and placements with
   `paymentMethod=PAYSTACK` are refused. The full paid path requires the
   owner's test keys first (the Task 40 onboarding/testing checklist applies

@@ -3,11 +3,13 @@
 //
 // The Stage 4 conversion: server-priced + RESERVED placement with the honest
 // COD contract (pay on pickup / cash on delivery). Stage 5 adds ONLINE
-// PAYMENT — offered ONLY when the Paystack gateway is actually configured
-// (the page imports the server-only flag; a dead option is never shown).
-// The customer confirms contact details + fulfilment (pickup at a chosen
-// branch, or delivery to a typed or saved address); placing RESERVES real
-// stock for SHOP_RESERVATION_HOURS. Signed-in customers get prefilled
+// PAYMENT — Task 47 makes the payment choice ALWAYS visible: when the
+// Paystack gateway is configured both options are live; when it is not,
+// the online card renders honestly DISABLED with a "being set up" note
+// (the placement API 503 stays the real gate — the card is never a dead
+// click). The customer confirms contact details + fulfilment (pickup at a
+// chosen branch, or delivery to a typed or saved address); placing RESERVES
+// real stock for SHOP_RESERVATION_HOURS. Signed-in customers get prefilled
 // details + saved addresses + the order in their history; guests check out
 // exactly as before. Server-rendered summary from the cookie cart; the form
 // island is a plain urlencoded POST (JS-off → 303 PRG; JS-on → fetch +
@@ -64,7 +66,8 @@ export default async function ShopCheckoutPage({
   const symbol = org.currencySymbol || 'GH₵';
   const purchasable = cart.lines.filter((l) => l.available);
   const blocked = cart.itemCount === 0 || purchasable.length === 0;
-  // Honest flag: online payment appears ONLY when the gateway is configured.
+  // Honest flag: the payment choice is always visible; online is selectable
+  // only when the gateway is configured (the card disables itself otherwise).
   const onlinePayments = paystackConfigured();
 
   return (
@@ -83,8 +86,9 @@ export default async function ShopCheckoutPage({
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
           Tell us how to reach you — our team calls to confirm your order and arrange pickup or delivery. Placing your
           order <span className="font-semibold">reserves your items</span> for {reservationTtlHours()} hours
-          {onlinePayments ? ' — pay online now with card or Mobile Money, or settle when you collect or on delivery.'
-            : ' and payment is settled when you collect or on delivery.'}
+          {onlinePayments
+            ? ' — pay online now with card or Mobile Money, or settle when you collect or on delivery.'
+            : ' and you pay when you collect or on delivery. Online payment is being set up and will appear at checkout soon.'}
         </p>
 
         {formError ? (
