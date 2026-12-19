@@ -387,6 +387,7 @@ export function PlaceOrderForm({
           branchId: payload.branchId || null,
           zoneId: fulfilment === 'DELIVERY' && zones.length > 0 ? payload.zoneId || zoneId || null : null,
           saveAddress: payload.saveAddress === 'on' ? '1' : (payload.saveAddress ?? null),
+          couponCode: payload.couponCode || null,
           note: payload.note || null,
           paymentMethod,
         }),
