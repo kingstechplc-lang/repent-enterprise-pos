@@ -11,8 +11,13 @@
 //   - the total is the server-computed integer-pesewas sum of purchasable
 //     lines, rendered in GHS.
 // Always noindex — a personal, transitory page (never a search landing page).
+// Stage 6: the summary's Delivery line is zone-aware — with active zones it
+// names the lowest rate honestly ("From GH₵ X by area" / free) instead of
+// the pre-zone "Quoted on confirmation"; with no zones that original honest
+// contract stays.
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { db } from '@/lib/db';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { formatMoney } from '@/lib/money';
@@ -41,6 +46,15 @@ export default async function ShopCartPage() {
   const token = await cartTokenFromCookies();
   const cart = await getCartByToken(org.id, token);
   const symbol = org.currencySymbol || 'GH₵';
+
+  // Stage 6: lowest active delivery fee (0 = a free zone exists) — honest
+  // "from" pricing on the summary; null when no zones are configured.
+  const zoneFees = await db.deliveryZone
+    .findMany({ where: { orgId: org.id, active: true }, select: { fee: true } })
+    .catch(() => [] as { fee: number }[]);
+  const minZoneFee = zoneFees.length > 0 ? Math.min(...zoneFees.map((z) => z.fee)) : null;
+  const deliveryLabel =
+    minZoneFee === null ? 'Quoted on confirmation' : minZoneFee === 0 ? 'Free delivery available' : `From ${formatMoney(minZoneFee, symbol)} by area`;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -138,7 +152,7 @@ export default async function ShopCartPage() {
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <dt>Delivery</dt>
-                    <dd className="font-medium">Quoted on confirmation</dd>
+                    <dd className="font-medium">{deliveryLabel}</dd>
                   </div>
                 </dl>
                 {cart.unavailableCount > 0 ? (
