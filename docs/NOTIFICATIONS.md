@@ -102,7 +102,7 @@ a test-send with honest outcomes.
 - **Never-throw**: a gateway failure can never break checkout, a staff
   transition, or the payment webhook.
 - Admin surface: GET/PATCH `/api/notifications/config` (`customerSms` section)
-  and POST `/api/notifications/customer-sms/test` (settings managers only).
+  and POST `/api/notifications/customer-sms/send-test` (settings managers only).
 
 ## 9. Future work (not part of Stage 1 / 48)
 

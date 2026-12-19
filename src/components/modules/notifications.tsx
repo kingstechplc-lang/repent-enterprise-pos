@@ -447,7 +447,7 @@ function CustomerOrderSmsCard({ reloadKey, onChanged }: { reloadKey: number; onC
     if (testing) return;
     setTesting(true);
     try {
-      const d = await apiPost<{ recipient: string; summary: string }>('/api/notifications/customer-sms/test', { phone: testPhone });
+      const d = await apiPost<{ recipient: string; summary: string }>('/api/notifications/customer-sms/send-test', { phone: testPhone });
       toast({ title: 'Test SMS sent', description: d.summary });
       onChanged();
     } catch (err) {
