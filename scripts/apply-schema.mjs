@@ -24,9 +24,16 @@ if (!isNeon && !forceAny) {
 }
 
 console.log('[schema] applying prisma db push (additive, idempotent)…');
+// STAGE 5 ONE-OFF (Task 46 — REVERT THIS LINE AFTER THE SCHEMA APPLIES):
+// Prisma false-positives ADD-UNIQUE-CONSTRAINT on a new all-NULL column
+// (ShopOrder.paymentToken) as "potential data loss" — the exact Stage 2
+// incident documented in the Task 43 worklog. The diff is provably
+// non-destructive (new nullable columns paymentToken/paidAt/shopOrderId,
+// one new index, one new FK, two NOT-NULL relaxations on GatewayPayment).
+// Applied once deliberately, then this flag is removed again.
 const r = spawnSync(
   process.platform === 'win32' ? 'npx.cmd' : 'npx',
-  ['prisma', 'db', 'push', '--skip-generate'],
+  ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'],
   {
     stdio: 'inherit',
     env: {
