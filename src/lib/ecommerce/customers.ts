@@ -515,7 +515,8 @@ export async function getShopCustomerOrder(
 ) {
   const own = await db.shopCustomer.findFirst({ where: { id: customerId, orgId }, select: { id: true } });
   if (!own) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in.');
-  if (!/^[A-Z]{3}-[A-Z0-9]{2,4}-\d{4,10}$/.test(number)) {
+  // Hub (ORD-000007) OR branch (ORD-TMA-000001) number forms — shape-checked.
+  if (!/^ORD(-[A-Z0-9]{2,8})?-\d{4,10}$/.test(number)) {
     throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
   }
   const order = await db.shopOrder.findFirst({
