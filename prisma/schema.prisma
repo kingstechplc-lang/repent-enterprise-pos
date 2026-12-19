@@ -41,52 +41,53 @@ model Organization {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  branches          Branch[]
-  storefronts       Storefront[]
-  outreachTrips     OutreachTrip[]
-  outreachExpenses  OutreachExpense[]
-  users             User[]
-  warehouses        Warehouse[]
-  stockLocations    StockLocation[]
-  categories        Category[]
-  taxCategories     TaxCategory[]
-  products          Product[]
-  priceLists        PriceList[]
-  suppliers         Supplier[]
-  purchaseOrders    PurchaseOrder[]
-  goodsReceipts     GoodsReceipt[]
-  registers         Register[]
-  sales             Sale[]
-  saleReturns       SaleReturn[]
-  customers         Customer[]
-  customerGroups    CustomerGroup[]
-  wholesaleOrders   WholesaleOrder[]
-  invoices          Invoice[]
-  creditNotes       CreditNote[]
-  customerPayments  CustomerPayment[]
-  promotions        Promotion[]
-  bundles           Bundle[]
-  accounts          Account[]
-  journalEntries    JournalEntry[]
-  expenseCategories ExpenseCategory[]
-  expenses          Expense[]
-  paymentMethods    PaymentMethod[]
-  notifications     Notification[]
-  syncConflicts     SyncConflict[]
-  auditLogs         AuditLog[]
-  stocktakes        Stocktake[]
-  stockTransfers    StockTransfer[]
-  counters          Counter[]
-  settings          Setting[]
-  parkedSales       ParkedSale[]
-  aiConversations   AiConversation[]
-  aiImages          AiImage[]
-  imageAssets       ImageAsset[]
+  branches                  Branch[]
+  storefronts               Storefront[]
+  outreachTrips             OutreachTrip[]
+  outreachExpenses          OutreachExpense[]
+  users                     User[]
+  warehouses                Warehouse[]
+  stockLocations            StockLocation[]
+  categories                Category[]
+  taxCategories             TaxCategory[]
+  products                  Product[]
+  priceLists                PriceList[]
+  suppliers                 Supplier[]
+  purchaseOrders            PurchaseOrder[]
+  goodsReceipts             GoodsReceipt[]
+  registers                 Register[]
+  sales                     Sale[]
+  saleReturns               SaleReturn[]
+  customers                 Customer[]
+  customerGroups            CustomerGroup[]
+  wholesaleOrders           WholesaleOrder[]
+  invoices                  Invoice[]
+  creditNotes               CreditNote[]
+  customerPayments          CustomerPayment[]
+  promotions                Promotion[]
+  bundles                   Bundle[]
+  accounts                  Account[]
+  journalEntries            JournalEntry[]
+  expenseCategories         ExpenseCategory[]
+  expenses                  Expense[]
+  paymentMethods            PaymentMethod[]
+  notifications             Notification[]
+  syncConflicts             SyncConflict[]
+  auditLogs                 AuditLog[]
+  stocktakes                Stocktake[]
+  stockTransfers            StockTransfer[]
+  counters                  Counter[]
+  settings                  Setting[]
+  parkedSales               ParkedSale[]
+  aiConversations           AiConversation[]
+  aiImages                  AiImage[]
+  imageAssets               ImageAsset[]
   ecommerceProductSettings  EcommerceProductSettings[]
   ecommerceCategorySettings EcommerceCategorySettings[]
-  shopCarts         ShopCart[]
-  shopOrders        ShopOrder[]
-  receiptQueueItems ReceiptQueueItem[]
+  shopCarts                 ShopCart[]
+  shopOrders                ShopOrder[]
+  shopCustomers             ShopCustomer[] // Stage 4 storefront accounts (org-scoped)
+  receiptQueueItems         ReceiptQueueItem[]
 }
 
 model Counter {
@@ -138,6 +139,7 @@ model Branch {
   syncConflicts  SyncConflict[]
   storefronts    Storefront[]
   outreachTrips  OutreachTrip[]
+  shopOrders     ShopOrder[] // Stage 4 pickup-branch choice on online orders
 
   @@unique([orgId, code])
 }
@@ -148,19 +150,19 @@ model Branch {
 // registers, and staff can be assigned to exactly one shop. A shop with NO
 // categories linked sells the full catalog (same semantics as POS category access).
 model Storefront {
-  id        String   @id @default(cuid())
-  orgId     String
-  branchId  String
-  code      String
-  name      String
-  isActive  Boolean  @default(true)
+  id              String   @id @default(cuid())
+  orgId           String
+  branchId        String
+  code            String
+  name            String
+  isActive        Boolean  @default(true)
   // Receipt printing strategy for this shop: DIRECT = it has its own thermal
   // printer (receipts print at the till), CENTRAL = no printer — every
   // completed sale is queued in the Receipt Print Center so the main shop
   // (or this shop itself, once a printer connects) can print them.
-  receiptPrinting String @default("DIRECT") // DIRECT | CENTRAL
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  receiptPrinting String   @default("DIRECT") // DIRECT | CENTRAL
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   org        Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   branch     Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -220,7 +222,8 @@ model StockLocation {
   purchaseOrderDestinations PurchaseOrder[]
   goodsReceipts             GoodsReceipt[]
   wholesaleOrderSources     WholesaleOrder[]
-  outreachSourceTrips       OutreachTrip[]    @relation("OutreachSource")
+  outreachSourceTrips       OutreachTrip[]     @relation("OutreachSource")
+  shopReservations          ShopReservation[]
 
   @@unique([orgId, code])
 }
@@ -248,7 +251,7 @@ model User {
   sessions                  Session[]
   auditLogs                 AuditLog[]
   saleUsers                 Sale[]
-  printedReceipts           ReceiptQueueItem[]   @relation("PrintedReceipts")
+  printedReceipts           ReceiptQueueItem[]     @relation("PrintedReceipts")
   registerSessions          RegisterSession[]
   cashMovements             CashMovement[]
   saleReturns               SaleReturn[]           @relation("ReturnBy")
@@ -289,8 +292,8 @@ model User {
   // POS terminal category access: EMPTY = all categories (default);
   // non-empty restricts this user's POS catalog + checkout to these categories.
   posCategories             Category[]             @relation("UserPosCategoryAccess")
-  outreachTripsOperated     OutreachTrip[]          @relation("OutreachStaff")
-  outreachExpensesRecorded  OutreachExpense[]       @relation("OutreachExpenseBy")
+  outreachTripsOperated     OutreachTrip[]         @relation("OutreachStaff")
+  outreachExpensesRecorded  OutreachExpense[]      @relation("OutreachExpenseBy")
   // Shop (storefront) assignment: null = not shop-bound (branch-wide / org-wide);
   // non-null locks this user's POS, dashboard and sales views to ONE shop.
   storefrontId              String?
@@ -365,21 +368,21 @@ model AuditLog {
 // ============================== CATALOG =====================================
 
 model Category {
-  id                 String       @id @default(cuid())
+  id                 String                     @id @default(cuid())
   orgId              String
   parentId           String?
   name               String
   description        String?
-  isActive           Boolean      @default(true)
-  sortOrder          Int          @default(0)
-  updatedAt          DateTime     @default(now()) @updatedAt
-  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  parent             Category?    @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children           Category[]   @relation("CategoryTree")
+  isActive           Boolean                    @default(true)
+  sortOrder          Int                        @default(0)
+  updatedAt          DateTime                   @default(now()) @updatedAt
+  org                Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  parent             Category?                  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children           Category[]                 @relation("CategoryTree")
   products           Product[]
   promotions         Promotion[]
-  posRestrictedUsers User[]       @relation("UserPosCategoryAccess")
-  storefronts        Storefront[] @relation("StorefrontCategories")
+  posRestrictedUsers User[]                     @relation("UserPosCategoryAccess")
+  storefronts        Storefront[]               @relation("StorefrontCategories")
   ecommerceSettings  EcommerceCategorySettings?
 
   @@unique([orgId, parentId, name])
@@ -437,9 +440,9 @@ model Product {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  org                 Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  category            Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  taxCategory         TaxCategory?         @relation(fields: [taxCategoryId], references: [id], onDelete: SetNull)
+  org                 Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  category            Category?                 @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  taxCategory         TaxCategory?              @relation(fields: [taxCategoryId], references: [id], onDelete: SetNull)
   variants            ProductVariant[]
   priceRules          PriceRule[]
   balances            InventoryBalance[]
@@ -454,10 +457,11 @@ model Product {
   promotions          Promotion[]
   wholesaleOrderLines WholesaleOrderLine[]
   outreachTripLines   OutreachTripLine[]
-  ecommerceSettings    EcommerceProductSettings?
-  imageAssets          ImageAsset[] // Stage 2 online gallery (cover stays imageUrl)
-  shopCartItems        ShopCartItem[] // Stage 3 guest carts
-  shopOrderItems       ShopOrderItem[] // Stage 3 order-intent snapshots (product nullable on the item, history survives)
+  ecommerceSettings   EcommerceProductSettings?
+  imageAssets         ImageAsset[] // Stage 2 online gallery (cover stays imageUrl)
+  shopCartItems       ShopCartItem[] // Stage 3 guest carts
+  shopOrderItems      ShopOrderItem[] // Stage 3 order-intent snapshots (product nullable on the item, history survives)
+  shopReservations    ShopReservation[] // Stage 4 stock reservations (held while an online order is in flight)
 
   @@unique([orgId, sku])
   @@index([orgId, barcode])
@@ -465,21 +469,21 @@ model Product {
 }
 
 model ProductVariant {
-  id             String              @id @default(cuid())
-  productId      String
-  sku            String
-  barcode        String?
-  attributes     String              @default("{}") // JSON: {size,color,pack,...}
-  priceOverride  Int? // retail price override (minor units)
-  costOverride   Int?
-  isActive       Boolean             @default(true)
-  updatedAt      DateTime            @default(now()) @updatedAt
-  product        Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
-  balances       InventoryBalance[]
-  movements      StockMovement[]
-  saleLines      SaleLine[]
-  transferLines  StockTransferLine[]
-  stocktakeLines StocktakeLine[]
+  id                String              @id @default(cuid())
+  productId         String
+  sku               String
+  barcode           String?
+  attributes        String              @default("{}") // JSON: {size,color,pack,...}
+  priceOverride     Int? // retail price override (minor units)
+  costOverride      Int?
+  isActive          Boolean             @default(true)
+  updatedAt         DateTime            @default(now()) @updatedAt
+  product           Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  balances          InventoryBalance[]
+  movements         StockMovement[]
+  saleLines         SaleLine[]
+  transferLines     StockTransferLine[]
+  stocktakeLines    StocktakeLine[]
   outreachTripLines OutreachTripLine[]
 
   @@unique([productId, sku])
@@ -916,7 +920,7 @@ model Sale {
   payments            SalePayment[]
   returns             SaleReturn[]
   loyaltyTransactions LoyaltyTransaction[]
-  gatewayPayments     GatewayPayment[] @relation("SaleGatewayPayments")
+  gatewayPayments     GatewayPayment[]     @relation("SaleGatewayPayments")
 
   @@unique([orgId, code])
   @@unique([clientRef])
@@ -966,9 +970,9 @@ model ReceiptQueueItem {
   printedAt    DateTime?
   printedById  String?
 
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  sale       Sale         @relation("SaleReceiptQueue", fields: [saleId], references: [id], onDelete: Cascade)
-  printedBy  User?        @relation("PrintedReceipts", fields: [printedById], references: [id], onDelete: SetNull)
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  sale      Sale         @relation("SaleReceiptQueue", fields: [saleId], references: [id], onDelete: Cascade)
+  printedBy User?        @relation("PrintedReceipts", fields: [printedById], references: [id], onDelete: SetNull)
 
   @@index([orgId, status, createdAt])
   @@index([orgId, storefrontId, status])
@@ -988,8 +992,8 @@ model SalePayment {
   status           String   @default("CONFIRMED")
   recordedBy       String?
   gatewayPaymentId String? // gateway-verified payment link (Paystack) — plain id, no FK (keeps db push additive-only)
-  updatedAt         DateTime @default(now()) @updatedAt
-  sale            Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  updatedAt        DateTime @default(now()) @updatedAt
+  sale             Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
 }
 
 // =====================================================================
@@ -1034,8 +1038,8 @@ model GatewayPayment {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  sale        Sale            @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
-  refunds     GatewayRefund[]
+  sale    Sale            @relation("SaleGatewayPayments", fields: [saleId], references: [id], onDelete: Cascade)
+  refunds GatewayRefund[]
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
@@ -1114,60 +1118,60 @@ model SaleReturnLine {
 // so revenue flows into Sales History, reports and the dashboard.
 // status: PLANNED | ACTIVE | RETURNED | COMPLETED | CANCELLED
 model OutreachTrip {
-  id                String    @id @default(cuid())
-  orgId             String
-  branchId          String
-  code              String // OTR-000001
-  status            String    @default("PLANNED")
-  sourceLocationId  String // branch location the stock is loaded from
-  destination       String // where the team is going (e.g. "Tepa Market Day")
-  vehiclePlate      String?
-  cashFloat         Int       @default(0) // change float handed to the team (minor units)
-  staffId           String // user operating the trip
-  salesCount        Int       @default(0)
-  salesTotal        Int       @default(0) // sum of field-sale totals (minor units)
-  cashCollected     Int       @default(0)
-  momoCollected     Int       @default(0)
-  bankCollected     Int       @default(0)
-  cardCollected     Int       @default(0)
+  id               String    @id @default(cuid())
+  orgId            String
+  branchId         String
+  code             String // OTR-000001
+  status           String    @default("PLANNED")
+  sourceLocationId String // branch location the stock is loaded from
+  destination      String // where the team is going (e.g. "Tepa Market Day")
+  vehiclePlate     String?
+  cashFloat        Int       @default(0) // change float handed to the team (minor units)
+  staffId          String // user operating the trip
+  salesCount       Int       @default(0)
+  salesTotal       Int       @default(0) // sum of field-sale totals (minor units)
+  cashCollected    Int       @default(0)
+  momoCollected    Int       @default(0)
+  bankCollected    Int       @default(0)
+  cardCollected    Int       @default(0)
   cashCounted      Int? // counted at reconciliation
-  cashVariance      Int? // counted − (float + cash collected)
-  note              String?
-  departedAt        DateTime?
-  returnedAt        DateTime?
-  completedAt       DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  cashVariance     Int? // counted − (float + cash collected)
+  note             String?
+  departedAt       DateTime?
+  returnedAt       DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  org             Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  branch          Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  sourceLocation  StockLocation     @relation("OutreachSource", fields: [sourceLocationId], references: [id], onDelete: Restrict)
-  staff           User              @relation("OutreachStaff", fields: [staffId], references: [id], onDelete: Restrict)
-  lines           OutreachTripLine[]
-  expenses        OutreachExpense[]
-  sales           Sale[]            @relation("SaleOutreachTrip")
+  org            Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branch         Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sourceLocation StockLocation      @relation("OutreachSource", fields: [sourceLocationId], references: [id], onDelete: Restrict)
+  staff          User               @relation("OutreachStaff", fields: [staffId], references: [id], onDelete: Restrict)
+  lines          OutreachTripLine[]
+  expenses       OutreachExpense[]
+  sales          Sale[]             @relation("SaleOutreachTrip")
 
   @@unique([orgId, code])
   @@index([orgId, branchId, status])
 }
 
 model OutreachTripLine {
-  id          String          @id @default(cuid())
+  id          String   @id @default(cuid())
   tripId      String
   productId   String
   variantId   String?
   qtyLoaded   Int
-  qtySold     Int             @default(0) // incremented by field sales
-  qtyReturned Int             @default(0) // filled when the trip returns
-  qtyDamaged  Int             @default(0) // write-off at return
+  qtySold     Int      @default(0) // incremented by field sales
+  qtyReturned Int      @default(0) // filled when the trip returns
+  qtyDamaged  Int      @default(0) // write-off at return
   unitPrice   Int // default selling price snapshot (field sales may override)
-  costPrice   Int             @default(0) // cost snapshot for reporting
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @default(now()) @updatedAt
+  costPrice   Int      @default(0) // cost snapshot for reporting
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
-  trip     OutreachTrip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  product  Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
-  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  trip    OutreachTrip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 
   @@index([productId])
 }
@@ -1185,9 +1189,9 @@ model OutreachExpense {
   createdBy String
   createdAt DateTime @default(now())
 
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  trip  OutreachTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  user  User         @relation("OutreachExpenseBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  trip OutreachTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User         @relation("OutreachExpenseBy", fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@index([orgId, tripId])
 }
@@ -1765,7 +1769,7 @@ model ImageAsset {
   // cover; gallery rows order by sortOrder. Unattached uploads stay null
   // (generic storage bookkeeping — unchanged Stage 1 behaviour).
   productId String?
-  sortOrder Int      @default(0)
+  sortOrder Int     @default(0)
 
   org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   product Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
@@ -1773,7 +1777,6 @@ model ImageAsset {
   @@index([orgId, provider, createdAt])
   @@index([productId, sortOrder])
 }
-
 
 // ====================== E-COMMERCE (online shop) ============================
 // Stage 1 foundation (docs/ECOMMERCE-STAGE1-FOUNDATION.md): online visibility
@@ -1815,10 +1818,10 @@ model EcommerceCategorySettings {
   // the POS host, /c/{slug} on the shop domain). Null only when a category
   // was published through the raw Stage 1 API without the Stage 2 UI — the
   // service auto-derives one on the next publish. Unique across the system.
-  slug       String?  @unique
+  slug String? @unique
 
   org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  category Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  category Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@index([orgId, published])
 }
@@ -1926,7 +1929,7 @@ model ShopCart {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org   Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   items ShopCartItem[]
 
   @@index([orgId, updatedAt])
@@ -1950,41 +1953,57 @@ model ShopCartItem {
 
 // ORDER-INTENT capture (Stage 3): a customer places an order from the public
 // storefront; staff work the queue in the POS (#/ecommerce → Orders) and
-// confirm fulfilment details by phone. No stock is reserved here (Stage 4's
-// reservation work) and no payment is taken online (Stage 4–5) — this model is
-// the honest, staff-fulfillable intent record. Line items are SNAPSHOT copies
-// (name, unit price, line total) so later price changes or product deletion
-// never rewrite history. Delivery fees/zones arrive in Stage 6; the honest
-// contract today: items total only, delivery arranged on confirmation.
+// confirm fulfilment details by phone. Stage 4 upgrades this from a bare
+// intent to a reserved, COD-checkout record:
+//   - customerId/branchId: optional links to a Stage 4 storefront account
+//     (for prefill + order history) and the pickup branch the customer chose.
+//   - paymentMethod/paymentStatus: COD today (cash on handover — settled by
+//     the staff COMPLETED action); PAYSTACK arrives in Stage 5.
+//   - Reservations: tracked-stock lines hold real InventoryBalance.reserved
+//     at placement (ShopReservation rows); PENDING orders auto-expire after
+//     SHOP_RESERVATION_HOURS so stock can never be held hostage forever.
+// Line items remain SNAPSHOT copies (name, unit price, line total) so later
+// price changes or product deletion never rewrite history. Delivery
+// fees/zones arrive in Stage 6; the honest contract today: items total only,
+// delivery arranged on confirmation.
 model ShopOrder {
-  id             String   @id @default(cuid())
-  orgId          String
-  number         String   @unique // ORD-000001 (atomic numbering, offline-safe)
-  status         String   @default("PENDING") // PENDING|CONFIRMED|READY|COMPLETED|CANCELLED
-  fulfilment     String // PICKUP|DELIVERY
-  customerName   String
-  customerPhone  String
-  customerEmail  String?
-  address        String? // required when fulfilment = DELIVERY
-  note           String?
-  itemsTotal     Int // pesewas, server-computed snapshot at placement
-  itemCount      Int
-  cancelReason   String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String   @id @default(cuid())
+  orgId         String
+  number        String   @unique // ORD-000001 (atomic numbering, offline-safe)
+  status        String   @default("PENDING") // PENDING|CONFIRMED|READY|COMPLETED|CANCELLED
+  fulfilment    String // PICKUP|DELIVERY
+  customerName  String
+  customerPhone String
+  customerEmail String?
+  address       String? // required when fulfilment = DELIVERY
+  note          String?
+  itemsTotal    Int // pesewas, server-computed snapshot at placement
+  itemCount     Int
+  cancelReason  String?
+  customerId    String? // Stage 4: the storefront account that placed it (guest = null)
+  branchId      String? // Stage 4: pickup branch (PICKUP only; DELIVERY reserves per-product)
+  paymentMethod String   @default("COD") // COD | PAYSTACK (Stage 5)
+  paymentStatus String   @default("UNPAID") // UNPAID | PAID (COMPLETED asserts COD settled)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  org    Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  items  ShopOrderItem[]
-  events ShopOrderEvent[]
+  org          Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer     ShopCustomer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  branch       Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  items        ShopOrderItem[]
+  events       ShopOrderEvent[]
+  reservations ShopReservation[]
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
+  @@index([orgId, customerEmail]) // guest-order claiming on register/login
+  @@index([customerId, createdAt]) // account order history
 }
 
 // Snapshot line: product is nullable (SetNull) so deleting a product keeps the
 // order's historical record intact; name/price/total were copied at placement.
 model ShopOrderItem {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   orderId   String
   productId String?
   name      String
@@ -2003,13 +2022,13 @@ model ShopOrderItem {
 // Status timeline: PLACED event (actor = customer placement, actorId null) plus
 // one row per staff transition with the acting user — a full, auditable trail.
 model ShopOrderEvent {
-  id         String    @id @default(cuid())
+  id         String   @id @default(cuid())
   orderId    String
   fromStatus String?
   toStatus   String
   note       String?
   actorId    String?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime @default(now())
 
   order ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   user  User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
@@ -2031,4 +2050,103 @@ model PublicAction {
 
   @@index([bucket, key, createdAt])
   @@index([bucket, createdAt])
+}
+
+// ====================== STAGE 4 — CUSTOMER ACCOUNTS ========================
+// Storefront customer accounts, org-scoped by design: the same email may be
+// an account on different shops (tenants), and a shop account NEVER grants
+// POS/staff access (separate table, separate cookie, separate session store).
+// Passwords use the same scrypt KPI as staff accounts (src/lib/auth.ts);
+// sessions are opaque 32-byte tokens stored as sha256 hashes — never guessable,
+// revocable server-side (logout, password change, reset).
+
+// A registered storefront customer. email is LOWERCASED and unique per org
+// (the identity); name/phone are conveniences for checkout prefill and can
+// differ from the per-order contact snapshot kept on ShopOrder.
+model ShopCustomer {
+  id           String   @id @default(cuid())
+  orgId        String
+  email        String
+  passwordHash String
+  name         String
+  phone        String?
+  isActive     Boolean  @default(true) // disable switch for staff (abuse) — login blocked, history kept
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  org       Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  sessions  ShopCustomerSession[]
+  addresses ShopCustomerAddress[]
+  orders    ShopOrder[]
+  resets    ShopPasswordReset[]
+
+  @@unique([orgId, email])
+  @@index([orgId, createdAt])
+}
+
+// Opaque session rows for storefront accounts (mirror of the staff Session
+// model). Cookie: shop_session, httpOnly, 30 days; rows die with the customer.
+model ShopCustomerSession {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  customerId String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  customer ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+// Saved delivery addresses (max 5 per customer, app-enforced). The address
+// TEXT is copied onto the order at placement — editing/removing a saved
+// address never rewrites placed orders.
+model ShopCustomerAddress {
+  id            String   @id @default(cuid())
+  customerId    String
+  label         String // e.g. "Home", "Office"
+  recipientName String
+  phone         String
+  address       String
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+// Single-use password-reset tokens (sha256 of the emailed secret; 30-minute
+// expiry). Using one, or completing a reset, revokes every session.
+model ShopPasswordReset {
+  id         String    @id @default(cuid())
+  customerId String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+// Stock a live online order is HOLDING: one row per (order, product, balance
+// row) slice reserved at placement via an atomic compare-and-set on
+// InventoryBalance.reserved. Lifecycle: rows exist only while the order holds
+// stock — CANCELLED (staff or auto-expiry) releases them (guarded decrement),
+// COMPLETED converts them into real SALE stock movements (FEFO batches, the
+// same ledger POS writes to, refType 'ShopOrder') and removes the rows.
+model ShopReservation {
+  id         String   @id @default(cuid())
+  orderId    String
+  productId  String?
+  locationId String
+  quantity   Int
+  createdAt  DateTime @default(now())
+
+  order    ShopOrder     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product  Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  location StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
 }

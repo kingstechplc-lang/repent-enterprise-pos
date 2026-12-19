@@ -1,5 +1,5 @@
 'use client';
-// Repent Enterprise — Online Shop module (e-commerce Stage 2 + Stage 3).
+// Repent Enterprise — Online Shop module (e-commerce Stages 2–4).
 // Developed and Powered by KINGTECH PLC.
 //
 // Stage 2 admin surface: the shop master switch, the product publish table
@@ -8,19 +8,22 @@
 // gallery manager (uploads go through the org's active Stage 1 image provider;
 // DATABASE bytes die with removal — external provider bytes honestly remain
 // in the bucket).
-// Stage 3 admin surface: the ORDERS queue — every order-intent placed on the
-// public storefront, worked through the state machine (PENDING → CONFIRMED →
-// READY → COMPLETED, or CANCELLED with a mandatory reason), with a full
-// timeline of events and audited transitions.
+// Stage 3 admin surface: the ORDERS queue — every order placed on the public
+// storefront, worked through the state machine (PENDING → CONFIRMED → READY →
+// COMPLETED, or CANCELLED with a mandatory reason), with a full timeline of
+// events and audited transitions.
+// Stage 4 admin surface: reservations + COD on the order detail (held slices
+// per location, payment settles on COMPLETED, pickup branch, linked customer
+// account) and the nav composition refinement — orders-only staff see the
+// Orders queue alone (no catalog tabs, no master-switch card).
 //
 // Permissions (enforced server-side; mirrored here for honest buttons):
-//   view    → ecommerce.catalog.view (page entry) + ecommerce.orders.view (Orders tab)
+//   view    → ecommerce.catalog.view (catalog tabs) + ecommerce.orders.view (Orders tab)
 //   manage  → ecommerce.catalog.manage (publish toggles, edits, slugs, SEO)
 //   orders  → ecommerce.orders.manage (confirm / ready / complete / cancel)
 //   images  → products.update (cover/gallery changes write Product.imageUrl —
 //             the same gate as the products form's image upload)
-// NOTE: the nav item gates on ecommerce.catalog.view; grant orders-only staff
-// that permission too (or wait for the Stage 4 nav composition refinement).
+// Nav entry (Stage 4): catalog.view OR orders.view (see src/components/app/nav.ts).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney } from '@/lib/money';
@@ -99,6 +102,9 @@ type ShopOrderRow = {
   itemsTotal: number;
   itemCount: number;
   createdAt: string;
+  customerId: string | null;
+  paymentStatus: string;
+  branchName: string | null;
 };
 
 type ShopOrderEventRow = {
@@ -123,8 +129,14 @@ type ShopOrderDetail = {
   itemsTotal: number;
   itemCount: number;
   cancelReason: string | null;
+  paymentMethod: string;
+  paymentStatus: string;
   createdAt: string;
   updatedAt: string;
+  customer: { id: string; name: string; email: string } | null;
+  branch: { id: string; name: string } | null;
+  reservedUnits: number;
+  reservations: { id: string; quantity: number; locationName: string | null; branchName: string | null }[];
   items: { id: string; name: string; slug: string | null; unitPrice: number; quantity: number; lineTotal: number }[];
   events: ShopOrderEventRow[];
 };
@@ -152,16 +164,25 @@ const validSlug = (s: string) => s.length >= 2 && s.length <= 120 && SLUG_RE.tes
 
 export default function EcommerceModule() {
   const { user } = useApp();
+  const canViewCatalog = can(user, 'ecommerce.catalog.view');
   const canManage = can(user, 'ecommerce.catalog.manage');
   const canManageImages = can(user, 'products.update');
   const canViewOrders = can(user, 'ecommerce.orders.view');
   const canManageOrders = can(user, 'ecommerce.orders.manage');
 
+  // Stage 4 nav refinement: orders-only staff (no catalog.view) get the Orders
+  // queue alone — the tab strip, status card and catalog panels adapt.
+  const tabsVisible = canViewOrders || canViewCatalog;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Online Shop"
-        description="Publish products to the public storefront, manage slugs, prices, SEO copy and images, and work the online order queue."
+        description={
+          canViewCatalog
+            ? 'Publish products to the public storefront, manage slugs, prices, SEO copy and images, and work the online order queue.'
+            : 'Work the online order queue — confirm, prepare and hand over customer orders.'
+        }
         actions={
           <Button variant="outline" size="sm" asChild>
             <a href="/shop" target="_blank" rel="noopener">
@@ -170,25 +191,36 @@ export default function EcommerceModule() {
           </Button>
         }
       />
-      <ShopStatusCard canManage={canManage} />
-      <Tabs defaultValue={canViewOrders ? 'orders' : 'products'}>
-        <TabsList>
-          {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
-          <TabsTrigger value="products">Products</TabsTrigger>
-          <TabsTrigger value="categories">Categories</TabsTrigger>
-        </TabsList>
-        {canViewOrders && (
-          <TabsContent value="orders" className="mt-4">
-            <OrdersPanel canManage={canManageOrders} />
-          </TabsContent>
-        )}
-        <TabsContent value="products" className="mt-4">
-          <ProductsPanel canManage={canManage} canManageImages={canManageImages} />
-        </TabsContent>
-        <TabsContent value="categories" className="mt-4">
-          <CategoriesPanel canManage={canManage} />
-        </TabsContent>
-      </Tabs>
+      {canViewCatalog ? <ShopStatusCard canManage={canManage} /> : null}
+      {!tabsVisible ? (
+        <EmptyState
+          title="No online shop access"
+          description="Ask an administrator to grant you online shop (catalog or orders) permissions in Staff → role editor."
+        />
+      ) : (
+        <Tabs defaultValue={canViewOrders ? 'orders' : 'products'}>
+          <TabsList>
+            {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="products">Products</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="categories">Categories</TabsTrigger>}
+          </TabsList>
+          {canViewOrders && (
+            <TabsContent value="orders" className="mt-4">
+              <OrdersPanel canManage={canManageOrders} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="products" className="mt-4">
+              <ProductsPanel canManage={canManage} canManageImages={canManageImages} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="categories" className="mt-4">
+              <CategoriesPanel canManage={canManage} />
+            </TabsContent>
+          )}
+        </Tabs>
+      )}
     </div>
   );
 }
@@ -1043,7 +1075,10 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
         o.fulfilment === 'DELIVERY' ? (
           <Badge2 tone="navy"><MapPin className="mr-1 inline h-3 w-3" />Delivery</Badge2>
         ) : (
-          <Badge2 tone="slate">Pickup</Badge2>
+          <div className="flex flex-col items-start gap-1">
+            <Badge2 tone="slate">Pickup</Badge2>
+            {o.branchName ? <span className="text-[11px] text-muted-foreground">at {o.branchName}</span> : null}
+          </div>
         ),
     },
     { key: 'items', header: 'Items', render: (o) => <span className="tabular-nums">{o.itemCount}</span> },
@@ -1191,9 +1226,23 @@ function OrderDetailDialog({
         <Loading rows={4} />
       ) : (
         <div className="space-y-5">
-          {/* status + actions */}
+          {/* status + payment + actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3">
-            <Badge2 tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge2>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge2 tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge2>
+              {order.paymentMethod === 'COD' ? (
+                order.paymentStatus === 'PAID' ? (
+                  <Badge2 tone="green">COD · Paid</Badge2>
+                ) : (
+                  <Badge2 tone="amber">COD · Pay on handover</Badge2>
+                )
+              ) : (
+                <Badge2 tone="slate">{order.paymentMethod} · {order.paymentStatus}</Badge2>
+              )}
+              {order.reservedUnits > 0 ? (
+                <Badge2 tone="sky">Stock reserved: {order.reservedUnits} unit{order.reservedUnits === 1 ? '' : 's'}</Badge2>
+              ) : null}
+            </div>
             {canManage && live && (
               <div className="flex flex-wrap gap-2">
                 {order.status === 'PENDING' && (
@@ -1208,7 +1257,7 @@ function OrderDetailDialog({
                 )}
                 {order.status === 'READY' && (
                   <Button size="sm" disabled={busy} onClick={() => transition('COMPLETED', order.fulfilment === 'PICKUP' ? 'Collected by customer' : 'Delivered')}>
-                    <ClipboardList className="h-4 w-4" /> Complete
+                    <ClipboardList className="h-4 w-4" /> Complete — paid &amp; handed over
                   </Button>
                 )}
                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => setCancelOpen((v) => !v)}>
@@ -1253,12 +1302,22 @@ function OrderDetailDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg border p-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Customer</p>
-              <p className="mt-1 text-sm font-semibold">{order.customerName}</p>
+              <p className="mt-1 text-sm font-semibold">
+                {order.customerName}
+                {order.customer ? (
+                  <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700" title={`Account: ${order.customer.email}`}>
+                    Account
+                  </span>
+                ) : null}
+              </p>
               <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 <Phone className="h-3 w-3" aria-hidden />
                 <a href={`tel:${order.customerPhone}`} className="font-medium text-emerald-700 hover:underline">{order.customerPhone}</a>
               </p>
               {order.customerEmail ? <p className="text-xs text-muted-foreground">{order.customerEmail}</p> : null}
+              {order.customer && order.customer.email !== order.customerEmail ? (
+                <p className="text-[11px] text-muted-foreground">Account email: {order.customer.email}</p>
+              ) : null}
               {order.note ? (
                 <p className="mt-2 rounded bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground">“{order.note}”</p>
               ) : null}
@@ -1268,15 +1327,42 @@ function OrderDetailDialog({
               <p className="mt-1 text-sm font-semibold">
                 {order.fulfilment === 'DELIVERY' ? 'Delivery' : 'Pickup in shop'}
               </p>
+              {order.fulfilment === 'PICKUP' && order.branch ? (
+                <p className="mt-1 text-xs text-muted-foreground">Collect at <span className="font-medium text-slate-700">{order.branch.name}</span></p>
+              ) : null}
               {order.fulfilment === 'DELIVERY' && order.address ? (
                 <p className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
                   <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden /> {order.address}
                 </p>
-              ) : (
+              ) : null}
+              {order.fulfilment === 'PICKUP' && !order.branch ? (
                 <p className="mt-1 text-xs text-muted-foreground">Collect at our shop after confirmation.</p>
-              )}
+              ) : null}
             </div>
           </div>
+
+          {/* reservations — where the held stock sits (Stage 4) */}
+          {order.reservations.length > 0 ? (
+            <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-800">
+                Reserved stock ({order.reservedUnits} unit{order.reservedUnits === 1 ? '' : 's'} held for this order)
+              </p>
+              <ul className="mt-1.5 space-y-1 text-xs text-sky-900/80">
+                {order.reservations.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2">
+                    <span>
+                      {r.branchName ? `${r.branchName} — ` : ''}{r.locationName ?? 'location removed'}
+                    </span>
+                    <span className="font-semibold tabular-nums">×{r.quantity}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-sky-900/60">
+                Held on the inventory balances (reserved). Cancelling releases it; completing converts it into a real
+                SALE stock movement.
+              </p>
+            </div>
+          ) : null}
 
           {/* items */}
           <div>
@@ -1312,7 +1398,8 @@ function OrderDetailDialog({
               </table>
             </div>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone-based rates.
+              Completing this order records COD settlement and moves the reserved stock out through the same ledger POS
+              sales use. Delivery fees (when chosen) are arranged on the confirmation call — Stage 6 adds zone rates.
             </p>
           </div>
 

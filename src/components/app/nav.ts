@@ -8,7 +8,7 @@ import {
   HandCoins, Gift, Sparkles, ShoppingBag, Route, Printer, ShieldCheck, Globe,
 } from 'lucide-react';
 
-export type NavItem = { key: string; label: string; icon: any; permission: string; group: string };
+export type NavItem = { key: string; label: string; icon: any; permission: string | string[]; group: string };
 export type NavGroup = { label: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
@@ -89,7 +89,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: 'branches', label: 'Branches', icon: Building2, permission: 'branches.view', group: 'Administration' },
       { key: 'storefronts', label: 'Storefronts & Shops', icon: ShoppingBag, permission: 'storefronts.view', group: 'Administration' },
-      { key: 'ecommerce', label: 'Online Shop', icon: Globe, permission: 'ecommerce.catalog.view', group: 'Administration' },
+      { key: 'ecommerce', label: 'Online Shop', icon: Globe, permission: ['ecommerce.catalog.view', 'ecommerce.orders.view'], group: 'Administration' },
       { key: 'staff', label: 'Staff & Access Control', icon: UserCog, permission: 'users.view', group: 'Administration' },
       { key: 'notifications', label: 'Notifications', icon: Bell, permission: 'notifications.view', group: 'Administration' },
       { key: 'sync', label: 'Offline & Sync', icon: Cloud, permission: 'pos.access', group: 'Administration' },

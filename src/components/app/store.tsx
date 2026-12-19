@@ -149,9 +149,12 @@ export const useApp = create<AppState>((set, get) => ({
   },
 }));
 
-export function can(user: AppUser | null, permission?: string): boolean {
+export function can(user: AppUser | null, permission?: string | string[]): boolean {
   if (!permission) return true;
   if (!user) return false;
   if (user.isSuperAdmin) return true;
-  return user.permissions.includes(permission);
+  // A single permission or an ANY-of array (Stage 4: the Online Shop nav item
+  // is visible to catalog staff OR orders staff).
+  const required = Array.isArray(permission) ? permission : [permission];
+  return required.some((p) => user.permissions.includes(p));
 }

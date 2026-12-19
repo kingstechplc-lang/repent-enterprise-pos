@@ -1,29 +1,43 @@
-// Repent Enterprise — online order-intent service (e-commerce Stage 3).
+// Repent Enterprise — online order service (e-commerce Stage 3 → 4).
 // Developed and Powered by KINGTECH PLC.
 //
-// ORDER-INTENT, not fulfilment: a customer places an order from the public
-// storefront; staff work it in the POS (#/ecommerce → Orders). No stock is
-// reserved here and no payment is taken online — those arrive in Stages 4–5.
-// What this stage guarantees honestly:
+// Stage 3 delivered ORDER-INTENT: placement re-validated + re-priced +
+// snapshotted, staff worked the queue, but nothing was held. Stage 4 upgrades
+// it to a RESERVED, COD CHECKOUT — what this stage guarantees honestly:
 //   - Prices/totals are ALWAYS server-computed at placement (integer pesewas)
 //     and SNAPSHOTTED onto the order lines — later price changes or product
 //     deletion never rewrite a placed order's history.
-//   - Out-of-stock / unpublished / deactivated lines block placement with a
-//     409 UNAVAILABLE_ITEMS listing the offending slugs (the cart keeps them).
-//   - Every placement gets an atomic ORD-000001-style number (offline-safe
-//     numbering), a PLACED timeline event, and a NEW_ORDER notification
-//     (dispatched via after() by the route — never delaying the response).
+//   - Tracked-stock lines RESERVE real stock at placement (atomic
+//     compare-and-set on InventoryBalance.reserved — concurrent placements
+//     can never oversell). PICKUP reserves at the chosen branch; DELIVERY at
+//     the branch holding the most available. Untracked products never reserve.
+//   - PENDING orders auto-expire after SHOP_RESERVATION_HOURS (default 48h) —
+//     stock is released with a timeline event, so nothing is held hostage.
+//   - CANCELLED releases reservations; COMPLETED converts them into real SALE
+//     stock movements (the same ledger POS writes, refType 'ShopOrder') and
+//     records COD settlement (paymentStatus PAID — the staff action asserts
+//     cash was collected at handover).
 //   - Staff transitions follow a strict state machine; every transition is
 //     timeline-evented and audit-logged. Cancellation requires a reason.
 import { db } from '@/lib/db';
 import { ApiError, audit } from '@/lib/api';
 import { nextCode, CODE_PREFIX } from '@/lib/numbering';
+import { Prisma } from '@prisma/client';
+import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
 
 export const SHOP_ORDER_FULFILMENT = ['PICKUP', 'DELIVERY'] as const;
 export type ShopOrderFulfilment = (typeof SHOP_ORDER_FULFILMENT)[number];
+
+/** PENDING orders older than this (hours) auto-expire and release stock. */
+export function reservationTtlHours(): number {
+  const raw = process.env.SHOP_RESERVATION_HOURS;
+  if (!raw || raw.trim() === '') return 48;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) && n > 0 && n <= 24 * 30 ? n : 48;
+}
 
 /** Allowed staff transitions (PENDING/PLACED is set by placement, not staff). */
 const TRANSITIONS: Record<ShopOrderStatus, ShopOrderStatus[]> = {
@@ -94,20 +108,233 @@ export type PlacedOrder = {
   fulfilment: string;
   itemsTotal: number;
   itemCount: number;
+  branchName: string | null;
 };
+
+// ---------------------------------------------------------------------------
+// Reservations — atomic compare-and-set on InventoryBalance.reserved
+// ---------------------------------------------------------------------------
+
+type BalanceRow = {
+  id: string;
+  locationId: string;
+  quantity: number;
+  reserved: number;
+  branchId: string;
+};
+
+/**
+ * Reserve `need` units of one product against a branch's active locations,
+ * largest-available slice first. Every increment is an atomic compare-and-set
+ * (`reserved = reserved + take WHERE quantity - reserved >= take`) so two
+ * concurrent placements can never over-reserve. Returns allocation slices
+ * (balanceId + locationId + qty). Throws when the branch cannot cover `need`.
+ */
+async function reserveProductAtBranch(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  branchId: string,
+  need: number
+): Promise<{ locationId: string; balanceId: string; quantity: number }[]> {
+  const balances: BalanceRow[] = await tx.inventoryBalance.findMany({
+    where: {
+      productId,
+      variantId: null,
+      location: { isActive: true, branchId },
+    },
+    select: { id: true, locationId: true, quantity: true, reserved: true, location: { select: { branchId: true } } },
+  }).then((rows) =>
+    rows.map((r) => ({ id: r.id, locationId: r.locationId, quantity: r.quantity, reserved: r.reserved, branchId: r.location.branchId! }))
+  );
+
+  // Retry loop: a lost CAS race re-reads the shrunk row and takes less.
+  const remaining = new Map<string, number>(); // balanceId -> available (optimistic)
+  for (const b of balances) remaining.set(b.id, b.quantity - b.reserved);
+  const order = [...balances].sort((a, b) => (remaining.get(b.id) ?? 0) - (remaining.get(a.id) ?? 0));
+
+  const allocations: { locationId: string; balanceId: string; quantity: number }[] = [];
+  for (const b of order) {
+    let take = Math.min(need, remaining.get(b.id) ?? 0);
+    while (take > 0) {
+      const affected = await tx.$executeRaw`
+        UPDATE "InventoryBalance" SET "reserved" = "reserved" + ${take}
+        WHERE "id" = ${b.id} AND ("quantity" - "reserved") >= ${take}`;
+      if (affected === 1) {
+        allocations.push({ locationId: b.locationId, balanceId: b.id, quantity: take });
+        need -= take;
+        remaining.set(b.id, (remaining.get(b.id) ?? 0) - take);
+        break;
+      }
+      // Race lost — re-read this row's real availability and retry smaller.
+      const fresh = await tx.inventoryBalance.findUnique({
+        where: { id: b.id },
+        select: { quantity: true, reserved: true },
+      });
+      const avail = fresh ? fresh.quantity - fresh.reserved : 0;
+      remaining.set(b.id, avail);
+      take = Math.min(need, avail);
+    }
+    if (need === 0) break;
+  }
+  if (need > 0) throw new ApiError(400, 'INSUFFICIENT_STOCK', 'Some items are no longer available in sufficient quantity.');
+  return allocations;
+}
+
+/** Guarded decrement (release) keyed by (product, variant-null, location):
+ *  never drives reserved below zero, and a balance row deleted mid-flight
+ *  (product/location removed while the order held stock) simply matches 0 rows. */
+async function releaseBalance(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  locationId: string,
+  qty: number
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "InventoryBalance" SET "reserved" = "reserved" - ${qty}
+    WHERE "productId" = ${productId} AND "variantId" IS NULL
+      AND "locationId" = ${locationId} AND "reserved" >= ${qty}`;
+}
+
+/** Release every held slice of an order (cancel / auto-expiry). Rows die with the hold. */
+async function releaseReservations(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+  const rows = await tx.shopReservation.findMany({
+    where: { orderId },
+    select: { productId: true, locationId: true, quantity: true },
+  });
+  for (const r of rows) {
+    if (!r.productId) continue;
+    await releaseBalance(tx, r.productId, r.locationId, r.quantity);
+  }
+  await tx.shopReservation.deleteMany({ where: { orderId } });
+}
+
+/**
+ * Convert an order's held slices into real SALE stock movements (COMPLETED):
+ * the reserved hold is lifted and the quantity leaves the shelf through the
+ * SAME ledger POS sales write to (FEFO batches first, then untracked stock,
+ * refType 'ShopOrder'). Mirrors the POS checkout deduction discipline.
+ */
+async function consumeReservations(
+  tx: Prisma.TransactionClient,
+  order: { id: string; number: string },
+  orgId: string,
+  userId: string | null
+): Promise<void> {
+  const rows = await tx.shopReservation.findMany({
+    where: { orderId: order.id },
+    select: { productId: true, locationId: true, quantity: true, product: { select: { trackBatches: true } } },
+  });
+  for (const r of rows) {
+    // Product deleted mid-flight: its balance rows died with it — nothing to
+    // move. (productId and product null together — SetNull keeps them in sync.)
+    if (!r.productId || !r.product) continue;
+    // Lift the hold first (the stock converts from reserved to sold).
+    await releaseBalance(tx, r.productId, r.locationId, r.quantity);
+    let remaining = r.quantity;
+    if (r.product.trackBatches) {
+      const allocs = await allocateBatchesFEFO(tx, r.productId, r.locationId, remaining);
+      for (const a of allocs) {
+        if (remaining <= 0) break;
+        const take = Math.min(a.qty, remaining);
+        await applyStockMovement(tx, {
+          orgId,
+          productId: r.productId,
+          locationId: r.locationId,
+          batchId: a.batchId,
+          type: 'SALE',
+          quantity: -take,
+          refType: 'ShopOrder',
+          refId: order.id,
+          userId,
+        });
+        remaining -= take;
+      }
+    }
+    if (remaining > 0) {
+      await applyStockMovement(tx, {
+        orgId,
+        productId: r.productId,
+        locationId: r.locationId,
+        type: 'SALE',
+        quantity: -remaining,
+        refType: 'ShopOrder',
+        refId: order.id,
+        userId,
+      });
+    }
+  }
+  await tx.shopReservation.deleteMany({ where: { orderId: order.id } });
+}
+
+/**
+ * Opportunistic expiry sweep: PENDING orders older than the reservation TTL
+ * are auto-cancelled (with a timeline event) and their stock released. Runs
+ * bounded (15 per sweep) on the public placement path and the admin queue —
+ * no cron; the [orgId, status, createdAt] index keeps it cheap.
+ */
+export async function expirePendingShopOrders(orgId: string): Promise<number> {
+  const cutoff = new Date(Date.now() - reservationTtlHours() * 3600_000);
+  const stale = await db.shopOrder.findMany({
+    where: { orgId, status: 'PENDING', createdAt: { lt: cutoff } },
+    select: { id: true, number: true },
+    take: 15,
+    orderBy: { createdAt: 'asc' },
+  });
+  let expired = 0;
+  for (const s of stale) {
+    const reason = `Reservation expired — order ${s.number} was not confirmed within ${reservationTtlHours()} hours. Stock released automatically.`;
+    const ok = await db.$transaction(async (tx) => {
+      const claimed = await tx.shopOrder.updateMany({
+        where: { id: s.id, status: 'PENDING' }, // re-check: a staff action may have raced
+        data: { status: 'CANCELLED', cancelReason: reason },
+      });
+      if (claimed.count !== 1) return false;
+      await releaseReservations(tx, s.id);
+      await tx.shopOrderEvent.create({
+        data: { orderId: s.id, fromStatus: 'PENDING', toStatus: 'CANCELLED', note: reason },
+      });
+      return true;
+    });
+    if (ok) {
+      expired += 1;
+      await audit({
+        orgId,
+        action: 'ecommerce.order.auto_expired',
+        entityType: 'ShopOrder',
+        entityId: s.id,
+        meta: { number: s.number },
+      });
+    }
+  }
+  return expired;
+}
 
 /**
  * Place an order from a cart: transactional placement — re-validates every
  * line against the live published catalog, re-prices server-side, blocks on
- * unavailable lines, snapshots lines, mints the number, clears the cart.
- * The NEW_ORDER notification is the CALLER's job (after() in the route).
+ * unavailable lines, reserves real stock, snapshots lines, mints the number,
+ * clears the cart. The NEW_ORDER notification is the CALLER's job (after()).
  */
 export async function placeOrderFromCart(
   orgId: string,
   cartId: string,
-  rawInput: PlaceOrderInput
+  rawInput: PlaceOrderInput,
+  opts: { customerId?: string | null; branchId?: string | null } = {}
 ): Promise<PlacedOrder> {
   const input = validatePlaceOrderInput(rawInput);
+
+  // PICKUP requires a real, active branch of THIS org (the pickup shop).
+  let branch: { id: string; name: string } | null = null;
+  if (input.fulfilment === 'PICKUP') {
+    const branchId = (opts.branchId ?? '').trim();
+    if (!branchId) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Please choose the shop you will collect your order from.');
+    }
+    branch = await db.branch.findFirst({ where: { id: branchId, orgId, isActive: true }, select: { id: true, name: true } });
+    if (!branch) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'That pickup shop is not available — please choose another.');
+    }
+  }
 
   // ---- load + re-validate the cart against the live catalog ----
   const rows = await db.shopCartItem.findMany({
@@ -171,7 +398,16 @@ export async function placeOrderFromCart(
   const itemsTotal = lines.reduce((n, l) => n + l.lineTotal, 0);
   const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
 
-  // ---- transactional placement ----
+  // Active branches of this org (for DELIVERY's best-branch allocation).
+  const activeBranches = await db.branch.findMany({
+    where: { orgId, isActive: true },
+    select: { id: true, name: true },
+  });
+  if (activeBranches.length === 0) {
+    throw new ApiError(400, 'NO_BRANCH', 'No pickup or fulfilment location is available right now — please call us to order.');
+  }
+
+  // ---- transactional placement + reservation ----
   const order = await db.$transaction(async (tx) => {
     const [key, prefix] = CODE_PREFIX.shopOrder;
     const number = await nextCode(tx, orgId, key, prefix);
@@ -188,6 +424,10 @@ export async function placeOrderFromCart(
         note: input.note,
         itemsTotal,
         itemCount,
+        customerId: opts.customerId ?? null,
+        branchId: branch?.id ?? null,
+        paymentMethod: 'COD',
+        paymentStatus: 'UNPAID',
       },
       select: { id: true, number: true },
     });
@@ -202,6 +442,55 @@ export async function placeOrderFromCart(
         lineTotal: l.lineTotal,
       })),
     });
+
+    // Reserve real stock for tracked lines. PICKUP: the chosen branch.
+    // DELIVERY: per product, the active branch holding the most available —
+    // orders may span branches; staff already have the transfer tooling.
+    const failed: string[] = [];
+    const tracked = rows.filter((r) => r.product.trackStock).map((r) => ({ id: r.product.id, name: r.product.name, qty: r.quantity }));
+    for (const line of lines) {
+      if (!tracked.some((t) => t.id === line.productId)) continue;
+      let branchIdForLine: string | null = branch?.id ?? null;
+      if (!branchIdForLine) {
+        const best = await tx.inventoryBalance.findMany({
+          where: { productId: line.productId, variantId: null, location: { isActive: true, branchId: { not: null } } },
+          select: { id: true, quantity: true, reserved: true, location: { select: { branchId: true } } },
+        });
+        const perBranch = new Map<string, number>();
+        for (const b of best) {
+          const bid = b.location.branchId!;
+          perBranch.set(bid, (perBranch.get(bid) ?? 0) + Math.max(0, b.quantity - b.reserved));
+        }
+        branchIdForLine = [...perBranch.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+        if (!branchIdForLine || (perBranch.get(branchIdForLine) ?? 0) < line.quantity) {
+          failed.push(line.name);
+          continue;
+        }
+      }
+      try {
+        const allocations = await reserveProductAtBranch(tx, line.productId, branchIdForLine, line.quantity);
+        for (const a of allocations) {
+          await tx.shopReservation.create({
+            data: { orderId: created.id, productId: line.productId, locationId: a.locationId, quantity: a.quantity },
+          });
+        }
+      } catch {
+        failed.push(line.name);
+      }
+    }
+    if (failed.length > 0) {
+      // Unique honest error naming the items (never quantities) — the whole
+      // transaction (order + items + reservations) rolls back.
+      throw new ApiError(
+        400,
+        'INSUFFICIENT_STOCK_AT_BRANCH',
+        input.fulfilment === 'PICKUP'
+          ? `Not enough stock at ${branch?.name ?? 'that shop'} for: ${failed.join(', ')}. Please choose another shop or arrange delivery.`
+          : `Some items are not available for immediate fulfilment right now: ${failed.join(', ')}. Please try again later or call us.`,
+        { items: failed }
+      );
+    }
+
     await tx.shopOrderEvent.create({
       data: { orderId: created.id, fromStatus: null, toStatus: 'PENDING', note: 'Order placed from the online shop.' },
     });
@@ -214,7 +503,15 @@ export async function placeOrderFromCart(
     action: 'ecommerce.order.placed',
     entityType: 'ShopOrder',
     entityId: order.id,
-    meta: { number: order.number, fulfilment: input.fulfilment, itemsTotal, itemCount },
+    meta: {
+      number: order.number,
+      fulfilment: input.fulfilment,
+      itemsTotal,
+      itemCount,
+      customerId: opts.customerId ?? undefined,
+      branchId: branch?.id ?? undefined,
+      paymentMethod: 'COD',
+    },
   });
 
   return {
@@ -224,6 +521,7 @@ export async function placeOrderFromCart(
     fulfilment: input.fulfilment,
     itemsTotal,
     itemCount,
+    branchName: branch?.name ?? null,
   };
 }
 
@@ -272,13 +570,22 @@ export async function listShopOrders(
         itemsTotal: true,
         itemCount: true,
         createdAt: true,
+        customerId: true,
+        paymentStatus: true,
+        branch: { select: { name: true } },
       },
     }),
     db.shopOrder.count({ where }),
   ]);
 
   return {
-    items: rows.map((r) => ({ ...r, fulfilment: r.fulfilment as ShopOrderFulfilment, status: r.status as ShopOrderStatus })),
+    items: rows.map((r) => ({
+      ...r,
+      branchName: r.branch?.name ?? null,
+      branch: undefined,
+      fulfilment: r.fulfilment as ShopOrderFulfilment,
+      status: r.status as ShopOrderStatus,
+    })),
     total,
     page,
     pageSize: take,
@@ -301,8 +608,12 @@ export async function getShopOrder(orgId: string, id: string) {
       itemsTotal: true,
       itemCount: true,
       cancelReason: true,
+      paymentMethod: true,
+      paymentStatus: true,
       createdAt: true,
       updatedAt: true,
+      customer: { select: { id: true, name: true, email: true } },
+      branch: { select: { id: true, name: true } },
       items: {
         orderBy: { name: 'asc' },
         select: { id: true, name: true, slug: true, unitPrice: true, quantity: true, lineTotal: true, productId: true },
@@ -321,7 +632,29 @@ export async function getShopOrder(orgId: string, id: string) {
     },
   });
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
-  return order;
+
+  // Reservation state — held slices with their locations, so staff can see
+  // exactly where the reserved stock sits (and that a hold exists at all).
+  const reservations = await db.shopReservation.findMany({
+    where: { orderId: order.id },
+    select: {
+      id: true,
+      quantity: true,
+      locationId: true,
+      location: { select: { name: true, branch: { select: { name: true } } } },
+    },
+  });
+
+  return {
+    ...order,
+    reservedUnits: reservations.reduce((n, r) => n + r.quantity, 0),
+    reservations: reservations.map((r) => ({
+      id: r.id,
+      quantity: r.quantity,
+      locationName: r.location?.name ?? null,
+      branchName: r.location?.branch?.name ?? null,
+    })),
+  };
 }
 
 /** Staff status transition with the state machine, timeline + audit. */
@@ -354,20 +687,31 @@ export async function transitionShopOrder(
     if (reason.length < 3 || reason.length > 300) {
       throw new ApiError(400, 'CANCEL_REASON_REQUIRED', 'A cancellation reason (3–300 characters) is required — the customer may ask why.');
     }
-    await db.$transaction([
-      db.shopOrder.update({ where: { id }, data: { status: toStatus, cancelReason: reason } }),
-      db.shopOrderEvent.create({
+    await db.$transaction(async (tx) => {
+      await tx.shopOrder.update({ where: { id }, data: { status: toStatus, cancelReason: reason } });
+      await releaseReservations(tx, id); // held stock returns to the shelf
+      await tx.shopOrderEvent.create({
         data: { orderId: id, fromStatus: from, toStatus, note: reason, actorId: userId },
-      }),
-    ]);
+      });
+    });
   } else {
     const cleanNote = note?.trim() ? note.trim().slice(0, 300) : null;
-    await db.$transaction([
-      db.shopOrder.update({ where: { id }, data: { status: toStatus } }),
-      db.shopOrderEvent.create({
+    await db.$transaction(async (tx) => {
+      // COMPLETED on a COD order asserts settlement at handover — cash was
+      // collected (or the goods were paid for in the agreed way). Stock
+      // reservations become real SALE movements in the same transaction.
+      const completing = toStatus === 'COMPLETED';
+      await tx.shopOrder.update({
+        where: { id },
+        data: { status: toStatus, ...(completing ? { paymentStatus: 'PAID' } : {}) },
+      });
+      if (completing) {
+        await consumeReservations(tx, { id, number: order.number }, orgId, userId);
+      }
+      await tx.shopOrderEvent.create({
         data: { orderId: id, fromStatus: from, toStatus, note: cleanNote, actorId: userId },
-      }),
-    ]);
+      });
+    });
   }
 
   await audit({
@@ -376,7 +720,7 @@ export async function transitionShopOrder(
     action: 'ecommerce.order.status',
     entityType: 'ShopOrder',
     entityId: id,
-    meta: { number: order.number, from, to: toStatus, cancelReason: cancelReason?.trim() || undefined },
+    meta: { number: order.number, from, to: toStatus, cancelReason: cancelReason?.trim() || undefined, paymentStatus: toStatus === 'COMPLETED' ? 'PAID' : undefined },
   });
 
   return getShopOrder(orgId, id);

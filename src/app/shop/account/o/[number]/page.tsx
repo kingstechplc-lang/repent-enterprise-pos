@@ -1,0 +1,180 @@
+// Repent Enterprise — customer order detail page (e-commerce Stage 4).
+// Developed and Powered by KINGTECH PLC.
+//
+// A signed-in customer's OWN order detail — the lookup is scoped by
+// customerId: someone else's order number simply does not exist here (404,
+// never an enumeration oracle). Renders the snapshotted items, the honest
+// timeline (staff appear as "our team" — no staff names on the public
+// surface), the cancellation reason when cancelled, and the COD contract.
+// Always noindex.
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
+import { formatMoney } from '@/lib/money';
+import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
+import { reservationTtlHours } from '@/lib/ecommerce/orders';
+import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../_lib';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Your order',
+  robots: { index: false, follow: true },
+};
+
+const STATUS_BADGE: Record<string, string> = {
+  PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
+  CONFIRMED: 'bg-sky-50 text-sky-700 border-sky-200',
+  READY: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  COMPLETED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  CANCELLED: 'bg-rose-50 text-rose-600 border-rose-200',
+};
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: 'Pending',
+  CONFIRMED: 'Confirmed',
+  READY: 'Ready',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
+export default async function CustomerOrderPage({
+  params,
+}: {
+  params: Promise<{ number: string }>;
+}) {
+  const org = await resolvePublicOrg();
+  if (!org) return <ClosedShop />;
+
+  const config = await getShopConfig(org.id);
+  const prefix = await shopPrefix();
+  if (!config.enabled) return <ComingSoon org={org} prefix={prefix} />;
+
+  const { number } = await params;
+  const customer = await shopCustomerFromCookies(org.id);
+  if (!customer) {
+    // Signed-out visitors have no order history — sign in first.
+    redirect(`${prefix}/login?next=account`);
+  }
+  const order = await getShopCustomerOrder(org.id, customer.id, decodeURIComponent(number)).catch(() => null);
+  const symbol = org.currencySymbol || 'GH₵';
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <ShopHeader org={org} categories={[]} prefix={prefix} cartCount={0} />
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+        <p className="text-xs text-slate-500">
+          <Link href={`${prefix}/`} className="hover:text-emerald-700">Home</Link> /{' '}
+          <Link href={`${prefix}/account`} className="hover:text-emerald-700">Your account</Link> /{' '}
+          <span aria-current="page" className="font-medium text-slate-700">Your order</span>
+        </p>
+
+        {!order ? (
+          <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+            <p className="font-semibold text-slate-700">Order not found</p>
+            <p className="mt-1 text-sm text-slate-500">
+              This order does not belong to your account. Check the order number, or call us if you think something is wrong.
+            </p>
+            <Link href={`${prefix}/account`} className="mt-4 inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700">
+              Back to your account
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold tabular-nums sm:text-3xl">{order.number}</h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Placed {new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+                </p>
+              </div>
+              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${STATUS_BADGE[order.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                {STATUS_LABEL[order.status] ?? order.status}
+              </span>
+            </div>
+
+            {order.status === 'CANCELLED' && order.cancelReason ? (
+              <p role="note" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                This order was cancelled: {order.cancelReason}
+              </p>
+            ) : null}
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Items</h2>
+              <ul className="mt-3 divide-y divide-slate-100">
+                {order.items.map((it) => (
+                  <li key={it.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                    <span>
+                      <span className="font-medium">{it.name}</span>
+                      <span className="block text-xs text-slate-500">{formatMoney(it.unitPrice, symbol)} each</span>
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      ×{it.quantity} = <span className="font-semibold">{formatMoney(it.lineTotal, symbol)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-bold">
+                <span>Items total</span>
+                <span className="tabular-nums text-emerald-700">{formatMoney(order.itemsTotal, symbol)}</span>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                Payment is settled when you collect or on delivery — no online payment yet.{' '}
+                {order.fulfilment === 'DELIVERY'
+                  ? 'Delivery fees are quoted on the confirmation call.'
+                  : 'Nothing more to pay online.'}
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Fulfilment</h2>
+                <p className="mt-2 text-sm font-semibold">{order.fulfilment === 'DELIVERY' ? 'Delivery' : 'Pickup in shop'}</p>
+                {order.fulfilment === 'DELIVERY' && order.address ? (
+                  <p className="mt-1 text-sm text-slate-600">{order.address}</p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">Collect at our shop once our team confirms.</p>
+                )}
+                {order.note ? (
+                  <p className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">Your note: “{order.note}”</p>
+                ) : null}
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">What happens next</h2>
+                <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                  <li>We call your phone number to confirm the order.</li>
+                  {order.status === 'PENDING' ? (
+                    <li>Your items stay reserved for {reservationTtlHours()} hours pending confirmation.</li>
+                  ) : null}
+                  <li>We prepare your order and let you know it is ready.</li>
+                  <li>You collect and pay — or pay on delivery.</li>
+                </ol>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Order timeline</h2>
+              <ol className="mt-3 space-y-2 border-l-2 border-emerald-200 pl-4">
+                {order.events.map((ev) => (
+                  <li key={ev.id} className="relative text-xs">
+                    <span aria-hidden className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+                    <p className="font-semibold text-slate-700">
+                      {STATUS_LABEL[ev.toStatus] ?? ev.toStatus}
+                      <span className="ml-2 font-normal text-slate-400">
+                        {new Date(ev.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </p>
+                    <p className="text-slate-500">{ev.note ?? (ev.fromStatus ? 'Updated by our team' : 'Placed from the online shop')}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <ShopFooter org={org} prefix={prefix} />
+    </div>
+  );
+}

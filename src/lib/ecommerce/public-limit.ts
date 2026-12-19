@@ -14,20 +14,30 @@
 // Env-tunable budgets (see .env.example):
 //   PUBLIC_CART_RATE_LIMIT_MAX         default 60  per 5 min  (cart writes)
 //   PUBLIC_ORDER_RATE_LIMIT_MAX         default 5   per 10 min (order placement)
+//   PUBLIC_AUTH_RATE_LIMIT_MAX          default 10  per 10 min (register/login/recover/reset — Stage 4)
+import { createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 
-export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order'] as const;
+export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth'] as const;
 export type PublicActionBucket = (typeof PUBLIC_ACTION_BUCKETS)[number];
 
 const WINDOW_MS = {
   'public.shop.cart': 5 * 60_000,
   'public.shop.order': 10 * 60_000,
+  'public.shop.auth': 10 * 60_000,
 } as const;
 
 const DEFAULT_MAX: Record<PublicActionBucket, number> = {
   'public.shop.cart': 60,
   'public.shop.order': 5,
+  'public.shop.auth': 10,
+};
+
+const ENV_NAME: Record<PublicActionBucket, string> = {
+  'public.shop.cart': 'PUBLIC_CART_RATE_LIMIT_MAX',
+  'public.shop.order': 'PUBLIC_ORDER_RATE_LIMIT_MAX',
+  'public.shop.auth': 'PUBLIC_AUTH_RATE_LIMIT_MAX',
 };
 
 function envMax(name: string, fallback: number): number {
@@ -38,9 +48,7 @@ function envMax(name: string, fallback: number): number {
 }
 
 export function publicActionBudget(bucket: PublicActionBucket): { max: number; windowMs: number } {
-  const envName =
-    bucket === 'public.shop.cart' ? 'PUBLIC_CART_RATE_LIMIT_MAX' : 'PUBLIC_ORDER_RATE_LIMIT_MAX';
-  return { max: envMax(envName, DEFAULT_MAX[bucket]), windowMs: WINDOW_MS[bucket] };
+  return { max: envMax(ENV_NAME[bucket], DEFAULT_MAX[bucket]), windowMs: WINDOW_MS[bucket] };
 }
 
 /**
@@ -84,4 +92,30 @@ export async function enforcePublicAction(
   }
 
   await db.publicAction.create({ data: { bucket, key } });
+}
+
+// ---- Stage 4: per-ACCOUNT login lockout ----------------------------------
+// Failed storefront logins are counted per (org, email) in the SAME PublicAction
+// ledger — the key is the sha256 of "orgId:email" so the infra table never
+// stores personal data (the same honesty rule the cart/IP keys follow). The
+// lockout mirrors the staff login policy: 5 failures in 15 minutes freeze the
+// account for the window, recorded regardless of outcome for audit symmetry.
+export const LOGINFAIL_BUCKET = 'public.shop.loginfail';
+const LOGINFAIL_WINDOW_MS = 15 * 60_000;
+export const LOGINFAIL_MAX = 5;
+
+export function loginFailKey(orgId: string, email: string): string {
+  return `sha256:${createHash('sha256').update(`${orgId}:${email}`).digest('hex')}`;
+}
+
+export async function countLoginFailures(key: string): Promise<number> {
+  const since = new Date(Date.now() - LOGINFAIL_WINDOW_MS);
+  return db.publicAction.count({ where: { bucket: LOGINFAIL_BUCKET, key, createdAt: { gte: since } } });
+}
+
+export async function recordLoginFailure(key: string): Promise<void> {
+  await db.publicAction.create({ data: { bucket: LOGINFAIL_BUCKET, key } });
+  await db.publicAction.deleteMany({
+    where: { bucket: LOGINFAIL_BUCKET, createdAt: { lt: new Date(Date.now() - LOGINFAIL_WINDOW_MS * 4) } },
+  });
 }

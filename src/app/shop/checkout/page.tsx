@@ -1,16 +1,21 @@
-// Repent Enterprise — storefront checkout page (e-commerce Stage 3).
+// Repent Enterprise — storefront checkout page (e-commerce Stages 3–4).
 // Developed and Powered by KINGTECH PLC.
 //
-// The honest Stage 3 conversion: order-INTENT placement, not online payment.
-// The customer confirms contact details + fulfilment (pickup or delivery);
-// staff call to confirm, prepare and hand over (and Stage 4–5 bring online
-// payment). Server-rendered summary from the cookie cart; the form island is
-// a plain urlencoded POST (JS-off → 303 PRG; JS-on → fetch + inline errors).
-// Validation is server-authoritative (name/phone/address rules, unavailable
-// lines block placement). Always noindex.
+// The Stage 4 conversion: server-priced + RESERVED placement with the honest
+// COD contract (pay on pickup / cash on delivery — online payment is Stage 5).
+// The customer confirms contact details + fulfilment (pickup at a chosen
+// branch, or delivery to a typed or saved address); placing RESERVES real
+// stock for SHOP_RESERVATION_HOURS. Signed-in customers get prefilled
+// details + saved addresses + the order in their history; guests check out
+// exactly as before. Server-rendered summary from the cookie cart; the form
+// island is a plain urlencoded POST (JS-off → 303 PRG; JS-on → fetch +
+// inline errors). Validation is server-authoritative. Always noindex.
 import type { Metadata } from 'next';
+import { db } from '@/lib/db';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
+import { listShopCustomerAddresses, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
+import { reservationTtlHours } from '@/lib/ecommerce/orders';
 import { formatMoney } from '@/lib/money';
 import { Breadcrumbs, ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../_lib';
 import { PlaceOrderForm } from '../client-islands';
@@ -41,9 +46,20 @@ export default async function ShopCheckoutPage({
 
   const token = await cartTokenFromCookies();
   const cart = await getCartByToken(org.id, token);
+
+  // Stage 4: session prefill + pickup branches + saved addresses.
+  const customer = await shopCustomerFromCookies(org.id).catch(() => null);
+  const [branches, addresses] = await Promise.all([
+    db.branch.findMany({
+      where: { orgId: org.id, isActive: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    }),
+    customer ? listShopCustomerAddresses(org.id, customer.id).catch(() => []) : Promise.resolve([]),
+  ]);
+
   const symbol = org.currencySymbol || 'GH₵';
   const purchasable = cart.lines.filter((l) => l.available);
-
   const blocked = cart.itemCount === 0 || purchasable.length === 0;
 
   return (
@@ -60,13 +76,24 @@ export default async function ShopCheckoutPage({
         />
         <h1 className="mt-4 text-2xl font-bold sm:text-3xl">Place your order</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-          Tell us how to reach you — our team calls to confirm your order, arrange pickup or delivery, and take
-          payment. Nothing is charged online at this step.
+          Tell us how to reach you — our team calls to confirm your order and arrange pickup or delivery. Placing your
+          order <span className="font-semibold">reserves your items</span> for {reservationTtlHours()} hours and payment
+          is settled when you collect or on delivery.
         </p>
 
         {formError ? (
           <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
             {formError}
+          </p>
+        ) : null}
+
+        {!customer ? (
+          <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Have an account?{' '}
+            <a href={`${prefix}/login?next=checkout`} className="font-semibold text-emerald-700 underline underline-offset-2">
+              Sign in
+            </a>{' '}
+            for faster checkout, saved addresses and your order history — or continue as a guest below.
           </p>
         ) : null}
 
@@ -94,6 +121,16 @@ export default async function ShopCheckoutPage({
                 prefix={prefix}
                 symbol={symbol}
                 itemsTotalLabel={formatMoney(cart.itemsTotal, symbol)}
+                account={customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null}
+                branches={branches}
+                addresses={addresses.map((a) => ({
+                  id: a.id,
+                  label: a.label,
+                  address: a.address,
+                  recipientName: a.recipientName,
+                  phone: a.phone,
+                }))}
+                reservationHours={reservationTtlHours()}
               />
             </section>
 
@@ -126,8 +163,8 @@ export default async function ShopCheckoutPage({
                   </p>
                 ) : null}
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-                  Prices are confirmed at placement; if anything changes before confirmation our team will tell you on
-                  the call.
+                  Prices are confirmed at placement and your items are reserved while we confirm — if anything changes
+                  our team will tell you on the call.
                 </p>
               </div>
             </aside>

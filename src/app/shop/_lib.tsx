@@ -19,6 +19,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
+import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 
 export type PublicOrgBranding = {
   id: string;
@@ -82,7 +83,7 @@ export async function shopCartCount(orgId: string): Promise<number> {
 // Chrome: header, chips nav, footer
 // ---------------------------------------------------------------------------
 
-export function ShopHeader({
+export async function ShopHeader({
   org,
   categories,
   prefix,
@@ -95,6 +96,9 @@ export function ShopHeader({
   activeCategoryId?: string;
   cartCount?: number;
 }) {
+  // Stage 4: the account chip is server-read right here — every shop page gets
+  // it for free and no page needs to fetch the session itself.
+  const customer = await shopCustomerFromCookies(org.id).catch(() => null);
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0F1D3A] text-white shadow-sm">
       <div className="mx-auto w-full max-w-6xl px-4">
@@ -146,6 +150,20 @@ export function ShopHeader({
                 </svg>
               </button>
             </form>
+
+            {/* Account — Stage 4: server-rendered state (signed in or not), a
+                plain link either way. */}
+            <Link
+              href={`${prefix}/account`}
+              className="flex flex-shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/15 transition hover:bg-emerald-400 hover:text-[#0F1D3A] hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+              aria-label={customer ? 'Your account' : 'Sign in to your account'}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">{customer ? customer.name.split(' ')[0] : 'Sign in'}</span>
+            </Link>
 
             {/* Cart — Stage 3. A plain link (works JS-off); the count is
                 server-rendered from the httpOnly cookie cart. */}
@@ -223,6 +241,8 @@ export function ShopFooter({ org, prefix }: { org: PublicOrgBranding; prefix: st
         <nav aria-label="Shop footer" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <Link href={`${prefix}/`} className="transition hover:text-white">Home</Link>
           <Link href={`${prefix}/search`} className="transition hover:text-white">Search</Link>
+          <Link href={`${prefix}/account`} className="transition hover:text-white">Your account</Link>
+          <Link href={`${prefix}/cart`} className="transition hover:text-white">Cart</Link>
         </nav>
         <p className="mt-4 border-t border-white/10 pt-4 text-xs">
           Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>

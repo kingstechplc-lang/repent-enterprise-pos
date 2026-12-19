@@ -33,18 +33,28 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       {
         userAgent: '*',
         allow: '/',
-        // Personal / transitory pages (Stage 3 cart+checkout+thanks, both the
-        // path-based and the future shop-domain clean forms) never belong in
-        // an index; search pages stay out as before.
+        // Personal / transitory pages (Stage 3 cart+checkout+thanks, Stage 4
+        // account + auth pages, both the path-based and the future shop-domain
+        // clean forms) never belong in an index; search pages stay out as before.
         disallow: [
           '/api/',
           '/shop/search',
           '/shop/cart',
           '/shop/checkout',
           '/shop/thanks',
+          '/shop/login',
+          '/shop/register',
+          '/shop/recover',
+          '/shop/reset',
+          '/shop/account',
           '/cart',
           '/checkout',
           '/thanks',
+          '/login',
+          '/register',
+          '/recover',
+          '/reset',
+          '/account',
         ],
       },
     ],
