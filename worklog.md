@@ -1881,3 +1881,23 @@ Owner order: "Continue with stage 5." Scope per the roadmap (Task 45 tail + Stag
 - **End state:** the shop master switch was found ON (real customer usage exists — staff progressed real orders after Task 44; ORD-000001–0004 untouched) and was deliberately LEFT ON (the owner's live switch was not flipped off); the gateway honestly reports NOT_CONFIGURED until the owner provides test keys (the Task 40 testing + go-live checklist applies verbatim); ORD-000009 stays as the honest E2E audit record (CANCELLED).
 
 **Next per roadmap:** Stage 6 — delivery zones/rates. Owner actions carried: connect the shop domain (SHOP_HOST) to arm SEO; set org phone/address in Settings; SMTP_* for recovery emails + payment receipts; Paystack test keys to bring the online payment path live.
+
+## Task 47 — OWNER FIX (post-Stage 5): payment choice now ALWAYS visible at checkout (commit acf27a6)
+
+Owner order: "After stage 5, I tested the online shop. But it seems I don't see options to select preferred payment type during cart checkout. It's only automatically working with cash on delivery. Kindly check out and fix if so."
+
+### A. Diagnosis + fix
+- **Diagnosis (the report was accurate):** the Stage 5 build rendered the "How would you like to pay?" radio group ONLY when `paystackConfigured()` — with no `PAYSTACK_*` keys on the deployment the checkout showed a COD-only form with no visible choice at all. Full online-payment machinery exists and is code-verified; the *selector* was hidden at the honest NOT_CONFIGURED boundary.
+- **Fix (visibility, honesty preserved):** the payment fieldset now renders ALWAYS. With keys absent, the "Pay online now" card shows visibly DISABLED with a "— coming soon" suffix and the honest copy ("Online payment is still being set up — please choose pay on collection or delivery below for now."), plus the note "Online payment appears here automatically as soon as it is switched on." The COD card stays the checked default. No dead click is possible (input disabled — click cannot reach it), the placement API 503 `PAYSTACK_NOT_CONFIGURED` remains the real gate, and the card arms itself the moment the owner sets the Paystack keys — zero code change needed then. Intro copy on /shop/checkout + the file header comments updated; docs/ECOMMERCE-STAGE5-PAYMENTS.md §1A/§3 reworded to the new boundary ("always visible, visibly disabled").
+
+### B. Production E2E on acf27a6 (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE
+- **Checkout (desktop + mobile 390 px):** the fieldset renders with BOTH cards — "Pay online now — coming soon" [disabled, unchecked] with the honest being-set-up copy, "Pay when you collect or on delivery" [checked] — plus the auto-arming note; intro copy now says "Online payment is being set up and will appear at checkout soon."; click-attempt on the disabled radio is rejected by the browser (inert confirmed); zero horizontal overflow at 390 px (scrollWidth 390).
+- **COD regression (guest, end-to-end):** BIC Pen Blue ×1 added from the PDP → checkout → placed → **ORD-000012** thanks page (honest reservation copy, no ?pt= since COD, no payment panel).
+- **Honest boundary unchanged:** `GET /api/public/shop/config` → `onlinePayments:false`.
+- **Admin:** ORD-000012 row (Pending, no PAYSTACK chips on COD rows) → detail "COD · Pay on handover", Stock reserved: 1 unit → cancelled with reason "E2E verification order — Task 47 payment-choice visibility regression test (automated)" → timeline records Pending → Cancelled by Administrator; reservation released. Test cart emptied.
+- **Shop master switch found ON (live customer usage) and deliberately LEFT ON** (Task 46 policy: the owner's live switch is not flipped).
+- **Zero console/page errors on every visited surface** (shop pages clean; the one admin-console MUI DialogContent aria warning is the same benign pre-existing cosmetic noted in Task 46); **Vercel runtime errors: ZERO across the whole session (24h window clean)**.
+
+**Operational status: owner-reported payment-choice visibility fixed and production-verified end-to-end. The online card goes live the moment the Paystack keys are set (owner action, carried since Task 40: PAYSTACK_SECRET_KEY + PAYSTACK_WEBHOOK_SECRET, then the docs/PAYSTACK_INTEGRATION.md §4–§8 testing/go-live checklist). Next per roadmap: Stage 6 — delivery zones & rates.**
+
+*Developed and Powered by KINGTECH PLC*
