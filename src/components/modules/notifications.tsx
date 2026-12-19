@@ -542,7 +542,8 @@ function CustomerOrderSmsCard({ reloadKey, onChanged }: { reloadKey: number; onC
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Every attempt — real or test — is recorded in the Audit Log with its honest outcome.
+            Real order attempts are recorded in the Audit Log with their honest outcome; a refused test reports exactly
+            why it was refused. Nothing is ever pretended to be sent.
           </p>
         </div>
       </CardContent>
