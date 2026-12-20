@@ -208,7 +208,6 @@ export async function listPublicBundles(orgId: string, opts: { limit?: number } 
     orderBy: [{ sortOrder: 'asc' }, { updatedAt: 'desc' }],
     take: take * 2,
     select: {
-      ...COMPONENT_SELECT,
       id: true,
       name: true,
       price: true,
@@ -221,6 +220,7 @@ export async function listPublicBundles(orgId: string, opts: { limit?: number } 
       onlineDescription: true,
       seoTitle: true,
       seoDescription: true,
+      components: { select: COMPONENT_SELECT },
     },
   })) as unknown as BundleRow[];
   const stock = await bundleStockFlags(rows.flatMap((b) => b.components.map((c) => c.product.id)));
@@ -236,7 +236,6 @@ export async function getPublicBundleBySlug(orgId: string, slug: string) {
   const row = (await db.bundle.findFirst({
     where: { orgId, slug, isActive: true, published: true, hasOwnStock: false },
     select: {
-      ...COMPONENT_SELECT,
       id: true,
       name: true,
       price: true,
@@ -249,6 +248,7 @@ export async function getPublicBundleBySlug(orgId: string, slug: string) {
       onlineDescription: true,
       seoTitle: true,
       seoDescription: true,
+      components: { select: COMPONENT_SELECT },
     },
   })) as unknown as BundleRow | null;
   if (!row) return null;
@@ -303,7 +303,6 @@ export async function listAdminShopBundles(orgId: string): Promise<AdminShopBund
     where: { orgId },
     orderBy: [{ name: 'asc' }],
     select: {
-      ...COMPONENT_SELECT,
       id: true,
       name: true,
       sku: true,
@@ -318,6 +317,7 @@ export async function listAdminShopBundles(orgId: string): Promise<AdminShopBund
       seoTitle: true,
       seoDescription: true,
       sortOrder: true,
+      components: { select: COMPONENT_SELECT },
     },
   })) as unknown as (BundleRow & { sku: string | null; sortOrder: number })[];
   return rows.map((b) => {
