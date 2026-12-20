@@ -48,13 +48,13 @@ export async function buildBusinessContext(orgId: string, branchId: string | nul
       FROM "SalePayment" sp JOIN "Sale" s ON s.id = sp."saleId"
       WHERE s."orgId" = ${orgId} AND s."status" != 'VOID' AND s."createdAt" >= ${daysAgo(30)} ${branchFilter}
       GROUP BY sp.method ORDER BY amount DESC`,
-    db.$queryRaw`SELECT p.name, p.sku, COALESCE(SUM(b.quantity),0) AS onHand, p."reorderLevel" AS reorder
+    db.$queryRaw`SELECT p.name, p.sku, COALESCE(SUM(b.quantity),0) AS "onHand", p."reorderLevel" AS reorder
       FROM "Product" p LEFT JOIN "InventoryBalance" b ON b."productId" = p.id ${locFilter}
       WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE AND p."reorderLevel" IS NOT NULL AND p."reorderLevel" > 0
       GROUP BY p.id, p.name, p.sku, p."reorderLevel"
       HAVING COALESCE(SUM(b.quantity),0) <= p."reorderLevel"
       ORDER BY (p."reorderLevel" - COALESCE(SUM(b.quantity),0)) DESC LIMIT 8`,
-    db.$queryRaw`SELECT p.name AS product, sb."batchNumber" AS batch, sb."expiryDate" AS expiry, sb."qtyRemaining" AS units, COALESCE(sb."costPrice", p."costPrice") AS unitCost
+    db.$queryRaw`SELECT p.name AS product, sb."batchNumber" AS batch, sb."expiryDate" AS expiry, sb."qtyRemaining" AS units, COALESCE(sb."costPrice", p."costPrice") AS "unitCost"
       FROM "StockBatch" sb JOIN "Product" p ON p.id = sb."productId"
       WHERE p."orgId" = ${orgId} AND sb."status" = 'ACTIVE' AND sb."qtyRemaining" > 0
         AND sb."expiryDate" IS NOT NULL AND sb."expiryDate" <= ${new Date(now.getTime() + 30 * 86400000)}

@@ -178,7 +178,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
           ${branchId ? Prisma.sql`AND s."branchId" = ${branchId}` : Prisma.empty}
         GROUP BY 1 ORDER BY 1 ASC`,
       db.$queryRaw`
-        SELECT to_char(r."createdAt", 'YYYY-MM-DD') AS day, COUNT(*) AS returnsCount, COALESCE(SUM(r."refundTotal"), 0) AS returns
+        SELECT to_char(r."createdAt", 'YYYY-MM-DD') AS day, COUNT(*) AS "returnsCount", COALESCE(SUM(r."refundTotal"), 0) AS returns
         FROM "SaleReturn" r
         WHERE r."orgId" = ${orgId}
           AND r."createdAt" >= ${from ?? new Date(0)} AND r."createdAt" <= ${to ?? new Date('2999-01-01')}
@@ -395,9 +395,9 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     const [rowsRaw, countRows] = await Promise.all([
       db.$queryRaw`
         SELECT l."productId" AS id, l."productName" AS name, l.sku AS sku,
-               COALESCE(SUM(l.qty), 0) AS qtySold,
+               COALESCE(SUM(l.qty), 0) AS "qtySold",
                COALESCE(SUM(l."lineTotal"), 0) AS revenue,
-               COALESCE(SUM(l."qtyReturned"), 0) AS returnsQty
+               COALESCE(SUM(l."qtyReturned"), 0) AS "returnsQty"
         FROM "SaleLine" l
         JOIN "Sale" s ON s.id = l."saleId"
         WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
@@ -578,7 +578,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
                COUNT(*) AS orders,
                COALESCE(SUM(GREATEST(0, o."itemsTotal" + GREATEST(0, o."deliveryFee") - GREATEST(0, o."discountAmount") - COALESCE(o."promotionDiscount", 0))), 0) AS amount,
                COALESCE(SUM(CASE WHEN o."paymentStatus" = 'PAID' THEN 1 ELSE 0 END), 0) AS paid,
-               COALESCE(SUM(CASE WHEN o."paymentStatus" != 'PAID' THEN 1 ELSE 0 END), 0) AS pendingVerification
+               COALESCE(SUM(CASE WHEN o."paymentStatus" != 'PAID' THEN 1 ELSE 0 END), 0) AS "pendingVerification"
         FROM "ShopOrder" o
         WHERE o."orgId" = ${orgId} AND o."status" != 'CANCELLED'
           AND o."createdAt" >= ${from ?? new Date(0)} AND o."createdAt" <= ${to ?? new Date('2999-01-01')}
@@ -608,7 +608,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
           SELECT sp.method,
                  COUNT(*) AS transactions,
                  COALESCE(SUM(sp.amount), 0) AS amount,
-                 COALESCE(SUM(CASE WHEN sp.status = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END), 0) AS pendingVerification
+                 COALESCE(SUM(CASE WHEN sp.status = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END), 0) AS "pendingVerification"
           FROM "SalePayment" sp
           JOIN "Sale" s ON s.id = sp."saleId"
           WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
@@ -621,7 +621,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
           SELECT CASE WHEN o."paymentMethod" = 'PAYSTACK' THEN 'Pay online (Paystack)' ELSE 'Pay on collection/delivery' END AS method,
                  COUNT(*) AS transactions,
                  COALESCE(SUM(GREATEST(0, o."itemsTotal" + GREATEST(0, o."deliveryFee") - GREATEST(0, o."discountAmount") - COALESCE(o."promotionDiscount", 0))), 0) AS amount,
-                 COALESCE(SUM(CASE WHEN o."paymentStatus" != 'PAID' THEN 1 ELSE 0 END), 0) AS pendingVerification
+                 COALESCE(SUM(CASE WHEN o."paymentStatus" != 'PAID' THEN 1 ELSE 0 END), 0) AS "pendingVerification"
           FROM "ShopOrder" o
           WHERE o."orgId" = ${orgId} AND o."status" != 'CANCELLED'
             AND o."createdAt" >= ${from ?? new Date(0)} AND o."createdAt" <= ${to ?? new Date('2999-01-01')}
@@ -647,7 +647,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
       SELECT sp.method,
              COUNT(*) AS transactions,
              COALESCE(SUM(sp.amount), 0) AS amount,
-             COALESCE(SUM(CASE WHEN sp.status = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END), 0) AS pendingVerification
+             COALESCE(SUM(CASE WHEN sp.status = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END), 0) AS "pendingVerification"
       FROM "SalePayment" sp
       JOIN "Sale" s ON s.id = sp."saleId"
       WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
@@ -689,7 +689,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     const locFilter = locationIds ? Prisma.sql`AND b."locationId" IN (${Prisma.join(locationIds)})` : Prisma.empty;
     const [rowsRaw, totalRaw] = await Promise.all([
       db.$queryRaw`
-        SELECT p.id, p.name, p.sku, p."costPrice", COALESCE(SUM(b.quantity), 0) AS onHand,
+        SELECT p.id, p.name, p.sku, p."costPrice", COALESCE(SUM(b.quantity), 0) AS "onHand",
                COALESCE(SUM(b.quantity), 0) * p."costPrice" AS value
         FROM "Product" p
         LEFT JOIN "InventoryBalance" b ON b."productId" = p.id ${locFilter}
@@ -698,8 +698,8 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
         ORDER BY value DESC, p.name ASC
         LIMIT 100`,
       db.$queryRaw`
-        SELECT COALESCE(SUM(b.quantity * p."costPrice"), 0) AS totalValue,
-               COALESCE(SUM(b.quantity), 0) AS totalUnits
+        SELECT COALESCE(SUM(b.quantity * p."costPrice"), 0) AS "totalValue",
+               COALESCE(SUM(b.quantity), 0) AS "totalUnits"
         FROM "InventoryBalance" b
         JOIN "Product" p ON p.id = b."productId"
         WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE ${locFilter}`,
@@ -732,7 +732,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     const cutoff = new Date(now.getTime() + days * 86400000);
     const rowsRaw = await db.$queryRaw`
       SELECT sb.id, p.name AS product, p.sku, sb."batchNumber", sb."expiryDate", sb."qtyRemaining",
-             COALESCE(sb."costPrice", p."costPrice") AS unitCost, sl.name AS location
+             COALESCE(sb."costPrice", p."costPrice") AS "unitCost", sl.name AS location
       FROM "StockBatch" sb
       JOIN "Product" p ON p.id = sb."productId"
       JOIN "StockLocation" sl ON sl.id = sb."locationId"
@@ -782,12 +782,12 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     }
     const locFilter = locationIds ? Prisma.sql`AND b."locationId" IN (${Prisma.join(locationIds)})` : Prisma.empty;
     const rowsRaw = await db.$queryRaw`
-      SELECT p.id, p.name, p.sku, COALESCE(stock.onHand, 0) AS onHand, last.lastSaleAt
+      SELECT p.id, p.name, p.sku, COALESCE(stock."onHand", 0) AS "onHand", last."lastSaleAt"
       FROM "Product" p
-      LEFT JOIN (SELECT b."productId", SUM(b.quantity) AS onHand FROM "InventoryBalance" b GROUP BY b."productId") stock
+      LEFT JOIN (SELECT b."productId", SUM(b.quantity) AS "onHand" FROM "InventoryBalance" b GROUP BY b."productId") stock
         ON stock."productId" = p.id
       LEFT JOIN (
-        SELECT l."productId", MAX(s."createdAt") AS lastSaleAt
+        SELECT l."productId", MAX(s."createdAt") AS "lastSaleAt"
         FROM "SaleLine" l JOIN "Sale" s ON s.id = l."saleId"
         WHERE s."orgId" = ${orgId} AND s."status" != 'VOID'
         GROUP BY l."productId"
