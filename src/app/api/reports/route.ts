@@ -793,13 +793,13 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
         GROUP BY l."productId"
       ) last ON last."productId" = p.id
       WHERE p."orgId" = ${orgId} AND p."isActive" = TRUE AND p."trackStock" = TRUE
-        AND COALESCE(stock.onHand, 0) > 0
+        AND COALESCE(stock."onHand", 0) > 0
         AND p.id NOT IN (
           SELECT l."productId" FROM "SaleLine" l
           JOIN "Sale" s ON s.id = l."saleId"
           WHERE s."orgId" = ${orgId} AND s."status" != 'VOID' AND s."createdAt" >= ${since}
         )
-      ORDER BY onHand DESC
+      ORDER BY "onHand" DESC
       LIMIT 500`;
     const rows = (rowsRaw as any[]).map((r) => ({
       id: r.id, name: r.name, sku: r.sku, onHand: num(r.onHand),
