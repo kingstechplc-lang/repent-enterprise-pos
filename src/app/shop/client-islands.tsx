@@ -1119,6 +1119,10 @@ export function RegisterForm() {
         email: String(data.get('email') ?? ''),
         phone: String(data.get('phone') ?? ''),
         password,
+        // Stage 8 §17.8: explicit opt-in — unchecked by default, the only
+        // source of the marketing consent recorded at registration. Sent as
+        // the checkbox's native 'on' value; formFlag() normalises server-side.
+        marketing: data.get('marketing') === 'on' ? 'on' : '',
       });
       window.location.assign('/shop/account');
     } catch (err: any) {
@@ -1161,6 +1165,21 @@ export function RegisterForm() {
         </label>
         <input id="reg-confirm" name="confirmPassword" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className={authInputCls} />
       </div>
+      {/* Stage 8 §17.8: purpose-limited marketing consent — never pre-ticked. */}
+      <div className="flex items-start gap-2">
+        <input
+          id="reg-marketing" name="marketing" type="checkbox"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-600 accent-emerald-600"
+        />
+        <label htmlFor="reg-marketing" className="text-xs leading-relaxed text-slate-600">
+          Email or SMS me occasional offers and news from this shop. Optional — you can ask us to stop
+          any time, and we only do this if you tick the box.
+        </label>
+      </div>
+      <p className="text-xs leading-relaxed text-slate-500">
+        By creating an account you agree to our{' '}
+        <a href="/shop/privacy" className="font-semibold text-emerald-700 hover:text-emerald-800">privacy notice</a>.
+      </p>
       <AuthError error={error} />
       <button
         type="submit" disabled={busy}

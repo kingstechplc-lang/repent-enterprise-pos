@@ -2130,9 +2130,31 @@ model ShopCustomer {
   addresses ShopCustomerAddress[]
   orders    ShopOrder[]
   resets    ShopPasswordReset[]
+  consents  ShopCustomerConsent[]
 
   @@unique([orgId, email])
   @@index([orgId, createdAt])
+}
+
+// Stage 8 (audit §17.8 — Ghana Data Protection Act, 2012 (843)): the
+// purpose-limited storefront consent ledger, mirroring the POS-side
+// CustomerConsent pattern. type: MARKETING (news & offers by email/SMS) —
+// granted ONLY by an explicit opt-in at registration (never pre-ticked);
+// revoked when the customer deletes their account. One row per (account,
+// purpose) with its own grant/audit timestamps.
+model ShopCustomerConsent {
+  id         String       @id @default(cuid())
+  customerId String
+  type       String
+  granted    Boolean      @default(false)
+  source     String?
+  grantedAt  DateTime?
+  revokedAt  DateTime?
+  updatedAt  DateTime     @default(now()) @updatedAt
+
+  customer   ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, type])
 }
 
 // Opaque session rows for storefront accounts (mirror of the staff Session

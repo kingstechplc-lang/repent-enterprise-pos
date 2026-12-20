@@ -196,7 +196,7 @@ async function claimGuestOrders(orgId: string, email: string, customerId: string
 
 export async function registerShopCustomer(
   orgId: string,
-  input: { name: string; email: string; phone: string | null; password: string },
+  input: { name: string; email: string; phone: string | null; password: string; marketing?: boolean },
   ip?: string,
   userAgent?: string
 ): Promise<{ customer: PublicCustomer; token: string }> {
@@ -215,6 +215,19 @@ export async function registerShopCustomer(
     select: { id: true, email: true, name: true, phone: true },
   });
 
+  // Stage 8 (audit §17.8): purpose-limited marketing consent — recorded even
+  // when NOT granted (the explicit OFF is the evidence). Never pre-ticked in
+  // the UI; the box is the only source of this flag.
+  await db.shopCustomerConsent.create({
+    data: {
+      customerId: created.id,
+      type: 'MARKETING',
+      granted: input.marketing === true,
+      source: 'registration',
+      grantedAt: input.marketing === true ? new Date() : null,
+    },
+  });
+
   await claimGuestOrders(orgId, email, created.id);
 
   await audit({
@@ -230,6 +243,31 @@ export async function registerShopCustomer(
     customer: { id: created.id, email: created.email, name: created.name, phone: created.phone },
     token,
   };
+}
+
+// Stage 8 (audit §17.8): the customer-initiated account-deletion path (right to
+// erasure, Ghana DPA 2012 (843)). HARD-deletes the account row — sessions and
+// saved addresses cascade away with it, and placed orders survive on their own
+// immutable contact snapshots with customerId SetNull'd (transaction records
+// are retained for accounting/VAT as the privacy notice states honestly).
+// Marketing consent dies with the cascade. The audit trail keeps only the
+// internal id (no PII in the deletion audit's meta).
+export async function deleteShopCustomer(orgId: string, customerId: string): Promise<void> {
+  const existing = await db.shopCustomer.findUnique({
+    where: { id: customerId },
+    select: { id: true, orgId: true },
+  });
+  if (!existing || existing.orgId !== orgId) {
+    throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+  }
+  await db.shopCustomer.delete({ where: { id: customerId } });
+  await audit({
+    orgId,
+    action: 'ecommerce.customer.deleted',
+    entityType: 'ShopCustomer',
+    entityId: customerId,
+    meta: { reason: 'customer self-service deletion (privacy notice)' },
+  });
 }
 
 export async function loginShopCustomer(

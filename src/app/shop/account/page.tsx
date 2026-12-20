@@ -270,6 +270,33 @@ export default async function ShopAccountPage({
             </button>
           </form>
         </section>
+
+        {/* ---------------- Danger zone (Stage 8 §17.8 — right to erasure) ---------------- */}
+        <section aria-labelledby="delete-heading" className="mt-10">
+          <h2 id="delete-heading" className="text-lg font-bold">Delete your account</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Erases your account, saved addresses and saved sign-ins immediately — see our{' '}
+            <Link href={`${prefix}/privacy`} className="font-semibold text-emerald-700 hover:text-emerald-800">privacy notice</Link> for
+            what is kept (your order records stay in the business&apos;s books for accounting, without a link to an account).
+          </p>
+          <form method="post" action="/api/public/shop/account" className="mt-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4 shadow-sm sm:max-w-md">
+            <input type="hidden" name="action" value="delete" />
+            <label htmlFor="del-confirm" className="block text-xs font-semibold text-rose-700">
+              Type DELETE to confirm
+            </label>
+            <input
+              id="del-confirm" name="confirm" type="text" required maxLength={10} autoComplete="off"
+              placeholder="DELETE" spellCheck={false}
+              className="mt-1.5 w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm uppercase tracking-widest focus:border-rose-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="mt-4 rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-rose-700"
+            >
+              Delete my account permanently
+            </button>
+          </form>
+        </section>
       </main>
 
       <ShopFooter org={org} prefix={prefix} />

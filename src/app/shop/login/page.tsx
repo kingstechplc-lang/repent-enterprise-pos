@@ -35,6 +35,7 @@ export default async function ShopLoginPage({
   const str = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string).slice(0, 300) : null);
   const err = str('err');
   const resetDone = sp.reset === '1';
+  const accountDeleted = sp.deleted === '1';
   const next = str('next') === 'checkout' ? 'checkout' : str('next') === 'cart' ? 'cart' : null;
   const nextPath = next === 'checkout' ? `${prefix}/checkout` : next === 'cart' ? `${prefix}/cart` : `${prefix}/account`;
 
@@ -49,6 +50,13 @@ export default async function ShopLoginPage({
           Sign in to checkout faster, keep your order history, and save delivery addresses.
         </p>
 
+        {accountDeleted ? (
+          <p role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            Your account has been deleted — your saved addresses and sign-ins are gone. Your past order
+            records stay in our books for accounting only, with no link to an account. You can create a
+            new account any time.
+          </p>
+        ) : null}
         {resetDone ? (
           <p role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
             Your password was changed and all devices were signed out. Sign in with your new password.

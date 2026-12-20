@@ -16,7 +16,7 @@ import { route, validate, ApiError } from '@/lib/api';
 import { publicClientIp } from '@/lib/rate-limit';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { enforcePublicAction } from '@/lib/ecommerce/public-limit';
-import { isFormRequest, readFormOrJson, shopRedirect } from '@/lib/ecommerce/public-form';
+import { isFormRequest, readFormOrJson, shopRedirect, formFlag } from '@/lib/ecommerce/public-form';
 import { registerShopCustomer, setShopSessionCookie } from '@/lib/ecommerce/customers';
 
 const bodySchema = z.object({
@@ -24,6 +24,10 @@ const bodySchema = z.object({
   email: z.string().trim().min(3).max(160),
   phone: z.string().trim().max(40).optional().nullable(),
   password: z.string().min(1).max(128),
+  // Stage 8 (audit §17.8): optional, explicit, never-defaulted marketing
+  // opt-in — the registration box is the only source of this flag (formFlag
+  // normalises the JS-on boolean and the JS-off 'on' checkbox value).
+  marketing: z.union([z.string(), z.boolean()]).optional().nullable(),
 });
 
 export const POST = route({ public: true }, async (ctx) => {
@@ -48,6 +52,7 @@ export const POST = route({ public: true }, async (ctx) => {
         email: input.email,
         phone: raw.phone ?? null,
         password: input.password,
+        marketing: formFlag(input.marketing as string | boolean | undefined),
       },
       ctx.ip,
       req.headers.get('user-agent') ?? undefined

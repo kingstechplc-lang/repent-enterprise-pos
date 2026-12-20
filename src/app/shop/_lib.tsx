@@ -243,6 +243,7 @@ export function ShopFooter({ org, prefix }: { org: PublicOrgBranding; prefix: st
           <Link href={`${prefix}/search`} className="transition hover:text-white">Search</Link>
           <Link href={`${prefix}/account`} className="transition hover:text-white">Your account</Link>
           <Link href={`${prefix}/cart`} className="transition hover:text-white">Cart</Link>
+          <Link href={`${prefix}/privacy`} className="transition hover:text-white">Privacy notice</Link>
         </nav>
         <p className="mt-4 border-t border-white/10 pt-4 text-xs">
           Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>
