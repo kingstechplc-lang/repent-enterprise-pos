@@ -12,6 +12,19 @@
 // skip it — those apply their schema at boot instead (docker/entrypoint.sh or
 // manual `bunx prisma db push`), because their database is not reachable while
 // the image is being built.
+//
+// Task 56 — PRE-APPLY STEP (why it exists, caught live in the build gate):
+// `prisma db push` classifies ADDING a unique index to an EXISTING table as
+// "possible data loss" ("if there are existing duplicate values, this will
+// fail") and refuses without --accept-data-loss — even when, as here, the
+// indexed columns are all-NULL in existing rows so no row can possibly
+// violate the new index. Rather than weakening the gate for every future
+// change, the transition's two new uniques are created here FIRST with
+// idempotent IF NOT EXISTS statements; `db push` then finds them already in
+// place, applies the rest of the diff strictly (it still refuses anything
+// genuinely destructive), and the statements stay as harmless no-ops on
+// every later build. Verified end-to-end against a disposable embedded
+// Postgres (scripts/repro-dbpush.mjs run harness, throwaway).
 import { spawnSync } from 'node:child_process';
 
 const direct = process.env.DIRECT_URL || '';
@@ -21,6 +34,30 @@ const forceAny = process.env.APPLY_SCHEMA_ANY === '1'; // test escape hatch
 if (!isNeon && !forceAny) {
   console.log('[schema] skipped (not the cloud hub build — schema is applied at runtime instead)');
   process.exit(0);
+}
+
+const PRE_SQL = `
+-- Task 56 transition (idempotent; all-NULL columns today, so no existing row
+-- can violate the new uniques — the guard's own wording is why they refused):
+ALTER TABLE "Bundle" ADD COLUMN IF NOT EXISTS "slug" TEXT;
+ALTER TABLE "ShopCartItem" ADD COLUMN IF NOT EXISTS "bundleId" TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS "Bundle_slug_key" ON "Bundle"("slug");
+CREATE UNIQUE INDEX IF NOT EXISTS "ShopCartItem_cartId_bundleId_key" ON "ShopCartItem"("cartId", "bundleId");
+`;
+
+console.log('[schema] pre-apply: creating transition unique indexes if missing…');
+const pre = spawnSync(
+  process.platform === 'win32' ? 'npx.cmd' : 'npx',
+  ['prisma', 'db', 'execute', '--stdin', '--url', direct || process.env.DATABASE_URL],
+  {
+    stdio: ['pipe', 'inherit', 'inherit'],
+    input: PRE_SQL,
+    env: process.env,
+  }
+);
+if (pre.status !== 0) {
+  console.error('[schema] pre-apply FAILED — aborting build');
+  process.exit(pre.status ?? 1);
 }
 
 console.log('[schema] applying prisma db push (additive, idempotent)…');
