@@ -230,7 +230,7 @@ function SplitDonut({ items, ccy, valueLabel, compactLabel }: {
   const data = items.map((i) => ({ ...i, major: maj(i.value) }));
   const total = data.reduce((s, d) => s + d.major, 0);
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex min-w-0 items-center gap-4">
       <ChartContainer config={{ value: { label: valueLabel } }} className="h-32 w-32 shrink-0">
         <PieChart>
           <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (
@@ -755,7 +755,7 @@ function ReportCharts({ data, ccy, format, onFormatChange }: { data: ReportData;
     return (
       <div>
         {ch === 'all' ? (
-          <div className="mb-5 grid gap-4 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
+          <div className="mb-5 grid grid-cols-1 gap-4 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
             <SplitDonut
               items={[
                 { name: 'In-store (POS)', value: splitChannels.physical?.net ?? 0, sub: `${fmtInt(splitChannels.physical?.transactions ?? 0)} tx` },
@@ -851,7 +851,7 @@ function FulfilmentMini({ meta, ccy }: { meta: Record<string, any>; ccy: string 
   const delivery = f.DELIVERY ?? 0;
   if (pickup + delivery === 0) return null;
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-muted/20 p-3">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/20 p-3">
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Online fulfilment split</p>
         <div className="flex items-center gap-2 text-sm">
