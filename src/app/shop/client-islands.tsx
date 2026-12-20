@@ -2,10 +2,11 @@
 // Repent Enterprise — storefront client islands (e-commerce Stages 2–4).
 // Developed and Powered by KINGTECH PLC.
 //
-// Deliberately the ONLY client-side JavaScript in the public storefront. Every
-// island renders a PLAIN form (also present in the no-JS HTML) so the
-// storefront keeps working with JavaScript disabled; hydration upgrades the
-// same markup in place.
+// ONE of the two client-side JavaScript files in the public storefront (the
+// other — the Stage 8+ Jumia-level experience islands — is shop/client-ui.tsx).
+// Every island here renders a PLAIN form (also present in the no-JS HTML) so
+// the storefront keeps working with JavaScript disabled; hydration upgrades
+// the same markup in place.
 //   - ProductGallery (Stage 2): main image + thumbnail switcher.
 //   - SortSelect (Stage 2): auto-submitting <select> for catalogue ordering.
 //   - AddToCartForm / CartLineForms (Stage 3): plain POST forms to the cart
@@ -21,9 +22,29 @@
 //     forms posting to the public auth API — plain forms under the hood.
 // With JS the fetch path takes over (JSON in, inline errors or navigation);
 // without JS the same endpoints answer with 303 PRG + Set-Cookie.
+//
+// Stage 8+ (storefront UI upgrade): the shared cart post + the CART_CHANGED
+// window event live HERE (client-ui.tsx imports them without a cycle) — any
+// island that adds to the cart dispatches the event so the header cart badge
+// pops and the cart drawer can refresh itself.
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/money';
+
+/** Window event dispatched after any cart mutation (drawer + badge react). */
+export const CART_CHANGED_EVENT = 'shop:cart-changed';
+
+export type CartLineLite = {
+  slug: string;
+  name: string;
+  brand: string | null;
+  unit: string;
+  imageUrl: string | null;
+  unitPrice: number; // integer pesewas, server-computed
+  quantity: number;
+  lineTotal: number;
+  available: boolean;
+};
 
 export function ProductGallery({ images, name }: { images: string[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -109,9 +130,22 @@ export function SortSelect({
 // Stage 3 — cart + order placement
 // ---------------------------------------------------------------------------
 
-type CartSummary = { itemCount: number; itemsTotal: number; unavailableCount: number };
+export type CartSummary = {
+  lines: CartLineLite[];
+  itemCount: number;
+  itemsTotal: number;
+  unavailableCount: number;
+};
 
-async function postCart(body: Record<string, string>): Promise<CartSummary> {
+/** Dispatched by every successful cart mutation (add/update/remove) so the
+ *  header badge pops and the cart drawer (client-ui.tsx) stays in sync. */
+export function announceCartChange(cart: CartSummary): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(CART_CHANGED_EVENT, { detail: { cart } }));
+  }
+}
+
+export async function postCart(body: Record<string, string>): Promise<CartSummary> {
   const res = await fetch('/api/public/shop/cart', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -146,7 +180,8 @@ export function AddToCartForm({ slug, inStock }: { slug: string; inStock: boolea
     setBusy(true);
     setError(null);
     try {
-      await postCart({ action: 'add', slug, quantity: String(qty) });
+      const cart = await postCart({ action: 'add', slug, quantity: String(qty) });
+      announceCartChange(cart);
       setDone(true);
       router.refresh();
     } catch (err: any) {

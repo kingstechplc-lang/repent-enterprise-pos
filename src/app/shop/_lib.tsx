@@ -4,7 +4,9 @@
 // Everything here is a SERVER component (no 'use client') so the storefront
 // ships almost zero JS: the header, chips, product grid, pagination, sort
 // forms and JSON-LD all render on the server straight from the catalog
-// service. The only client islands live in shop/client-islands.tsx.
+// service. The only client islands live in shop/client-islands.tsx (forms) and
+// shop/client-ui.tsx (the Stage 8+ Jumia-level experience: search
+// suggestions, cart drawer, quick-view modal).
 //
 // Honest behaviours:
 //   - Every surface keeps the sticky KINGTECH credit footer (min-h-dvh flex
@@ -20,6 +22,7 @@ import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
+import { CartButton, QuickViewTrigger, SearchSuggest } from './client-ui';
 
 export type PublicOrgBranding = {
   id: string;
@@ -120,36 +123,11 @@ export async function ShopHeader({
             </span>
           </Link>
 
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            {/* Search — plain GET form: works with or without JavaScript. */}
-            <form
-                           action={`${prefix}/search`}
-              method="get"
-              role="search"
-              className="flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15 focus-within:ring-emerald-300 sm:w-64"
-            >
-              <label htmlFor="shop-search" className="sr-only">
-                Search products
-              </label>
-              <input
-                id="shop-search"
-                name="q"
-                type="search"
-                placeholder="Search products…"
-                autoComplete="off"
-                className="w-full bg-transparent text-sm text-white placeholder:text-slate-300/80 focus:outline-none"
-              />
-              <button
-                type="submit"
-                aria-label="Search"
-                className="rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-                </svg>
-              </button>
-            </form>
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1 sm:justify-end">
+            {/* Search — a plain GET form under the hood (works with or without
+                JavaScript); with JS it gains live suggestions from the real
+                public catalog API (client-ui.tsx). */}
+            <SearchSuggest action={`${prefix}/search`} prefix={prefix} symbol={org.currencySymbol || 'GH₵'} />
 
             {/* Account — Stage 4: server-rendered state (signed in or not), a
                 plain link either way. */}
@@ -165,25 +143,15 @@ export async function ShopHeader({
               <span className="hidden sm:inline">{customer ? customer.name.split(' ')[0] : 'Sign in'}</span>
             </Link>
 
-            {/* Cart — Stage 3. A plain link (works JS-off); the count is
+            {/* Cart — a plain link to the cart page without JS; with JS it
+                opens the live cart drawer (client-ui.tsx). The count is
                 server-rendered from the httpOnly cookie cart. */}
-            <Link
-              href={`${prefix}/cart`}
-              className="relative flex flex-shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/15 transition hover:bg-emerald-400 hover:text-[#0F1D3A] hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
-              aria-label={cartCount && cartCount > 0 ? `Cart — ${cartCount} item${cartCount === 1 ? '' : 's'}` : 'View cart'}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 8H6" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
-                <circle cx="16.5" cy="19.5" r="1.4" fill="currentColor" stroke="none" />
-              </svg>
-              <span className="hidden sm:inline">Cart</span>
-              {cartCount && cartCount > 0 ? (
-                <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-emerald-400 px-1 text-center text-[10px] font-bold leading-[18px] text-[#0F1D3A]">
-                  {cartCount > 99 ? '99+' : cartCount}
-                </span>
-              ) : null}
-            </Link>
+            <CartButton
+              cartHref={`${prefix}/cart`}
+              checkoutHref={`${prefix}/checkout`}
+              count={cartCount ?? 0}
+              symbol={org.currencySymbol || 'GH₵'}
+            />
           </div>
         </div>
 
@@ -226,28 +194,93 @@ export async function ShopHeader({
   );
 }
 
-export function ShopFooter({ org, prefix }: { org: PublicOrgBranding; prefix: string }) {
+export function ShopFooter({
+  org,
+  prefix,
+  categories,
+}: {
+  org: PublicOrgBranding;
+  prefix: string;
+  categories?: ShopCategory[];
+}) {
+  const shopLinks = (categories ?? []).filter((c) => c.slug).slice(0, 6);
   return (
     <footer className="mt-auto bg-[#0F1D3A] text-slate-300">
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 text-sm">
-        <p className="font-bold text-white">{org.name}</p>
-        {org.address ? <p className="mt-1 text-xs leading-relaxed">{org.address}</p> : null}
-        {org.phone ? (
-          <p className="mt-1 text-xs">
-            Tel: <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 hover:text-emerald-200">{org.phone}</a>
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 text-sm">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Brand column — real org identity only. */}
+          <div>
+            <p className="flex items-center gap-2.5">
+              <img src="/brand/logo-emblem-192.png" alt="" width={32} height={32} className="h-8 w-8 rounded-md bg-white/95 object-contain p-0.5" />
+              <span>
+                <span className="block text-base font-bold leading-tight text-white">{org.name}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-400">Online Shop</span>
+              </span>
+            </p>
+            {org.address ? <p className="mt-3 text-xs leading-relaxed">{org.address}</p> : null}
+            {org.phone ? (
+              <p className="mt-1 text-xs">
+                Tel: <a href={`tel:${org.phone}`} className="font-semibold text-emerald-300 transition hover:text-emerald-200">{org.phone}</a>
+              </p>
+            ) : null}
+            {org.email ? <p className="mt-1 text-xs">{org.email}</p> : null}
+          </div>
+
+          {/* Shop column — real published categories with slugs. */}
+          {shopLinks.length > 0 ? (
+            <nav aria-label="Shop categories">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-400">Shop</p>
+              <ul className="mt-3 space-y-1.5 text-xs">
+                {shopLinks.map((c) => (
+                  <li key={c.id}>
+                    <Link href={`${prefix}/c/${c.slug}`} className="transition hover:text-white">{c.name}</Link>
+                  </li>
+                ))}
+                <li>
+                  <Link href={`${prefix}/`} className="font-semibold transition hover:text-white">All products →</Link>
+                </li>
+              </ul>
+            </nav>
+          ) : null}
+
+          {/* Help column — the honest shop pages. */}
+          <nav aria-label="Help and account">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-400">Help</p>
+            <ul className="mt-3 space-y-1.5 text-xs">
+              <li><Link href={`${prefix}/search`} className="transition hover:text-white">Search products</Link></li>
+              <li><Link href={`${prefix}/account`} className="transition hover:text-white">Your account &amp; orders</Link></li>
+              <li><Link href={`${prefix}/cart`} className="transition hover:text-white">Your cart</Link></li>
+              <li><Link href={`${prefix}/privacy`} className="transition hover:text-white">Privacy notice</Link></li>
+            </ul>
+          </nav>
+
+          {/* About column — honest service copy. */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-400">Our promise</p>
+            <p className="mt-3 text-xs leading-relaxed">
+              Our online shop is the digital counter of our real shops. Every item is genuine, every price is honest, and
+              our team confirms every order personally.
+            </p>
+            {org.phone ? (
+              <a
+                href={`tel:${org.phone}`}
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-400"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+                  <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Order by phone
+              </a>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/10 pt-5 text-xs">
+          <p>© {new Date().getFullYear()} {org.name}. All rights reserved.</p>
+          <p>
+            Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>
           </p>
-        ) : null}
-        {org.email ? <p className="mt-1 text-xs">{org.email}</p> : null}
-        <nav aria-label="Shop footer" className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <Link href={`${prefix}/`} className="transition hover:text-white">Home</Link>
-          <Link href={`${prefix}/search`} className="transition hover:text-white">Search</Link>
-          <Link href={`${prefix}/account`} className="transition hover:text-white">Your account</Link>
-          <Link href={`${prefix}/cart`} className="transition hover:text-white">Cart</Link>
-          <Link href={`${prefix}/privacy`} className="transition hover:text-white">Privacy notice</Link>
-        </nav>
-        <p className="mt-4 border-t border-white/10 pt-4 text-xs">
-          Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>
-        </p>
+        </div>
       </div>
       {/* iOS safe area: in installed-PWA contexts the home indicator never overlaps the credit. */}
       <div aria-hidden="true" className="h-[env(safe-area-inset-bottom)] bg-[#0F1D3A]" />
@@ -348,21 +381,44 @@ export function ProductImage({ product, className }: { product: ShopProduct; cla
   );
 }
 
-export function ProductCard({ product, prefix, currencySymbol }: { product: ShopProduct; prefix: string; currencySymbol: string }) {
+export function ProductCard({
+  product,
+  prefix,
+  currencySymbol,
+  className,
+}: {
+  product: ShopProduct;
+  prefix: string;
+  currencySymbol: string;
+  className?: string;
+}) {
   return (
-    <li>
+    <li className={`group relative ${className ?? ''}`}>
       <Link
         href={`${prefix}/p/${product.slug}`}
-        className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+        className="group/link flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg hover:shadow-emerald-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
       >
-        <div className="aspect-square w-full overflow-hidden bg-slate-100">
-          <ProductImage product={product} className="transition duration-300 group-hover:scale-[1.03]" />
+        <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
+          <ProductImage product={product} className="transition-transform duration-500 group-hover/link:scale-[1.06]" />
+          {product.featured ? (
+            <span
+              aria-label="Featured product"
+              className="absolute left-2 top-2 rounded-full bg-gold-400 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#231A05] shadow-md"
+            >
+              Featured
+            </span>
+          ) : null}
+          {/* Soft depth wash on hover — decor only, never hides content. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-emerald-950/15 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover/link:opacity-100"
+          />
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3">
           {product.brand ? (
             <p className="text-[11px] uppercase tracking-wide text-slate-400">{product.brand}</p>
           ) : null}
-          <p className="text-sm font-semibold leading-snug text-[#0F1D3A] group-hover:text-emerald-800">{product.name}</p>
+          <p className="text-sm font-semibold leading-snug text-[#0F1D3A] transition-colors group-hover/link:text-emerald-800">{product.name}</p>
           {product.categoryName ? <p className="text-[11px] text-slate-500">{product.categoryName}</p> : null}
           <div className="mt-auto flex items-center justify-between gap-2 pt-2">
             <p className="text-sm font-bold text-emerald-700">{formatMoney(product.price, currencySymbol || 'GH₵')}</p>
@@ -370,15 +426,27 @@ export function ProductCard({ product, prefix, currencySymbol }: { product: Shop
           </div>
         </div>
       </Link>
+      {/* Quick view (client island) — real product data, honest add-to-cart. */}
+      <QuickViewTrigger product={product} symbol={currencySymbol || 'GH₵'} prefix={prefix} />
     </li>
   );
 }
 
-export function ProductGrid({ products, prefix, currencySymbol }: { products: ShopProduct[]; prefix: string; currencySymbol: string }) {
+export function ProductGrid({
+  products,
+  prefix,
+  currencySymbol,
+  cardClassName,
+}: {
+  products: ShopProduct[];
+  prefix: string;
+  currencySymbol: string;
+  cardClassName?: string;
+}) {
   return (
     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4" aria-label="Products">
       {products.map((p) => (
-        <ProductCard key={p.slug} product={p} prefix={prefix} currencySymbol={currencySymbol} />
+        <ProductCard key={p.slug} product={p} prefix={prefix} currencySymbol={currencySymbol} className={cardClassName} />
       ))}
     </ul>
   );

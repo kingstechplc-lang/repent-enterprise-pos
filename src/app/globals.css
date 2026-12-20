@@ -242,3 +242,81 @@
    surface at its box; ResponsiveContainer re-measures via ResizeObserver. */
 .recharts-responsive-container { min-width: 0; }
 .recharts-surface { max-width: 100%; }
+
+/* ============================================================
+   STOREFRONT MOTION SYSTEM (e-commerce Stage 8+ UI upgrade)
+   Jumia-level storefront motion: hero carousel Ken Burns, marquee
+   strips, cart badge pop, drawer/modal entrances, reveal-on-scroll.
+   Developed and Powered by KINGTECH PLC
+   ============================================================ */
+@keyframes kenburns {
+  from { transform: scale(1) translateX(0); }
+  to   { transform: scale(1.1) translateX(1.5%); }
+}
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-10px); }
+}
+@keyframes cart-pop {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes suggest-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes gradient-x {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+@keyframes hero-progress {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+.animate-kenburns   { animation: kenburns 7s ease-out forwards; }
+.animate-float-y    { animation: float-y 5s ease-in-out infinite; }
+.animate-cart-pop   { animation: cart-pop 0.45s ease-out; }
+.animate-drawer-in  { animation: drawer-in 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+.animate-modal-in   { animation: modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.animate-suggest-in { animation: suggest-in 0.18s ease-out; }
+.animate-gradient-x { animation: gradient-x 6s ease infinite; background-size: 200% 200%; }
+.animate-hero-progress {
+  animation: hero-progress var(--hero-slide-ms, 5500ms) linear forwards;
+  transform-origin: left;
+}
+.shop-carousel:hover .animate-hero-progress,
+.shop-carousel:focus-within .animate-hero-progress { animation-play-state: paused; }
+
+/* Scroll reveal (progressive enhancement — the observer island in
+   shop/client-ui.tsx applies .reveal-in when the element enters view).
+   Without JS everything stays visible (reveal starts hidden ONLY when
+   the island has marked it, via the .reveal-pending class). */
+.reveal-pending { opacity: 0; transform: translateY(14px); }
+.reveal-in      { opacity: 1; transform: translateY(0); transition: opacity 0.65s ease-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Utility: hide scrollbars on swipe rows (featured rail, drawer lines). */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Honesty guard: users who ask their OS for reduced motion get none of it. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-kenburns, .animate-float-y, .animate-gradient-x,
+  .animate-drawer-in, .animate-modal-in, .animate-suggest-in,
+  .animate-hero-progress, .animate-cart-pop, .reveal-pending, .reveal-in {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  html { scroll-behavior: auto; }
+}
