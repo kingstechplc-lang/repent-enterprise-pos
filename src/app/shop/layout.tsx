@@ -50,7 +50,10 @@ export const viewport = {
 
 export default function ShopLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-white text-[#0F1D3A] lg:h-dvh lg:overflow-y-auto">
+    <div
+      data-shop-scroll
+      className="flex min-h-dvh flex-col bg-white text-[#0F1D3A] lg:h-dvh lg:overflow-y-auto"
+    >
       {children}
     </div>
   );

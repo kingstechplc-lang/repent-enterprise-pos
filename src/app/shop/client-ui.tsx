@@ -33,16 +33,29 @@ const HERO_SLIDE_MS = 5500;
 // Shared overlay plumbing (modal + drawer): Escape, scroll lock, focus trap
 // ---------------------------------------------------------------------------
 
+/** The storefront's scroll container: on desktop (lg+) the shop layout's
+ *  fixed-height wrapper scrolls ITSELF (the document is locked by the POS
+ *  root layout's lg:overflow-hidden body rule); below lg the window
+ *  scrolls naturally. Islands must handle BOTH. */
+function shopScroller(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-shop-scroll]');
+}
+
 /** Keyboard/scroll-lock lifecycle for a fixed overlay. GATED on `active`:
  *  the effect (and the body scroll lock) only run while the overlay is open —
  *  calling this hook from an always-mounted component must never freeze the
- *  page behind it (caught live in the Task 53 production E2E). */
+ *  page behind it (caught live in the Task 53 production E2E). Locks BOTH
+ *  scrollers (body + the shop wrapper) so the page behind a drawer/modal
+ *  cannot keep scrolling on desktop. */
 function useOverlay<T extends HTMLElement>(onClose: () => void, active: boolean) {
   const ref = useRef<T>(null);
   useEffect(() => {
     if (!active) return;
     const prevOverflow = document.body.style.overflow;
+    const scroller = shopScroller();
+    const prevScrollerOverflow = scroller?.style.overflow ?? '';
     document.body.style.overflow = 'hidden';
+    if (scroller) scroller.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -68,6 +81,7 @@ function useOverlay<T extends HTMLElement>(onClose: () => void, active: boolean)
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.body.style.overflow = prevOverflow;
+      if (scroller) scroller.style.overflow = prevScrollerOverflow;
       document.removeEventListener('keydown', onKey, true);
     };
   }, [onClose, active]);
@@ -1070,17 +1084,27 @@ export function BackToTop() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setShow(window.scrollY > 640);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    // Desktop: the shop wrapper scrolls itself; mobile: the window. Track both.
+    const check = () => setShow(Math.max(window.scrollY, shopScroller()?.scrollTop ?? 0) > 640);
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    const scroller = shopScroller();
+    scroller?.addEventListener('scroll', check, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', check);
+      scroller?.removeEventListener('scroll', check);
+    };
   }, []);
 
   return (
     <button
       type="button"
       aria-label="Back to top"
-      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      onClick={() => {
+        const scroller = shopScroller();
+        if (scroller && scroller.scrollTop > 0) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }}
       className={`fixed bottom-5 right-5 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-[#0F1D3A]/90 text-white shadow-xl ring-1 ring-black/20 backdrop-blur transition-all duration-300 hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 ${
         show ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0'
       }`}
