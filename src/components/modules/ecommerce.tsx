@@ -52,7 +52,7 @@ import { browserPrintHtml, usePrinterConfig } from '@/lib/peripherals/printer';
 import { escapeHtml } from '@/lib/peripherals/escape-html';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import {
-  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, MessageSquare, Package, PackageCheck, Pencil, Phone, Power, PowerOff, Printer, Star, Tag, Trash2, Truck, Undo2, Upload, X,
+  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Layers, Loader2, MapPin, MessageSquare, Package, PackageCheck, Pencil, Phone, Plus, Power, PowerOff, Printer, Star, Tag, Trash2, Truck, Undo2, Upload, X, Zap,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -357,6 +357,8 @@ export default function EcommerceModule() {
             {canViewOrders && <TabsTrigger value="overview"><BarChart3 className="mr-1.5 inline h-4 w-4" />Overview</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="products">Products</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="categories">Categories</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="bundles"><Layers className="mr-1.5 inline h-4 w-4" />Bundles</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="flash"><Zap className="mr-1.5 inline h-4 w-4" />Flash Sales</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="delivery"><Truck className="mr-1.5 inline h-4 w-4" />Delivery</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="coupons"><Tag className="mr-1.5 inline h-4 w-4" />Coupons</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="reviews"><MessageSquare className="mr-1.5 inline h-4 w-4" />Reviews</TabsTrigger>}
@@ -390,6 +392,16 @@ export default function EcommerceModule() {
           {canViewCatalog && (
             <TabsContent value="categories" className="mt-4">
               <CategoriesPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="bundles" className="mt-4">
+              <BundlesPanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="flash" className="mt-4">
+              <FlashSalesPanel canManage={canManage} />
             </TabsContent>
           )}
           {canViewCatalog && (
@@ -3550,5 +3562,772 @@ function OverviewPanel() {
         </div>
       </div>
     </div>
+  );
+}
+
+// ============================== task 56 — shop bundles ==============================
+
+type ShopBundleRow = {
+  id: string;
+  name: string;
+  sku: string | null;
+  price: number;
+  description: string | null;
+  onlineDescription: string | null;
+  imageUrl: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  sortOrder: number;
+  published: boolean;
+  slug: string | null;
+  suggestedSlug: string;
+  isActive: boolean;
+  hasOwnStock: boolean;
+  componentCount: number;
+  componentSum: number;
+  components: { productId: string; productName: string; qty: number; price: number; imageUrl: string | null; published: boolean }[];
+};
+
+function BundlesPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [items, setItems] = useState<ShopBundleRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<ShopBundleRow | 'new' | null>(null);
+  const [remove, setRemove] = useState<ShopBundleRow | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiGet<{ items: ShopBundleRow[] }>('/api/ecommerce/bundles');
+      setItems(data.items ?? []);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const doRemove = async () => {
+    if (!remove) return;
+    try {
+      const r = await apiDelete<{ deleted: boolean; name: string }>(`/api/ecommerce/bundles/${remove.id}`);
+      toast({
+        title: 'Bundle deleted',
+        description: `${r.name} is gone from the shop and the POS bundle list. Placed orders keep their snapshot lines; open carts re-price on the next read.`,
+      });
+      setRemove(null);
+      load();
+    } catch (e) {
+      toast({ title: 'Could not delete the bundle', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const columns: Column<ShopBundleRow>[] = [
+    {
+      key: 'bundle',
+      header: 'Bundle',
+      render: (b) => (
+        <div>
+          <p className="font-semibold">{b.name}</p>
+          {b.slug ? <p className="font-mono text-[11px] text-muted-foreground">/shop/b/{b.slug}</p> : <p className="text-[11px] text-muted-foreground">no slug yet — mints on publish</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'price',
+      header: 'Bundle price',
+      render: (b) => (
+        <div className="text-sm font-semibold text-emerald-700">
+          {formatMoney(b.price)}
+          <span className="block text-[11px] font-normal text-muted-foreground">
+            {formatMoney(b.componentSum)} bought separately
+            {b.componentSum > b.price ? ` · save ${Math.round(((b.componentSum - b.price) / b.componentSum) * 100)}%` : ''}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'components',
+      header: 'Components',
+      render: (b) => (
+        <div className="max-w-[16rem] text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">{b.componentCount} product{b.componentCount === 1 ? '' : 's'}</p>
+          <p className="truncate">
+            {b.components.slice(0, 2).map((c) => `${c.qty} × ${c.productName}`).join(', ')}
+            {b.componentCount > 2 ? ` +${b.componentCount - 2} more` : ''}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (b) => (
+        <div className="space-y-1">
+          {b.published ? <Badge2 tone="green">Published</Badge2> : <Badge2 tone="slate">Hidden</Badge2>}
+          {!b.isActive ? <Badge2 tone="rose">POS-inactive</Badge2> : null}
+          {b.hasOwnStock ? <Badge2 tone="amber">Own stock — cannot publish</Badge2> : null}
+          {b.components.length > 0 && !b.components.every((c) => c.published) ? <Badge2 tone="amber">A component is unpublished</Badge2> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (b) =>
+        canManage ? (
+          <>
+            <Button size="sm" variant="outline" className="mr-1" onClick={() => setEdit(b)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="text-rose-600 hover:border-rose-300 hover:text-rose-700" onClick={() => setRemove(b)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Multi-item deals sold on the storefront at one bundle price. Stock is depleted per component at sale time — exactly
+          like the POS. A bundle appears online only while ALL its component products are published; the compare-at shown to
+          customers is the live components sum, and only when the bundle genuinely beats it.
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={() => setEdit('new')}>
+            <Layers className="h-4 w-4" /> Add bundle
+          </Button>
+        )}
+      </div>
+
+      {error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={items}
+        columns={columns}
+        loading={loading && !error}
+        empty={
+          <EmptyState
+            title="No bundles yet"
+            description="Create a bundle — pick real catalogue products, set one deal price, publish it, and customers can add the whole bundle to their cart from its own /b/ page."
+          />
+        }
+      />
+
+      {edit && (
+        <BundleEditDialog
+          bundle={edit}
+          onOpenChange={(o) => { if (!o) setEdit(null); }}
+          onSaved={() => { setEdit(null); load(); }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => { if (!o) setRemove(null); }}
+        title={`Delete “${remove?.name ?? ''}”?`}
+        description="This removes the bundle from the online shop and the POS bundle list. Placed orders keep their snapshotted lines; guests who had it in a cart see it disappear on their next cart read."
+        confirmLabel="Delete bundle"
+        destructive
+        onConfirm={doRemove}
+      />
+    </div>
+  );
+}
+
+function BundleEditDialog({
+  bundle,
+  onOpenChange,
+  onSaved,
+}: {
+  bundle: ShopBundleRow | 'new';
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const b = bundle === 'new' ? null : bundle;
+  const [name, setName] = useState(b?.name ?? '');
+  const [price, setPrice] = useState(b?.price ?? 0);
+  const [description, setDescription] = useState(b?.description ?? '');
+  const [onlineDescription, setOnlineDescription] = useState(b?.onlineDescription ?? '');
+  const [imageUrl, setImageUrl] = useState(b?.imageUrl ?? '');
+  const [slug, setSlug] = useState(b?.slug ?? b?.suggestedSlug ?? '');
+  const [sortOrder, setSortOrder] = useState(String(b?.sortOrder ?? 0));
+  const [seoTitle, setSeoTitle] = useState(b?.seoTitle ?? '');
+  const [seoDescription, setSeoDescription] = useState(b?.seoDescription ?? '');
+  const [published, setPublished] = useState(b?.published ?? false);
+  const [busy, setBusy] = useState(false);
+  const [components, setComponents] = useState<{ productId: string; productName: string; qty: number; price: number; published: boolean }[]>(
+    b ? b.components.map((c) => ({ productId: c.productId, productName: c.productName, qty: c.qty, price: c.price, published: c.published })) : []
+  );
+  const products = useProductsList();
+
+  const componentSum = components.reduce((n, c) => n + c.price * c.qty, 0);
+
+  function addProduct(p: CatalogProduct) {
+    const effective = p.settings.onlinePriceOverride ?? p.retailPrice;
+    setComponents((cs) =>
+      cs.some((c) => c.productId === p.id)
+        ? cs.map((c) => (c.productId === p.id ? { ...c, qty: Math.min(1000, c.qty + 1) } : c))
+        : [...cs, { productId: p.id, productName: p.name, qty: 1, price: effective, published: p.settings.published }]
+    );
+  }
+
+  const save = async () => {
+    const cleanName = name.trim();
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      toast({ title: 'Invalid name', description: 'Bundle names must be 2–120 characters.', variant: 'destructive' });
+      return;
+    }
+    if (price < 1) {
+      toast({ title: 'Invalid price', description: 'Set a bundle price greater than zero.', variant: 'destructive' });
+      return;
+    }
+    if (components.length === 0) {
+      toast({ title: 'No components', description: 'Add at least one product to the bundle.', variant: 'destructive' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        name: cleanName,
+        price,
+        description: description.trim() === '' ? null : description.trim(),
+        onlineDescription: onlineDescription.trim() === '' ? null : onlineDescription.trim(),
+        imageUrl: imageUrl.trim() === '' ? null : imageUrl.trim(),
+        seoTitle: seoTitle.trim() === '' ? null : seoTitle.trim(),
+        seoDescription: seoDescription.trim() === '' ? null : seoDescription.trim(),
+        sortOrder: parseInt(sortOrder, 10) || 0,
+        published,
+        slug: slug.trim() === '' ? null : slug.trim().toLowerCase(),
+        components: components.map((c) => ({ productId: c.productId, qty: c.qty })),
+      };
+      if (b) {
+        await apiPatch(`/api/ecommerce/bundles/${b.id}`, payload);
+      } else {
+        await apiPost('/api/ecommerce/bundles', payload);
+      }
+      toast({
+        title: b ? 'Bundle saved' : 'Bundle added',
+        description: `${cleanName} — ${formatMoney(price)}${componentSum > price ? ` (${formatMoney(componentSum - price)} saving)` : ''}. ${published ? 'Published on the storefront.' : 'Hidden from the storefront.'}`,
+      });
+      onSaved();
+    } catch (e) {
+      toast({ title: 'Save failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Layers className="h-5 w-5" />}
+      title={b ? `Bundle — ${b.name}` : 'Add a bundle'}
+      description="One price for the whole deal. The storefront shows the struck-through compare-at only when the components sum is genuinely higher; a component leaving the shop hides the bundle entirely."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{b ? 'Save bundle' : 'Add bundle'}</Button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Bundle name" required>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Back-to-school starter pack" maxLength={120} />
+          </Field>
+          <Field label="Bundle price" required hint={componentSum > 0 ? `${formatMoney(componentSum)} bought separately${componentSum > price ? ` — customers save ${formatMoney(componentSum - price)}` : ''}` : 'The single price for everything inside.'}>
+            <MoneyInput value={price} onChange={setPrice} />
+          </Field>
+        </div>
+
+        <Field label="What's inside" hint="Search your catalogue and add products; the qty is how many of each go into one bundle. Unpublished components hide the bundle from the shop.">
+          <SearchInput value={products.q} onChange={products.setQ} placeholder="Search products to add…" />
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border">
+            {products.loading ? (
+              <p className="p-3 text-xs text-muted-foreground">Searching…</p>
+            ) : products.items.length === 0 ? (
+              <p className="p-3 text-xs text-muted-foreground">No products match.</p>
+            ) : (
+              products.items.slice(0, 8).map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 border-b px-3 py-2 last:border-b-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{p.name}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatMoney(p.settings.onlinePriceOverride ?? p.retailPrice)}
+                      {p.settings.published ? '' : ' · not published yet'}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => addProduct(p)}>
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+          {components.length > 0 ? (
+            <ul className="mt-2 space-y-1.5">
+              {components.map((c) => (
+                <li key={c.productId} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{c.productName}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatMoney(c.price)} each{c.published ? '' : ' · not published (hides the bundle from the shop!)'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <label className="sr-only" htmlFor={`bundle-qty-${c.productId}`}>Quantity of {c.productName}</label>
+                    <Input
+                      id={`bundle-qty-${c.productId}`}
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={c.qty}
+                      onChange={(e) =>
+                        setComponents((cs) =>
+                          cs.map((x) => (x.productId === c.productId ? { ...x, qty: Math.min(1000, Math.max(1, Math.floor(Number(e.target.value)) || 1)) } : x))
+                        )
+                      }
+                      className="w-16 text-center"
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-rose-600 hover:text-rose-700"
+                      aria-label={`Remove ${c.productName}`}
+                      onClick={() => setComponents((cs) => cs.filter((x) => x.productId !== c.productId))}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">Nothing in the bundle yet — search and add products above.</p>
+          )}
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Short description (POS note)">
+            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Internal/POS description — also the storefront fallback." maxLength={500} />
+          </Field>
+          <Field label="Storefront marketing copy" hint="Shown on the bundle page. Falls back to the short description.">
+            <Textarea rows={3} value={onlineDescription} onChange={(e) => setOnlineDescription(e.target.value)} placeholder="Why customers should grab this deal…" maxLength={1000} />
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Storefront image URL" hint="Optional. Falls back to the first component's photo.">
+            <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="URL slug" hint="/shop/b/{slug} — mints from the name on publish.">
+              <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={b?.suggestedSlug ?? 'auto-from-name'} />
+            </Field>
+            <Field label="Sort order">
+              <Input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+            </Field>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="SEO title">
+            <Input value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} placeholder="Used by search engines and link previews" maxLength={200} />
+          </Field>
+          <Field label="SEO description">
+            <Input value={seoDescription} onChange={(e) => setSeoDescription(e.target.value)} placeholder="The snippet under the link — also feeds the share message." maxLength={300} />
+          </Field>
+        </div>
+
+        <div className="flex items-center justify-between rounded-lg border p-3">
+          <div>
+            <p className="text-sm font-semibold">Published on the storefront</p>
+            <p className="text-xs text-muted-foreground">When off, the bundle exists (POS can still sell it) but is hidden online.</p>
+          </div>
+          <Switch checked={published} onCheckedChange={setPublished} aria-label="Publish bundle to the storefront" />
+        </div>
+      </div>
+    </FormDialog>
+  );
+}
+
+// ============================== task 56 — flash sales ==============================
+
+type FlashSaleItemRow = {
+  productId: string;
+  salePrice: number;
+  productName: string;
+  productImage: string | null;
+  productActive: boolean;
+  productPublished: boolean;
+  regularPrice: number;
+};
+
+type FlashSaleRow = {
+  id: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+  items: FlashSaleItemRow[];
+};
+
+function flashSaleStatus(s: FlashSaleRow): { label: string; tone: 'slate' | 'green' | 'amber' | 'rose' | 'sky' } {
+  const now = Date.now();
+  const start = new Date(s.startsAt).getTime();
+  const end = new Date(s.endsAt).getTime();
+  if (!s.isActive) return { label: 'Paused', tone: 'slate' };
+  if (now < start) return { label: 'Scheduled', tone: 'sky' };
+  if (now > end) return { label: 'Ended', tone: 'slate' };
+  return { label: 'Live now', tone: 'rose' };
+}
+
+function FlashSalesPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [items, setItems] = useState<FlashSaleRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<FlashSaleRow | 'new' | null>(null);
+  const [remove, setRemove] = useState<FlashSaleRow | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiGet<{ items: FlashSaleRow[] }>('/api/ecommerce/flash-sales');
+      setItems(data.items ?? []);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const doRemove = async () => {
+    if (!remove) return;
+    try {
+      const r = await apiDelete<{ deleted: boolean; name: string }>(`/api/ecommerce/flash-sales/${remove.id}`);
+      toast({
+        title: 'Flash sale deleted',
+        description: `${r.name} is gone. Placed orders keep their snapshotted prices; the storefront re-prices to regular immediately.`,
+      });
+      setRemove(null);
+      load();
+    } catch (e) {
+      toast({ title: 'Could not delete the flash sale', description: errorMessage(e), variant: 'destructive' });
+    }
+  };
+
+  const columns: Column<FlashSaleRow>[] = [
+    {
+      key: 'sale',
+      header: 'Sale',
+      render: (s) => (
+        <div>
+          <p className="font-semibold">{s.name}</p>
+          <p className="text-[11px] text-muted-foreground">{s.items.length} product{s.items.length === 1 ? '' : 's'} on sale</p>
+        </div>
+      ),
+    },
+    {
+      key: 'window',
+      header: 'Window',
+      render: (s) => (
+        <div className="text-xs text-muted-foreground">
+          <span>from {formatDate(s.startsAt)}</span>
+          <br />
+          <span>until {formatDate(s.endsAt)}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'cut',
+      header: 'Deepest cut',
+      render: (s) => {
+        const pct = Math.max(
+          0,
+          ...s.items
+            .filter((i) => i.regularPrice > 0)
+            .map((i) => Math.round(((i.regularPrice - i.salePrice) / i.regularPrice) * 100))
+        );
+        return (
+          <span className="text-sm font-bold text-rose-600">
+            {s.items.length > 0 ? `-${pct}%` : '—'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (s) => {
+        const st = flashSaleStatus(s);
+        return <Badge2 tone={st.tone}>{st.label}</Badge2>;
+      },
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (s) =>
+        canManage ? (
+          <>
+            <Button size="sm" variant="outline" className="mr-1" onClick={() => setEdit(s)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="text-rose-600 hover:border-rose-300 hover:text-rose-700" onClick={() => setRemove(s)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Time-window sale prices on real published products. While a sale is LIVE the storefront shows the sale price with the
+          struck-through regular, a red discount ribbon and a countdown — and placement snapshots the live price. Prices must be
+          genuine discounts; the projection hides anything that stops being one.
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={() => setEdit('new')}>
+            <Zap className="h-4 w-4" /> Add flash sale
+          </Button>
+        )}
+      </div>
+
+      {error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      <DataTable
+        rows={items}
+        columns={columns}
+        loading={loading && !error}
+        empty={
+          <EmptyState
+            title="No flash sales yet"
+            description="Create a sale window, add published products with a lower price, and the storefront shows a countdown strip the moment the window opens."
+          />
+        }
+      />
+
+      {edit && (
+        <FlashSaleEditDialog
+          sale={edit}
+          onOpenChange={(o) => { if (!o) setEdit(null); }}
+          onSaved={() => { setEdit(null); load(); }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => { if (!o) setRemove(null); }}
+        title={`Delete “${remove?.name ?? ''}”?`}
+        description="Placed orders keep their snapshotted sale prices; the storefront falls back to the regular prices immediately on the next read."
+        confirmLabel="Delete sale"
+        destructive
+        onConfirm={doRemove}
+      />
+    </div>
+  );
+}
+
+function FlashSaleEditDialog({
+  sale,
+  onOpenChange,
+  onSaved,
+}: {
+  sale: FlashSaleRow | 'new';
+  onOpenChange: (o: boolean) => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const s = sale === 'new' ? null : sale;
+  const [name, setName] = useState(s?.name ?? '');
+  const [startsAt, setStartsAt] = useState(s ? toLocalInput(s.startsAt) : toLocalInput(new Date().toISOString()));
+  const [endsAt, setEndsAt] = useState(s ? toLocalInput(s.endsAt) : toLocalInput(new Date(Date.now() + 7 * 86_400_000).toISOString()));
+  const [active, setActive] = useState(s?.isActive ?? true);
+  const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<{ productId: string; productName: string; salePrice: number; regularPrice: number }[]>(
+    s ? s.items.map((i) => ({ productId: i.productId, productName: i.productName, salePrice: i.salePrice, regularPrice: i.regularPrice })) : []
+  );
+  const products = useProductsList();
+
+  function addItem(p: CatalogProduct) {
+    if (items.some((i) => i.productId === p.id)) return;
+    const regular = p.settings.onlinePriceOverride ?? p.retailPrice;
+    setItems((is) => [...is, { productId: p.id, productName: p.name, salePrice: Math.max(1, Math.round(regular * 0.9)), regularPrice: regular }]);
+  }
+
+  const save = async () => {
+    const cleanName = name.trim();
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      toast({ title: 'Invalid name', description: 'Give the sale a name customers will see on the strip.', variant: 'destructive' });
+      return;
+    }
+    const start = new Date(startsAt);
+    const end = new Date(endsAt);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
+      toast({ title: 'Invalid window', description: 'The sale must start before it ends.', variant: 'destructive' });
+      return;
+    }
+    if (items.length === 0) {
+      toast({ title: 'No products', description: 'Add at least one product with a sale price.', variant: 'destructive' });
+      return;
+    }
+    if (items.some((i) => i.salePrice < 1 || i.salePrice >= i.regularPrice)) {
+      toast({ title: 'Not a discount', description: 'Every sale price must be at least GH₵ 0.01 and below the product\u2019s regular price.', variant: 'destructive' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        name: cleanName,
+        startsAt,
+        endsAt,
+        active,
+        items: items.map((i) => ({ productId: i.productId, salePrice: i.salePrice })),
+      };
+      if (s) {
+        await apiPatch(`/api/ecommerce/flash-sales/${s.id}`, payload);
+      } else {
+        await apiPost('/api/ecommerce/flash-sales', payload);
+      }
+      toast({
+        title: s ? 'Flash sale saved' : 'Flash sale added',
+        description: `${cleanName} — ${items.length} product${items.length === 1 ? '' : 's'} on sale, ${formatDate(startsAt)} → ${formatDate(endsAt)}. ${active ? 'Active.' : 'Paused.'}`,
+      });
+      onSaved();
+    } catch (e) {
+      toast({ title: 'Save failed', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      size="lg"
+      icon={<Zap className="h-5 w-5" />}
+      title={s ? `Flash sale — ${s.name}` : 'Add a flash sale'}
+      description="A time window carrying lower prices on published products. Outside the window (or when paused) nothing changes — the storefront silently falls back to regular prices."
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{s ? 'Save sale' : 'Add sale'}</Button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Sale name" required>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Weekend Flash Deals" maxLength={120} />
+          </Field>
+          <Field label="Starts" required>
+            <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          </Field>
+          <Field label="Ends" required>
+            <Input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          </Field>
+        </div>
+
+        <div className="flex items-center justify-between rounded-lg border p-3">
+          <div>
+            <p className="text-sm font-semibold">Active</p>
+            <p className="text-xs text-muted-foreground">Paused sales never price, even inside their window.</p>
+          </div>
+          <Switch checked={active} onCheckedChange={setActive} aria-label="Flash sale active" />
+        </div>
+
+        <Field label="Products on sale" hint="Each sale price must be a REAL discount below the product's current regular price.">
+          <SearchInput value={products.q} onChange={products.setQ} placeholder="Search published products…" />
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border">
+            {products.loading ? (
+              <p className="p-3 text-xs text-muted-foreground">Searching…</p>
+            ) : products.items.length === 0 ? (
+              <p className="p-3 text-xs text-muted-foreground">No products match.</p>
+            ) : (
+              products.items.slice(0, 8).map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 border-b px-3 py-2 last:border-b-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{p.name}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatMoney(p.settings.onlinePriceOverride ?? p.retailPrice)} regular
+                      {p.settings.published ? '' : ' · not published yet'}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" disabled={!p.settings.published} onClick={() => addItem(p)}>
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+          {items.length > 0 ? (
+            <ul className="mt-2 space-y-1.5">
+              {items.map((i) => (
+                <li key={i.productId} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{i.productName}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      regular {formatMoney(i.regularPrice)} →{' '}
+                      <span className="font-semibold text-rose-600">{formatMoney(i.salePrice)}</span>
+                      {' '}({Math.round(((i.regularPrice - i.salePrice) / i.regularPrice) * 100)}% off)
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <label className="sr-only" htmlFor={`sale-price-${i.productId}`}>Sale price for {i.productName}</label>
+                    <MoneyInput
+                      id={`sale-price-${i.productId}`}
+                      className="w-28"
+                      value={i.salePrice}
+                      onChange={(minor) =>
+                        setItems((is) => is.map((x) => (x.productId === i.productId ? { ...x, salePrice: minor } : x)))
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-rose-600 hover:text-rose-700"
+                      aria-label={`Remove ${i.productName}`}
+                      onClick={() => setItems((is) => is.filter((x) => x.productId !== i.productId))}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">Nothing on sale yet — search and add products above.</p>
+          )}
+        </Field>
+      </div>
+    </FormDialog>
   );
 }

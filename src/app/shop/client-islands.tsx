@@ -35,6 +35,7 @@ import { formatMoney } from '@/lib/money';
 export const CART_CHANGED_EVENT = 'shop:cart-changed';
 
 export type CartLineLite = {
+  kind?: 'product' | 'bundle'; // Task 56 — bundle lines address a /b/{slug} deal
   slug: string;
   name: string;
   brand: string | null;

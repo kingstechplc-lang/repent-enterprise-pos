@@ -108,11 +108,11 @@ export const POST = route({ public: true }, async (ctx) => {
     }
     case 'remove': {
       if (!input.slug) throw new ApiError(400, 'VALIDATION_ERROR', 'A product is required.');
-      cart = await removeFromCart(cartId, input.slug, false);
+      cart = await removeFromCart(org.id, cartId, input.slug, false);
       break;
     }
     case 'clear': {
-      cart = await removeFromCart(cartId, null, true);
+      cart = await removeFromCart(org.id, cartId, null, true);
       break;
     }
   }

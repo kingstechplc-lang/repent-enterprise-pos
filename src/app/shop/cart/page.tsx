@@ -94,11 +94,26 @@ export default async function ShopCartPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-[#0F1D3A]">
                           {line.available && line.slug ? (
-                            <Link href={`${prefix}/p/${line.slug}`} className="hover:text-emerald-800 hover:underline underline-offset-2">
+                            <Link
+                              href={
+                                line.kind === 'bundle'
+                                  ? `${prefix}/b/${line.slug.replace(/^bundle:/, '')}`
+                                  : `${prefix}/p/${line.slug}`
+                              }
+                              className="hover:text-emerald-800 hover:underline underline-offset-2"
+                            >
+                              {line.kind === 'bundle' ? (
+                                <span className="mr-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold text-amber-800">Bundle</span>
+                              ) : null}
                               {line.name}
                             </Link>
                           ) : (
-                            <span className={line.available ? '' : 'line-through decoration-rose-400'}>{line.name}</span>
+                            <span className={line.available ? '' : 'line-through decoration-rose-400'}>
+                              {line.kind === 'bundle' ? (
+                                <span className="mr-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold text-amber-800">Bundle</span>
+                              ) : null}
+                              {line.name}
+                            </span>
                           )}
                         </p>
                         {line.brand ? <p className="text-xs text-slate-500">{line.brand}</p> : null}

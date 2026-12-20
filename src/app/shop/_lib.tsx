@@ -22,7 +22,8 @@ import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
-import { CartButton, QuickViewTrigger, SearchSuggest, ShareMenu } from './client-ui';
+import type { PublicBundle } from '@/lib/ecommerce/bundles';
+import { CartButton, QuickViewTrigger, SearchSuggest, ShareMenu, ShareOrgBrand } from './client-ui';
 
 export type PublicOrgBranding = {
   id: string;
@@ -40,6 +41,12 @@ export type ShopProduct = {
   brand: string | null;
   unit: string;
   price: number; // integer pesewas, server-computed
+  // Task 56 — FLASH SALES: `price` is the LIVE sale price when a flash sale
+  // genuinely beats the regular price; comparePrice is the struck-through
+  // regular (null when not on sale); flashEndsAt drives the countdown.
+  comparePrice: number | null;
+  flashEndsAt: string | null;
+  flashSaleName: string | null;
   description: string | null;
   imageUrl: string | null;
   imageUrls: string[];
@@ -108,6 +115,9 @@ export async function ShopHeader({
   const customer = await shopCustomerFromCookies(org.id).catch(() => null);
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0F1D3A] text-white shadow-sm">
+      {/* Task 56 — org branding for the SEO share messages (client-side module
+          default; every share button on the page reads it at click time). */}
+      <ShareOrgBrand orgName={org.name} />
       <div className="mx-auto w-full max-w-6xl px-4">
         <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
           <Link href={`${prefix}/`} className="group flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300">
@@ -422,6 +432,10 @@ export function ProductCard({
   className?: string;
   badgeLabel?: string; // Task 54 — optional corner ribbon (e.g. "Top pick"); rendered only when supplied
 }) {
+  // Task 56 — honest sale visuals: the strike-through + red ribbon appear ONLY
+  // when a live flash sale genuinely beats the regular price (server-computed).
+  const onSale = !!product.comparePrice && product.comparePrice > product.price;
+  const saleOff = onSale ? Math.round(((product.comparePrice! - product.price) / product.comparePrice!) * 100) : null;
   return (
     <li className={`group relative ${className ?? ''}`}>
       <Link
@@ -436,6 +450,13 @@ export function ProductCard({
               className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white shadow-md"
             >
               {badgeLabel}
+            </span>
+          ) : onSale ? (
+            <span
+                           aria-label={`Flash sale: ${saleOff}% off`}
+              className="absolute left-2 top-2 rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white shadow-md"
+            >
+              -{saleOff}%
             </span>
           ) : product.featured ? (
             <span
@@ -459,7 +480,18 @@ export function ProductCard({
           <RatingStars average={product.rating?.average ?? null} count={product.rating?.count ?? 0} />
           {product.categoryName ? <p className="text-[11px] text-slate-500">{product.categoryName}</p> : null}
           <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-            <p className="text-sm font-bold text-emerald-700">{formatMoney(product.price, currencySymbol || 'GH₵')}</p>
+            <p className="min-w-0">
+              {onSale ? (
+                <>
+                  <span className="block text-sm font-bold text-rose-600">{formatMoney(product.price, currencySymbol || 'GH₵')}</span>
+                  <span className="block text-[11px] font-medium text-slate-400 line-through">
+                    {formatMoney(product.comparePrice!, currencySymbol || 'GH₵')}
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm font-bold text-emerald-700">{formatMoney(product.price, currencySymbol || 'GH₵')}</span>
+              )}
+            </p>
             <StockBadge inStock={product.inStock} />
           </div>
         </div>
@@ -490,6 +522,97 @@ export function ProductGrid({
         <ProductCard key={p.slug} product={p} prefix={prefix} currencySymbol={currencySymbol} className={cardClassName} />
       ))}
     </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 56 — BUNDLE CARD. Same honest rules as the product card: server prices
+// (the bundle's own price + the struck-through components sum only when it is
+// a genuine saving), boolean availability (ALL components in stock), and the
+// link opens the bundle's own page (/b/{slug} — clean on the shop host). The
+// share pill hands the same page link to every platform, bundle-branded.
+// ---------------------------------------------------------------------------
+
+export function BundleCard({
+  bundle,
+  prefix,
+  currencySymbol,
+  className,
+}: {
+  bundle: PublicBundle;
+  prefix: string;
+  currencySymbol: string;
+  className?: string;
+}) {
+  const hasSaving = bundle.comparePrice !== null && bundle.comparePrice > bundle.price;
+  const cover = bundle.imageUrl;
+  return (
+    <li className={`group relative ${className ?? ''}`}>
+      <Link
+        href={`${prefix}/b/${bundle.slug}`}
+        className="group/link flex h-full flex-col overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-b from-amber-50/60 to-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-amber-400 hover:shadow-lg hover:shadow-amber-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+      >
+        <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
+          {cover ? (
+            <img
+              src={cover}
+              alt={bundle.name}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover/link:scale-[1.06]"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="flex h-full w-full items-center justify-center bg-gradient-to-br from-amber-100 to-slate-200 text-3xl font-bold text-amber-500"
+            >
+              {bundle.name.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <span className="absolute left-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white shadow-md">
+            Bundle
+          </span>
+          {hasSaving && bundle.savingsPercent !== null ? (
+            <span
+              aria-label={`Save ${bundle.savingsPercent}% on this bundle`}
+              className="absolute right-2 top-2 rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white shadow-md"
+            >
+              -{bundle.savingsPercent}%
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-1 flex-col gap-1 p-3">
+          <p className="text-sm font-semibold leading-snug text-[#0F1D3A] transition-colors group-hover/link:text-amber-700">{bundle.name}</p>
+          <p className="text-[11px] text-slate-500">
+            {bundle.componentCount} item{bundle.componentCount === 1 ? '' : 's'} in one deal
+          </p>
+          <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+            <p className="min-w-0">
+              <span className="block text-sm font-bold text-emerald-700">{formatMoney(bundle.price, currencySymbol || 'GH₵')}</span>
+              {hasSaving ? (
+                <span className="block text-[11px] font-medium text-slate-400 line-through">
+                  {formatMoney(bundle.comparePrice!, currencySymbol || 'GH₵')}
+                </span>
+              ) : null}
+            </p>
+            <StockBadge inStock={bundle.inStock} />
+          </div>
+        </div>
+      </Link>
+      <ShareMenu
+        product={{
+          slug: bundle.slug,
+          name: bundle.name,
+          price: bundle.price,
+          comparePrice: bundle.comparePrice,
+          description: bundle.description,
+        }}
+        symbol={currencySymbol || 'GH₵'}
+        prefix={prefix}
+        path="b"
+        kind="bundle"
+        variant="card"
+      />
+    </li>
   );
 }
 

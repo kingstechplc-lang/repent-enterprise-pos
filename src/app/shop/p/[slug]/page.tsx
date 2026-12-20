@@ -40,7 +40,7 @@ import {
   shopPrefix,
 } from '../../_lib';
 import { AddToCartForm, ProductGallery, ReviewForm, TrackProductView } from '../../client-islands';
-import { FeaturedRail, RecentlyViewedRail, Reveal, ShareMenu } from '../../client-ui';
+import { FeaturedRail, FlashCountdown, RecentlyViewedRail, Reveal, ShareMenu } from '../../client-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -162,10 +162,29 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
               {product.unit ? <span>sold per {product.unit}</span> : null}
             </p>
 
+            {/* Task 56 — honest sale price: the live flash price with the
+                struck-through regular + savings chip + countdown, ONLY when a
+                live sale genuinely beats the regular price (server-computed). */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <p className="text-3xl font-bold text-emerald-700">{formatMoney(product.price, symbol)}</p>
+              {product.comparePrice && product.comparePrice > product.price ? (
+                <>
+                  <p className="text-lg font-semibold text-slate-400 line-through">
+                    {formatMoney(product.comparePrice, symbol)}
+                  </p>
+                  <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">
+                    Save {formatMoney(product.comparePrice - product.price, symbol)} (
+                    {Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}% off)
+                  </span>
+                </>
+              ) : null}
               <StockBadge inStock={product.inStock} />
             </div>
+            {product.flashEndsAt ? (
+              <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                ⚡ {product.flashSaleName || 'Flash Sale'} ends in <FlashCountdown endsAt={product.flashEndsAt} />
+              </p>
+            ) : null}
 
             {/* Stage 3 conversion: add-to-cart (order-intent path). */}
             <div className="mt-5">
@@ -177,7 +196,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
                 Telegram/Email, copy it, or use the device's native share
                 sheet (client island; URL built from the real origin). */}
             <div className="mt-3">
-              <ShareMenu product={product} symbol={symbol} prefix={prefix} variant="inline" label="Share this product" />
+              <ShareMenu product={product} symbol={symbol} prefix={prefix} variant="inline" label="Share this product" orgName={org.name} />
             </div>
 
             {product.description ? (
@@ -319,6 +338,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
             '@type': 'Offer',
             priceCurrency: org.currency || 'GHS',
             price: (product.price / 100).toFixed(2),
+            ...(product.flashEndsAt ? { priceValidUntil: product.flashEndsAt.slice(0, 10) } : {}), // Task 56 — a live flash price is only valid until the window ends
             availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
             ...(base ? { url: `${base}/p/${product.slug}` } : {}),
             ...(org.phone ? { seller: { '@type': 'Organization', name: org.name, telephone: org.phone } } : { seller: { '@type': 'Organization', name: org.name } }),

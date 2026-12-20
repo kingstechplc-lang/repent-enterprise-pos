@@ -19,6 +19,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
   getShopConfig,
+  listFlashSaleProducts,
   listPublicCategories,
   listPublicProducts,
   listTopPickedProducts,
@@ -26,10 +27,12 @@ import {
   shopSeoBase,
   type PublicProductSort,
 } from '@/lib/ecommerce/catalog';
+import { listPublicBundles } from '@/lib/ecommerce/bundles';
 import { getShopHomeContent } from '@/lib/ecommerce/home-content';
 import { formatMoney } from '@/lib/money';
 import { db } from '@/lib/db';
 import {
+  BundleCard,
   CatalogueEmpty,
   ClosedShop,
   ComingSoon,
@@ -43,7 +46,7 @@ import {
   shopPrefix,
 } from './_lib';
 import { SortSelect } from './client-islands';
-import { BackToTop, FeaturedRail, HeroCarousel, RecentlyViewedRail, Reveal, type HeroSlide } from './client-ui';
+import { BackToTop, FeaturedRail, FlashCountdown, HeroCarousel, RecentlyViewedRail, Reveal, type HeroSlide } from './client-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,7 +96,7 @@ export default async function ShopHomePage({
   const sort = (SORTS.includes(rawSort as PublicProductSort) ? rawSort : 'featured') as PublicProductSort;
   const page = Math.max(1, Math.min(1000, parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
 
-  const [categories, featured, products, home, zoneFees, topPicks] = await Promise.all([
+  const [categories, featured, products, home, zoneFees, topPicks, flash, bundles] = await Promise.all([
     listPublicCategories(org.id),
     listPublicProducts(org.id, { page: 1, pageSize: 8, featured: true, sort: 'featured' }),
     listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
@@ -108,6 +111,12 @@ export default async function ShopHomePage({
     // non-cancelled online orders). Same honest try/catch: a broken read
     // hides the section, never the page.
     listTopPickedProducts(org.id, { limit: 10, min: 2 }).catch(() => ({ items: [], totalSold: 0 })),
+    // Task 56 — FLASH STRIP: the soonest-ending LIVE sale with genuinely
+    // discounted, still-published products. Null hides the whole section.
+    listFlashSaleProducts(org.id, { limit: 10 }).catch(() => null),
+    // Task 56 — SAVINGS BUNDLES: the published multi-item deals. A broken
+    // read hides the rail, never the page.
+    listPublicBundles(org.id, { limit: 8 }).catch(() => []),
   ]);
 
   const cartCount = await shopCartCount(org.id);
@@ -279,6 +288,43 @@ export default async function ShopHomePage({
       </section>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-8">
+        {/* Task 56 — FLASH SALE strip: the soonest-ending LIVE sale, every
+            item the same honest catalogue card (live sale price + struck
+            compare-at + red ribbon) with a live countdown on the banner.
+            Renders only when a real sale is live — never a fake urgency. */}
+        {flash && flash.items.length > 0 ? (
+          <section aria-labelledby="flash-heading" className="mb-10 first:mt-0">
+            <div className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
+              <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 px-4 py-3 text-white">
+                <div className="min-w-0">
+                  <h2 id="flash-heading" className="text-base font-extrabold uppercase tracking-wide sm:text-lg">
+                    ⚡ Flash Sale
+                  </h2>
+                  <p className="truncate text-[11px] font-medium text-white/90">
+                    {flash.sale.name} — real discounts, while stock lasts.
+                  </p>
+                </div>
+                <p className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-sm font-bold tabular-nums ring-1 ring-white/30">
+                  Ends in <FlashCountdown endsAt={flash.sale.endsAt} />
+                </p>
+              </header>
+              <div className="bg-rose-50/40 px-3 py-4 sm:px-4">
+                <FeaturedRail>
+                  {flash.items.map((p) => (
+                    <ProductCard
+                      key={p.slug}
+                      product={p}
+                      prefix={prefix}
+                      currencySymbol={symbol}
+                      className="min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]"
+                    />
+                  ))}
+                </FeaturedRail>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         {/* Trust strip — honest service claims only. */}
         <Reveal>
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -466,6 +512,37 @@ export default async function ShopHomePage({
                       prefix={prefix}
                       currencySymbol={symbol}
                       badgeLabel="Top pick"
+                      className="min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]"
+                    />
+                  ))}
+                </FeaturedRail>
+              </div>
+            </Reveal>
+          </section>
+        )}
+
+        {/* Savings bundles (Task 56) — published multi-item deals at one
+            price. The struck-through compare-at is the live components sum
+            and shows ONLY when the bundle genuinely beats it. */}
+        {bundles.length > 0 && (
+          <section aria-labelledby="bundles-heading" className="mt-10">
+            <Reveal>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h2 id="bundles-heading" className="text-lg font-bold sm:text-xl">
+                    Savings bundles
+                  </h2>
+                  <p className="text-xs text-slate-500">Multi-item deals — everything inside, one price.</p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <FeaturedRail>
+                  {bundles.map((b) => (
+                    <BundleCard
+                      key={b.slug}
+                      bundle={b}
+                      prefix={prefix}
+                      currencySymbol={symbol}
                       className="min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]"
                     />
                   ))}

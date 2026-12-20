@@ -22,7 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!enabled) return [];
 
   const base = `https://${host}`;
-  const { products, categories } = await listSitemapEntries(org.id);
+  const { products, categories, bundles } = await listSitemapEntries(org.id);
 
   const entries: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: 'daily', priority: 1.0 },
@@ -35,6 +35,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...products.map((p) => ({
       url: `${base}/p/${p.slug}`,
       lastModified: p.updatedAt,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    // Task 56 — published storefront bundles get their own indexable pages.
+    ...(bundles ?? []).map((b) => ({
+      url: `${base}/b/${b.slug}`,
+      lastModified: b.updatedAt,
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),

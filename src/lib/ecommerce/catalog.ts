@@ -218,6 +218,61 @@ function effectivePrice(row: SettingsRow): number {
   return row.onlinePriceOverride ?? row.product.retailPrice;
 }
 
+// ---------------------------------------------------------------------------
+// Task 56 — FLASH SALES. A live sale window (startsAt <= now < endsAt AND
+// isActive) may carry a per-product sale price. Resolution rules are
+// deliberately boring and honest:
+//   - the sale only prices when it BEATS the regular effective price
+//     (onlinePriceOverride ?? retailPrice) — never an invented "discount";
+//   - several live sales on one product → the LOWEST salePrice wins
+//     (deterministic, customer-favouring); that winning sale also provides
+//     the countdown end time + name;
+//   - anything outside its window simply does not price: the storefront
+//     silently falls back to the regular price (no stale badges, no lies).
+// ---------------------------------------------------------------------------
+
+export type FlashPricing = {
+  salePrice: number; // pesewas
+  endsAt: string; // ISO string — the winning sale's window end
+  saleName: string;
+};
+
+/** Batch-resolve the live flash pricing for a set of product ids. */
+export async function flashPriceMap(orgId: string, productIds: string[]): Promise<Map<string, FlashPricing>> {
+  const ids = [...new Set(productIds)];
+  if (ids.length === 0) return new Map();
+  const now = new Date();
+  let sales: { name: string; endsAt: Date; items: { productId: string; salePrice: number }[] }[];
+  try {
+    sales = await db.flashSale.findMany({
+      where: {
+        orgId,
+        isActive: true,
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+        items: { some: { productId: { in: ids } } },
+      },
+      select: {
+        name: true,
+        endsAt: true,
+        items: { where: { productId: { in: ids } }, select: { productId: true, salePrice: true } },
+      },
+    });
+  } catch {
+    return new Map(); // a broken sale read must never break the catalogue
+  }
+  const map = new Map<string, FlashPricing>();
+  for (const sale of sales) {
+    for (const item of sale.items) {
+      const cur = map.get(item.productId);
+      if (!cur || item.salePrice < cur.salePrice) {
+        map.set(item.productId, { salePrice: item.salePrice, endsAt: sale.endsAt.toISOString(), saleName: sale.name });
+      }
+    }
+  }
+  return map;
+}
+
 /** Task 54 — APPROVED-review rating aggregates per product. Gated by the
  * reviews master switch: while reviews are OFF nothing leaks (owner's lever,
  * same as the PDP section). average is null when a product has no approved
@@ -254,7 +309,7 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
       select: PUBLIC_PRODUCT_SELECT,
     });
     const config = await getShopConfig(orgId);
-    const assembled = await assemblePublicProducts(rows, config.reviewsEnabled);
+    const assembled = await assemblePublicProducts(orgId, rows, config.reviewsEnabled);
     const bySlug = new Map(assembled.map((p) => [p.slug, p]));
     const items = wanted.map((s) => bySlug.get(s)).filter((p): p is NonNullable<typeof p> => p !== undefined);
     return { items, total: items.length, page: 1, pageSize: wanted.length };
@@ -304,7 +359,7 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
   ]);
 
   const config = await getShopConfig(orgId);
-  const items = await assemblePublicProducts(rows, config.reviewsEnabled);
+  const items = await assemblePublicProducts(orgId, rows, config.reviewsEnabled);
   if (opts.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
   else if (opts.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
   else if (opts.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
@@ -316,6 +371,7 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
  * availability, galleries, and (Task 54) rating aggregates gated by the
  * reviews master switch. */
 async function assemblePublicProducts(
+  orgId: string,
   rows: SettingsRow[],
   reviewsEnabled: boolean
 ) {
@@ -326,12 +382,13 @@ async function assemblePublicProducts(
   const stock = new Map(sums.map((s) => [s.productId, (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0]));
   const galleries = await galleryMaps(ids);
   const ratings = await ratingMapFor(ids, reviewsEnabled);
+  const flash = await flashPriceMap(orgId, ids);
 
   return rows
     .filter((r) => r.product.isActive)
     .map((r) => {
       const inStock = r.product.trackStock ? (stock.get(r.product.id) ?? false) : true;
-      return toPublicProduct(r, inStock, galleries.get(r.product.id), ratings.get(r.product.id) ?? null);
+      return toPublicProduct(r, inStock, galleries.get(r.product.id), ratings.get(r.product.id) ?? null, flash.get(r.product.id) ?? null);
     });
 }
 
@@ -367,14 +424,20 @@ function toPublicProduct(
   row: SettingsRow,
   inStock: boolean,
   gallery?: string[],
-  rating: { average: number; count: number } | null = null
+  rating: { average: number; count: number } | null = null,
+  flash?: FlashPricing | null
 ) {
+  const regular = effectivePrice(row);
+  const sale = flash && flash.salePrice < regular ? flash : null;
   return {
     slug: row.slug,
     name: row.product.name,
     brand: row.product.brand,
     unit: row.product.unit,
-    price: effectivePrice(row), // integer pesewas, server-computed
+    price: sale ? sale.salePrice : regular, // integer pesewas, server-computed (Task 56: flash price when a live sale beats it)
+    comparePrice: sale ? regular : null, // Task 56 — the struck-through regular price (only when genuinely discounted)
+    flashEndsAt: sale ? sale.endsAt : null, // Task 56 — countdown target for the winning sale window
+    flashSaleName: sale ? sale.saleName : null,
     description: row.onlineDescription ?? row.product.description,
     imageUrl: row.product.imageUrl,
     imageUrls: imageUrlsFor(row.product.imageUrl, gallery),
@@ -404,7 +467,8 @@ export async function getPublicProductBySlug(orgId: string, slug: string) {
   const galleries = await galleryMaps([row.product.id]);
   const config = await getShopConfig(orgId);
   const ratings = await ratingMapFor([row.product.id], config.reviewsEnabled);
-  return toPublicProduct(row, inStock, galleries.get(row.product.id), ratings.get(row.product.id) ?? null);
+  const flash = await flashPriceMap(orgId, [row.product.id]);
+  return toPublicProduct(row, inStock, galleries.get(row.product.id), ratings.get(row.product.id) ?? null, flash.get(row.product.id) ?? null);
 }
 
 export async function listPublicCategories(orgId: string) {
@@ -458,6 +522,42 @@ export async function listTopPickedProducts(
   return { items, totalSold: soldIds.length };
 }
 
+/** Task 56 — FLASH STRIP for the shop home: the soonest-ending LIVE sale
+ *  with at least one still-published, genuinely-discounted product. Every
+ *  item goes through the SAME honest projection (sale price + compare-at +
+ *  the winning window's end), sorted deepest discount first. Returns null
+ *  whenever there is nothing honest to show (no live sale / all items
+ *  unpublished or priced at/above regular). A broken read must hide the
+ *  section, never break the page — the caller wraps in try/catch. */
+export async function listFlashSaleProducts(orgId: string, opts: { limit: number }) {
+  const limit = Math.min(12, Math.max(1, opts.limit));
+  const now = new Date();
+  const sale = await db.flashSale.findFirst({
+    where: { orgId, isActive: true, startsAt: { lte: now }, endsAt: { gt: now } },
+    orderBy: { endsAt: 'asc' },
+    select: { id: true, name: true, endsAt: true, items: { select: { productId: true } } },
+  });
+  if (!sale || sale.items.length === 0) return null;
+
+  const rows = await db.ecommerceProductSettings.findMany({
+    where: {
+      orgId,
+      published: true,
+      product: { isActive: true, id: { in: sale.items.map((i) => i.productId) } },
+    },
+    select: PUBLIC_PRODUCT_SELECT,
+  });
+  const config = await getShopConfig(orgId);
+  const items = await assemblePublicProducts(orgId, rows, config.reviewsEnabled);
+  const live = items.filter((p) => p.comparePrice !== null && p.comparePrice > p.price);
+  if (live.length === 0) return null;
+  live.sort((a, b) => b.comparePrice! - b.price - (a.comparePrice! - a.price));
+  return {
+    sale: { name: sale.name, endsAt: sale.endsAt.toISOString() },
+    items: live.slice(0, limit),
+  };
+}
+
 /** Public category by slug — 404-shaped (null) for anything unpublished,
  *  unknown or slug-less. No existence oracle for hidden categories. */
 export async function getPublicCategoryBySlug(orgId: string, slug: string) {
@@ -474,10 +574,10 @@ export async function getPublicCategoryBySlug(orgId: string, slug: string) {
   return { id: row.category.id, name: row.category.name, slug: row.slug, parentId: row.category.parentId, sortOrder: row.sortOrder };
 }
 
-/** Sitemap entries: slugs + last-modified for published products and
- *  slug-bearing published categories. Query-light by design (sitemap.ts). */
+/** Sitemap entries: slugs + last-modified for published products, slug-bearing
+ *  published categories and (Task 56) published storefront bundles. Query-light by design (sitemap.ts). */
 export async function listSitemapEntries(orgId: string) {
-  const [products, categories] = await Promise.all([
+  const [products, categories, bundles] = await Promise.all([
     db.ecommerceProductSettings.findMany({
       where: { orgId, published: true, product: { isActive: true } },
       select: { slug: true, updatedAt: true },
@@ -488,10 +588,16 @@ export async function listSitemapEntries(orgId: string) {
       select: { slug: true, updatedAt: true },
       orderBy: { updatedAt: 'asc' },
     }),
+    db.bundle.findMany({
+      where: { orgId, published: true, isActive: true, slug: { not: null } },
+      select: { slug: true, updatedAt: true },
+      orderBy: { updatedAt: 'asc' },
+    }),
   ]);
   return {
     products: products.map((p) => ({ slug: p.slug, updatedAt: p.updatedAt })),
     categories: categories.map((c) => ({ slug: c.slug!, updatedAt: c.updatedAt })),
+    bundles: bundles.map((b) => ({ slug: b.slug!, updatedAt: b.updatedAt })),
   };
 }
 

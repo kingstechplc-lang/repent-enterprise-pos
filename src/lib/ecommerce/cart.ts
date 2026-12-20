@@ -1,4 +1,4 @@
-// Repent Enterprise — guest cart service (e-commerce Stage 3).
+// Repent Enterprise — guest cart service (e-commerce Stage 3 → Task 56).
 // Developed and Powered by KINGSTECH PLC.
 //
 // Server-side, cookie-scoped carts for anonymous storefront visitors:
@@ -13,11 +13,23 @@
 //   - Limits: 50 lines per cart, quantity clamped 1–999 per line.
 //   - Stale carts (90 days untouched) are pruned opportunistically on writes —
 //     no cron needed; the table stays proportional to live shoppers.
+// Task 56 — BUNDLES + FLASH PRICING:
+//   - A cart line now references EITHER a published product (productId) OR a
+//     published bundle (bundleId); bundle lines are slug-addressed as
+//     `bundle:{slug}` so the one public mutation API keeps its single slug
+//     field for both kinds (CartLine.kind tells the UI which).
+//   - Bundle availability is the honest AND across its components: any
+//     component unpublished/inactive (or all out of stock) → available:false.
+//   - Product line prices are flash-aware: a LIVE sale price (that genuinely
+//     beats the regular effective price) prices the line — recomputed on every
+//     read, snapshotted at placement like every other storefront price.
 import { randomBytes } from 'crypto';
 import { cookies } from 'next/headers';
 import type { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
+import { flashPriceMap } from './catalog';
+import { bundleCartSlug, bundleSlugFromCartSlug, evaluateBundleLine, isBundleCartSlug, bundleStockFlags } from './bundles';
 
 export const CART_COOKIE = 'shop_cart';
 const CART_MAX_AGE_S = 90 * 24 * 60 * 60; // 90 days — "persistent" guest cart
@@ -53,7 +65,8 @@ export async function cartTokenFromCookies(): Promise<string | null> {
 }
 
 export type CartLine = {
-  slug: string;
+  kind: 'product' | 'bundle'; // Task 56 — bundle lines address a /b/{slug} deal
+  slug: string; // product slug, or `bundle:{slug}` for bundle lines
   name: string;
   brand: string | null;
   unit: string;
@@ -61,7 +74,7 @@ export type CartLine = {
   unitPrice: number; // integer pesewas, server-computed
   quantity: number;
   lineTotal: number; // unitPrice * quantity
-  available: boolean; // still published + active + in stock
+  available: boolean; // still published + active + in stock (bundles: ALL components)
 };
 
 export type PublicCart = {
@@ -83,10 +96,10 @@ export async function getCartByToken(orgId: string, token: string | null): Promi
   if (!token) return EMPTY_CART;
   const cart = await findCart(orgId, token);
   if (!cart) return EMPTY_CART;
-  return projectCart(cart.id);
+  return projectCart(orgId, cart.id);
 }
 
-async function projectCart(cartId: string): Promise<PublicCart> {
+async function projectCart(orgId: string, cartId: string): Promise<PublicCart> {
   const rows = await db.shopCartItem.findMany({
     where: { cartId },
     orderBy: { createdAt: 'asc' },
@@ -105,23 +118,87 @@ async function projectCart(cartId: string): Promise<PublicCart> {
           ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
         },
       },
+      bundle: {
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          imageUrl: true,
+          published: true,
+          isActive: true,
+          slug: true,
+          hasOwnStock: true,
+          components: {
+            select: {
+              qty: true,
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                  trackStock: true,
+                  ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
+                },
+              },
+            },
+          },
+        },
+      },
     },
   });
 
-  const ids = rows.map((r) => r.product.id);
-  const sums = ids.length
-    ? await db.inventoryBalance.groupBy({ by: ['productId'], where: { productId: { in: ids } }, _sum: { quantity: true, reserved: true } })
-    : [];
-  const stock = new Map(sums.map((s) => [s.productId, (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0]));
+  // One batched stock read for BOTH kinds: cart products + bundle components.
+  const allProductIds = [
+    ...rows.filter((r) => r.product).map((r) => r.product!.id),
+    ...rows.filter((r) => r.bundle).flatMap((r) => r.bundle!.components.map((c) => c.product.id)),
+  ];
+  const stock = await bundleStockFlags(allProductIds);
+  const flash = await flashPriceMap(orgId, rows.filter((r) => r.product).map((r) => r.product!.id));
 
   const lines: CartLine[] = [];
   for (const r of rows) {
+    if (r.bundle) {
+      // Task 56 — bundle line. Unavailable bundles keep an honest named line
+      // (the customer can still adjust/remove them like any other line).
+      const ev = evaluateBundleLine(r.bundle, stock);
+      if (!ev) {
+        lines.push({
+          kind: 'bundle',
+          slug: r.bundle.slug ? bundleCartSlug(r.bundle.slug) : '',
+          name: r.bundle.name,
+          brand: null,
+          unit: 'bundle',
+          imageUrl: r.bundle.imageUrl,
+          unitPrice: 0,
+          quantity: r.quantity,
+          lineTotal: 0,
+          available: false,
+        });
+        continue;
+      }
+      lines.push({
+        kind: 'bundle',
+        slug: bundleCartSlug(ev.slug),
+        name: r.bundle.name,
+        brand: null,
+        unit: 'bundle',
+        imageUrl: ev.imageUrl,
+        unitPrice: ev.unitPrice,
+        quantity: r.quantity,
+        lineTotal: ev.unitPrice * r.quantity,
+        available: ev.inStock,
+      });
+      continue;
+    }
+
     const p = r.product;
+    if (!p) continue; // defensive: every row is exactly one of the two kinds
     const settings = p.ecommerceSettings;
     if (!settings?.published || !settings.slug || !p.isActive) {
       // No longer published/active — keep an honest unavailable line ONLY if
       // we can still name it; else drop it silently (product gone hard).
       lines.push({
+        kind: 'product',
         slug: settings?.slug ?? '',
         name: p.name,
         brand: p.brand,
@@ -135,8 +212,13 @@ async function projectCart(cartId: string): Promise<PublicCart> {
       continue;
     }
     const inStock = p.trackStock ? (stock.get(p.id) ?? false) : true;
-    const unitPrice = settings.onlinePriceOverride ?? p.retailPrice;
+    // Task 56 — flash-aware pricing: a live sale price that genuinely beats
+    // the regular effective price wins (same rule as the catalogue).
+    const regular = settings.onlinePriceOverride ?? p.retailPrice;
+    const f = flash.get(p.id);
+    const unitPrice = f && f.salePrice < regular ? f.salePrice : regular;
     lines.push({
+      kind: 'product',
       slug: settings.slug,
       name: p.name,
       brand: p.brand,
@@ -170,6 +252,22 @@ export async function findPurchasableBySlug(orgId: string, slug: string) {
   return row ?? null;
 }
 
+/** Resolve a published bundle by its CART slug (`bundle:{slug}`). */
+export async function findPurchasableBundleBySlug(orgId: string, cartSlug: string) {
+  if (!isBundleCartSlug(cartSlug)) return null;
+  const row = await db.bundle.findFirst({
+    where: {
+      orgId,
+      slug: bundleSlugFromCartSlug(cartSlug),
+      isActive: true,
+      published: true,
+      hasOwnStock: false,
+    },
+    select: { id: true },
+  });
+  return row ?? null;
+}
+
 /**
  * Mutation entry: loads (or creates) the visitor's cart. Returns the token to
  * set as a cookie when a NEW cart was minted (null when reusing an existing
@@ -193,16 +291,49 @@ export async function ensureCart(
   return { cartId: cart.id, token: t, isNew: true };
 }
 
-/** Add quantity of a published product (slug-addressed) to the cart. */
+async function countLines(cartId: string): Promise<boolean> {
+  const lineCount = await db.shopCartItem.count({ where: { cartId } });
+  if (lineCount >= MAX_CART_LINES) {
+    throw new ApiError(400, 'CART_FULL', `A cart can hold at most ${MAX_CART_LINES} different items.`);
+  }
+  return true;
+}
+
+/** Add quantity of a published product or bundle (slug-addressed) to the cart. */
 export async function addToCart(
   orgId: string,
   cartId: string,
   slug: string,
   quantity: number
 ): Promise<PublicCart> {
+  const qty = Math.min(MAX_LINE_QTY, Math.max(1, Math.floor(quantity)));
+
+  if (isBundleCartSlug(slug)) {
+    const bundle = await findPurchasableBundleBySlug(orgId, slug);
+    if (!bundle) throw new ApiError(404, 'BUNDLE_NOT_FOUND', 'That bundle is not available on the online shop.');
+
+    const existing = await db.shopCartItem.findUnique({
+      where: { cartId_bundleId: { cartId, bundleId: bundle.id } },
+      select: { id: true, quantity: true },
+    });
+
+    if (existing) {
+      await db.shopCartItem.update({
+        where: { id: existing.id },
+        data: { quantity: Math.min(MAX_LINE_QTY, existing.quantity + qty) },
+      });
+    } else {
+      await countLines(cartId);
+      await db.shopCartItem.create({
+        data: { cartId, bundleId: bundle.id, quantity: qty },
+      });
+    }
+    await db.shopCart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
+    return projectCart(orgId, cartId);
+  }
+
   const product = await findPurchasableBySlug(orgId, slug);
   if (!product) throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'That product is not available on the online shop.');
-  const qty = Math.min(MAX_LINE_QTY, Math.max(1, Math.floor(quantity)));
 
   const existing = await db.shopCartItem.findUnique({
     where: { cartId_productId: { cartId, productId: product.product.id } },
@@ -215,16 +346,13 @@ export async function addToCart(
       data: { quantity: Math.min(MAX_LINE_QTY, existing.quantity + qty) },
     });
   } else {
-    const lineCount = await db.shopCartItem.count({ where: { cartId } });
-    if (lineCount >= MAX_CART_LINES) {
-      throw new ApiError(400, 'CART_FULL', `A cart can hold at most ${MAX_CART_LINES} different products.`);
-    }
+    await countLines(cartId);
     await db.shopCartItem.create({
       data: { cartId, productId: product.product.id, quantity: qty },
     });
   }
   await db.shopCart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
-  return projectCart(cartId);
+  return projectCart(orgId, cartId);
 }
 
 /** Set a line's quantity directly (slug-addressed). qty<=0 removes the line. */
@@ -234,6 +362,35 @@ export async function updateCartLine(
   slug: string,
   quantity: number
 ): Promise<PublicCart> {
+  const qty = Math.floor(quantity);
+
+  if (isBundleCartSlug(slug)) {
+    // Published bundle → direct reference. Unpublished-while-in-cart lines can
+    // still be adjusted (to 0 = removed) by resolving the slug among the cart's
+    // own bundles — customers must be able to clear an unavailable line.
+    let bundleId: string | null | undefined = (await db.bundle.findFirst({ where: { orgId, slug: bundleSlugFromCartSlug(slug) }, select: { id: true } }))?.id;
+    if (!bundleId) {
+      const inCart = await db.shopCartItem.findFirst({
+        where: { cartId, bundle: { slug: bundleSlugFromCartSlug(slug) } },
+        select: { bundleId: true },
+      });
+      bundleId = inCart?.bundleId ?? null;
+    }
+    if (!bundleId) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+
+    if (qty <= 0) {
+      await db.shopCartItem.deleteMany({ where: { cartId, bundleId } });
+    } else {
+      const updated = await db.shopCartItem.updateMany({
+        where: { cartId, bundleId },
+        data: { quantity: Math.min(MAX_LINE_QTY, qty) },
+      });
+      if (updated.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+    }
+    await db.shopCart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
+    return projectCart(orgId, cartId);
+  }
+
   // Published product → direct reference. Unpublished-while-in-cart lines can
   // still be adjusted (to 0 = removed) by resolving the slug among the cart's
   // own products — customers must be able to clear an unavailable line.
@@ -248,9 +405,8 @@ export async function updateCartLine(
     });
     productId = inCart?.id;
   }
-  if (!productId) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That product is not in your cart.');
+  if (!productId) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
 
-  const qty = Math.floor(quantity);
   if (qty <= 0) {
     await db.shopCartItem.deleteMany({ where: { cartId, productId } });
   } else {
@@ -258,27 +414,37 @@ export async function updateCartLine(
       where: { cartId, productId },
       data: { quantity: Math.min(MAX_LINE_QTY, qty) },
     });
-    if (updated.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That product is not in your cart.');
+    if (updated.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
   }
   await db.shopCart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
-  return projectCart(cartId);
+  return projectCart(orgId, cartId);
 }
 
 /** Remove one line (slug) or clear the whole cart (clear=true). */
-export async function removeFromCart(cartId: string, slug: string | null, clear: boolean): Promise<PublicCart> {
+export async function removeFromCart(orgId: string, cartId: string, slug: string | null, clear: boolean): Promise<PublicCart> {
   if (clear) {
     await db.shopCartItem.deleteMany({ where: { cartId } });
   } else if (slug) {
-    const product = await db.product.findFirst({
-      where: { ecommerceSettings: { slug } },
-      select: { id: true },
-    });
-    if (!product) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That product is not in your cart.');
-    const removed = await db.shopCartItem.deleteMany({ where: { cartId, productId: product.id } });
-    if (removed.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That product is not in your cart.');
+    if (isBundleCartSlug(slug)) {
+      const bundle = await db.bundle.findFirst({
+        where: { orgId, slug: bundleSlugFromCartSlug(slug) },
+        select: { id: true },
+      });
+      if (!bundle) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+      const removed = await db.shopCartItem.deleteMany({ where: { cartId, bundleId: bundle.id } });
+      if (removed.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+    } else {
+      const product = await db.product.findFirst({
+        where: { ecommerceSettings: { slug } },
+        select: { id: true },
+      });
+      if (!product) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+      const removed = await db.shopCartItem.deleteMany({ where: { cartId, productId: product.id } });
+      if (removed.count === 0) throw new ApiError(404, 'PRODUCT_NOT_IN_CART', 'That item is not in your cart.');
+    }
   } else {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Nothing to remove.');
   }
   await db.shopCart.update({ where: { id: cartId }, data: { updatedAt: new Date() } });
-  return projectCart(cartId);
+  return projectCart(orgId, cartId);
 }

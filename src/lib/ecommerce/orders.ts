@@ -40,6 +40,8 @@ import { mintPaymentToken } from '@/lib/ecommerce/payments';
 import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
 import { claimCouponRedemption, validateCouponForOrder } from '@/lib/ecommerce/coupons';
 import { voidParcelsForOrder } from '@/lib/ecommerce/parcels';
+import { flashPriceMap } from '@/lib/ecommerce/catalog';
+import { bundleCartSlug, evaluateBundleLine } from '@/lib/ecommerce/bundles';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
@@ -397,6 +399,8 @@ export async function placeOrderFromCart(
   }
 
   // ---- load + re-validate the cart against the live catalog ----
+  // Task 56 — rows are now a union: product lines (productId) and bundle
+  // lines (bundleId + components). ONE batched stock read covers both kinds.
   const rows = await db.shopCartItem.findMany({
     where: { cartId },
     orderBy: { createdAt: 'asc' },
@@ -412,39 +416,112 @@ export async function placeOrderFromCart(
           ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
         },
       },
+      bundle: {
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          imageUrl: true,
+          published: true,
+          isActive: true,
+          slug: true,
+          hasOwnStock: true,
+          components: {
+            select: {
+              qty: true,
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  isActive: true,
+                  trackStock: true,
+                  ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
+                },
+              },
+            },
+          },
+        },
+      },
     },
   });
   if (rows.length === 0) throw new ApiError(400, 'CART_EMPTY', 'Your cart is empty.');
 
   const unavailable: string[] = [];
-  const lines: { productId: string; name: string; slug: string; unitPrice: number; quantity: number; lineTotal: number }[] = [];
+  const lines: {
+    kind: 'product' | 'bundle';
+    productId: string | null;
+    bundleId: string | null;
+    name: string;
+    slug: string;
+    unitPrice: number;
+    quantity: number;
+    lineTotal: number;
+    trackStock?: boolean; // product lines
+    components?: { id: string; name: string; qty: number; trackStock: boolean }[]; // bundle lines
+  }[] = [];
 
+  // One batched stock read for BOTH kinds: cart products + bundle components.
+  const allProductIds = [
+    ...rows.filter((r) => r.product).map((r) => r.product!.id),
+    ...rows.filter((r) => r.bundle).flatMap((r) => r.bundle!.components.map((c) => c.product.id)),
+  ];
   const sums = await db.inventoryBalance.groupBy({
     by: ['productId'],
-    where: { productId: { in: rows.map((r) => r.product.id) } },
+    where: { productId: { in: allProductIds } },
     _sum: { quantity: true, reserved: true },
   });
   const stock = new Map(sums.map((s) => [s.productId, (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0]));
+  const flash = await flashPriceMap(orgId, rows.filter((r) => r.product).map((r) => r.product!.id));
 
   for (const r of rows) {
-    const s = r.product.ecommerceSettings;
+    if (r.bundle) {
+      // Task 56 — bundle line: every component must still be published+active
+      // and (for tracked stock) hold inventory; the bundle's own price wins.
+      const ev = evaluateBundleLine(r.bundle, stock);
+      if (!ev || !ev.inStock) {
+        unavailable.push(r.bundle.slug ? bundleCartSlug(r.bundle.slug) : r.bundle.name);
+        continue;
+      }
+      lines.push({
+        kind: 'bundle',
+        productId: null,
+        bundleId: r.bundle.id,
+        name: r.bundle.name,
+        slug: bundleCartSlug(ev.slug),
+        unitPrice: ev.unitPrice,
+        quantity: r.quantity,
+        lineTotal: ev.unitPrice * r.quantity,
+        components: r.bundle.components.map((c) => ({ id: c.product.id, name: c.product.name, qty: c.qty, trackStock: c.product.trackStock })),
+      });
+      continue;
+    }
+    const p = r.product;
+    if (!p) continue; // defensive: every row is exactly one of the two kinds
+    const s = p.ecommerceSettings;
     const ok =
       s?.published === true &&
       !!s?.slug &&
-      r.product.isActive &&
-      (r.product.trackStock ? (stock.get(r.product.id) ?? false) : true);
+      p.isActive &&
+      (p.trackStock ? (stock.get(p.id) ?? false) : true);
     if (!ok) {
-      unavailable.push(s?.slug ?? r.product.name);
+      unavailable.push(s?.slug ?? p.name);
       continue;
     }
-    const unitPrice = s!.onlinePriceOverride ?? r.product.retailPrice;
+    // Task 56 — flash-aware re-pricing: a LIVE sale price that genuinely
+    // beats the regular effective price is what the customer pays.
+    const regular = s!.onlinePriceOverride ?? p.retailPrice;
+    const f = flash.get(p.id);
+    const unitPrice = f && f.salePrice < regular ? f.salePrice : regular;
     lines.push({
-      productId: r.product.id,
-      name: r.product.name,
+      kind: 'product',
+      productId: p.id,
+      bundleId: null,
+      name: p.name,
       slug: s!.slug,
       unitPrice,
       quantity: r.quantity,
       lineTotal: unitPrice * r.quantity,
+      trackStock: p.trackStock,
     });
   }
 
@@ -536,14 +613,15 @@ export async function placeOrderFromCart(
     // Reserve real stock for tracked lines. PICKUP: the chosen branch.
     // DELIVERY: per product, the active branch holding the most available —
     // orders may span branches; staff already have the transfer tooling.
+    // Task 56 — bundle lines reserve EACH tracked component at line quantity ×
+    // component quantity (a bundle sale depletes component stock, exactly
+    // like POS); the failed-item label names the pair honestly.
     const failed: string[] = [];
-    const tracked = rows.filter((r) => r.product.trackStock).map((r) => ({ id: r.product.id, name: r.product.name, qty: r.quantity }));
-    for (const line of lines) {
-      if (!tracked.some((t) => t.id === line.productId)) continue;
+    const reserveAt = async (productId: string, qty: number, label: string) => {
       let branchIdForLine: string | null = branch?.id ?? null;
       if (!branchIdForLine) {
         const best = await tx.inventoryBalance.findMany({
-          where: { productId: line.productId, variantId: null, location: { isActive: true, branchId: { not: null } } },
+          where: { productId, variantId: null, location: { isActive: true, branchId: { not: null } } },
           select: { id: true, quantity: true, reserved: true, location: { select: { branchId: true } } },
         });
         const perBranch = new Map<string, number>();
@@ -552,20 +630,29 @@ export async function placeOrderFromCart(
           perBranch.set(bid, (perBranch.get(bid) ?? 0) + Math.max(0, b.quantity - b.reserved));
         }
         branchIdForLine = [...perBranch.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-        if (!branchIdForLine || (perBranch.get(branchIdForLine) ?? 0) < line.quantity) {
-          failed.push(line.name);
-          continue;
+        if (!branchIdForLine || (perBranch.get(branchIdForLine) ?? 0) < qty) {
+          failed.push(label);
+          return;
         }
       }
       try {
-        const allocations = await reserveProductAtBranch(tx, line.productId, branchIdForLine, line.quantity);
+        const allocations = await reserveProductAtBranch(tx, productId, branchIdForLine, qty);
         for (const a of allocations) {
           await tx.shopReservation.create({
-            data: { orderId: created.id, productId: line.productId, locationId: a.locationId, quantity: a.quantity },
+            data: { orderId: created.id, productId, locationId: a.locationId, quantity: a.quantity },
           });
         }
       } catch {
-        failed.push(line.name);
+        failed.push(label);
+      }
+    };
+    for (const line of lines) {
+      if (line.kind === 'product') {
+        if (line.productId && line.trackStock) await reserveAt(line.productId, line.quantity, line.name);
+      } else {
+        for (const c of line.components ?? []) {
+          if (c.trackStock) await reserveAt(c.id, line.quantity * c.qty, `${line.name} (${c.name})`);
+        }
       }
     }
     if (failed.length > 0) {

@@ -94,6 +94,7 @@ model Organization {
   receiptQueueItems         ReceiptQueueItem[]
   shopCouponRedemptions     ShopCouponRedemption[]
   shopOrderParcels          ShopOrderParcel[] // Task 54 order parcels (packaging + labels)
+  flashSales                 FlashSale[] // Task 56 storefront flash sales (time-window sale prices)
 }
 
 model Counter {
@@ -469,6 +470,7 @@ model Product {
   imageAssets         ImageAsset[] // Stage 2 online gallery (cover stays imageUrl)
   shopCartItems       ShopCartItem[] // Stage 3 guest carts
   shopOrderItems      ShopOrderItem[] // Stage 3 order-intent snapshots (product nullable on the item, history survives)
+  flashSaleItems      FlashSaleItem[] // Task 56 flash-sale price rows
   shopReservations    ShopReservation[] // Stage 4 stock reservations (held while an online order is in flight)
   productReviews      ProductReview[] // Stage 7 reviews (PENDING→APPROVED/REJECTED; approved render on the PDP)
 
@@ -1526,9 +1528,21 @@ model Bundle {
   description String?
   hasOwnStock Boolean           @default(false) // false = consumes component stock
   isActive    Boolean           @default(true)
+  // Task 56 — ONLINE SHOP bundle publishing (additive, POS untouched): a
+  // bundle appears on the storefront ONLY when published && isActive && it
+  // has a slug. Component stock is depleted per component at sale time both
+  // in POS and online (hasOwnStock stays unsupported — the honest 400).
+  published         Boolean  @default(false)
+  slug              String?  @unique // storefront URL segment (/b/{slug}); minted on first publish
+  imageUrl          String? // storefront cover — falls back to the first component's photo
+  onlineDescription String? // storefront marketing copy — falls back to description
+  seoTitle          String?
+  seoDescription    String?
+  sortOrder          Int     @default(0)
   updatedAt   DateTime          @default(now()) @updatedAt
   org         Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   components  BundleComponent[]
+  shopCartItems ShopCartItem[] // Task 56 — storefront guest-cart lines
 }
 
 model BundleComponent {
@@ -1947,20 +1961,28 @@ model ShopCart {
   @@index([orgId, updatedAt])
 }
 
-// One line per product per cart. Quantities are clamped 1..999 server-side;
-// lines are capped at 50 per cart. Deleted with their cart (ephemeral by design).
+// One line per product (or, since Task 56, per published BUNDLE) per cart.
+// Quantities are clamped 1..999 server-side; lines are capped at 50 per cart.
+// Deleted with their cart (ephemeral by design). Product and bundle are BOTH
+// nullable but exactly ONE is set: product lines carry productId, bundle lines
+// carry bundleId — the two unique constraints below keep each kind unique per
+// cart (Postgres treats NULLs as distinct, so each constraint only bites on
+// the kind it guards; the service checks both paths anyway).
 model ShopCartItem {
   id        String   @id @default(cuid())
   cartId    String
-  productId String
+  productId String? // Task 56 — nullable: bundle lines reference the bundle instead
+  bundleId  String? // Task 56 — set for bundle lines (the /b/{slug} deal)
   quantity  Int      @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   cart    ShopCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  product Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  bundle  Bundle?   @relation(fields: [bundleId], references: [id], onDelete: Cascade)
 
   @@unique([cartId, productId])
+  @@unique([cartId, bundleId])
 }
 
 // ORDER-INTENT capture (Stage 3): a customer places an order from the public
@@ -2364,4 +2386,51 @@ model ShopOrderParcel {
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
+}
+
+// ====================== TASK 56 — FLASH SALES ===============================
+// A named, admin-managed time window carrying per-product sale prices
+// (integer pesewas). Pricing rules (src/lib/ecommerce/catalog.ts):
+//   - LIVE window: startsAt <= now < endsAt AND isActive — anything else
+//     simply does not price (the storefront silently falls back to the
+//     regular effective price; the projection NEVER invents a discount).
+//   - When several live sales cover one product, the LOWEST salePrice wins
+//     (deterministic, customer-favouring); that winning sale also provides
+//     the countdown's end time.
+//   - The sale price is only honest when it beats the product's regular
+//     effective price (onlinePriceOverride ?? retailPrice) — the projection
+//     hides the compare-at otherwise; writes validate it up-front.
+//   - The storefront renders the sale price the customer pays; placement
+//     re-prices and SNAPSHOTS it onto the order lines exactly like every
+//     other storefront price (later sale edits never rewrite history).
+model FlashSale {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  startsAt  DateTime
+  endsAt    DateTime
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org   Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  items FlashSaleItem[]
+
+  @@index([orgId, isActive, startsAt])
+  @@index([orgId, isActive, endsAt])
+}
+
+model FlashSaleItem {
+  id          String    @id @default(cuid())
+  orgId       String
+  flashSaleId String
+  productId   String
+  salePrice   Int // pesewas — validated < the product's regular effective price at write time
+
+  flashSale FlashSale @relation(fields: [flashSaleId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([flashSaleId, productId])
+  @@index([orgId])
+  @@index([productId])
 }

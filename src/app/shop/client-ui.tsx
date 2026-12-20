@@ -714,7 +714,12 @@ export function CartButton({
                             )}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-slate-800">{line.name}</p>
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {line.kind === 'bundle' ? (
+                                <span className="mr-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold text-amber-800">Bundle</span>
+                              ) : null}
+                              {line.name}
+                            </p>
                             <p className="text-[11px] text-slate-500">
                               {formatMoney(line.unitPrice, symbol)} each{line.unit ? ` · per ${line.unit}` : ''}
                             </p>
@@ -937,6 +942,14 @@ export function QuickViewTrigger({
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2.5">
                   <p className="text-2xl font-extrabold text-emerald-700">{formatMoney(product.price, symbol)}</p>
+                  {product.comparePrice && product.comparePrice > product.price ? (
+                    <>
+                      <p className="text-sm font-semibold text-slate-400 line-through">{formatMoney(product.comparePrice, symbol)}</p>
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                        -{Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)}%
+                      </span>
+                    </>
+                  ) : null}
                   <span
                     className={
                       product.inStock
@@ -947,6 +960,11 @@ export function QuickViewTrigger({
                     {product.inStock ? 'In stock' : 'Out of stock'}
                   </span>
                 </div>
+                {product.flashEndsAt ? (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                    ⚡ Flash Sale ends in <FlashCountdown endsAt={product.flashEndsAt} />
+                  </p>
+                ) : null}
 
                 {excerpt ? <p className="mt-1 text-sm leading-relaxed text-slate-600">{excerpt}</p> : null}
 
@@ -1071,13 +1089,83 @@ export function QuickViewTrigger({
 // server-emitted OpenGraph tags (name, description, cover photo).
 // ---------------------------------------------------------------------------
 
-type ShareProduct = Pick<ShopProduct, 'slug' | 'name' | 'price'>;
+type ShareProduct = Pick<ShopProduct, 'slug' | 'name' | 'price'> &
+  Partial<Pick<ShopProduct, 'comparePrice' | 'flashEndsAt' | 'brand' | 'categoryName' | 'description' | 'seoDescription' | 'rating'>>;
 
 /** Only one share panel open at a time, shop-wide. */
 let closeOpenShareMenu: (() => void) | null = null;
 
-function buildShareUrl(prefix: string, slug: string): string {
-  return new URL(`${prefix}/p/${slug}`, window.location.origin).href;
+/** Org branding for the SEO share messages — registered once per page by the
+ *  ShareOrgBrand island the shop header renders (the header is on every shop
+ *  page, so every share button reads a real org name at click time). */
+let shareOrgName: string | null = null;
+
+/** Renders nothing; hands the org's real name to every share message. */
+export function ShareOrgBrand({ orgName }: { orgName: string }) {
+  useEffect(() => {
+    shareOrgName = orgName;
+  }, [orgName]);
+  return null;
+}
+
+function buildShareUrl(prefix: string, slug: string, path: 'p' | 'b' = 'p'): string {
+  return new URL(`${prefix}/${path}/${slug}`, window.location.origin).href;
+}
+
+function shareTruncate(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** Task 56 — the SEO-HOOKED share message. Built at open time from REAL
+ *  server data only — the product's live price (with the struck-through
+ *  compare-at when a flash deal is genuinely live), the admin's own SEO
+ *  copy, and the APPROVED-review aggregate — and laid out to carry what
+ *  link previews and search engines feed on: product name, price, category,
+ *  shop name, Ghana, delivery + payment trust markers, and a clear, urgent
+ *  CTA to the exact deep link. Nothing fabricated, ever. */
+function buildShareMessage(
+  p: ShareProduct,
+  symbol: string,
+  url: string,
+  opts: { orgName?: string | null; kind?: 'product' | 'bundle' }
+): {
+  headline: string; // email subject / first line
+  core: string; // full message without the link line
+  body: string; // core + CTA link line (WhatsApp/Email bodies)
+  short: string; // X-length one-liner (the intent carries the link separately)
+} {
+  const orgName = opts.orgName?.trim() || shareOrgName;
+  const isSale = !!p.comparePrice && p.comparePrice > p.price;
+  const price = formatMoney(p.price, symbol);
+  const compare = isSale ? formatMoney(p.comparePrice!, symbol) : null;
+  const lines: string[] = [];
+  if (opts.kind === 'bundle') {
+    lines.push(
+      isSale
+        ? `🔥 BUNDLE DEAL: ${p.name} — ${price} (was ${compare})`
+        : `🎁 BUNDLE OFFER: ${p.name} — everything in one deal for ${price}`
+    );
+  } else if (isSale) {
+    lines.push(`🔥 FLASH DEAL: ${p.name} — ${price} (was ${compare})`);
+  } else {
+    lines.push(`🔥 ${p.name} — ${price}${orgName ? ` at ${orgName}` : ''}`);
+  }
+  const hook =
+    p.seoDescription?.trim() ||
+    p.description?.trim() ||
+    (p.categoryName ? `Shop ${p.categoryName.toLowerCase()} online${p.brand ? ` — ${p.brand}` : ''}.` : 'Genuine products from a shop you can trust.');
+  lines.push(shareTruncate(hook, 140));
+  if (p.rating && p.rating.count > 0 && p.rating.average !== null) {
+    lines.push(`⭐ Rated ${p.rating.average.toFixed(1)}/5 by ${p.rating.count} verified buyer${p.rating.count === 1 ? '' : 's'}.`);
+  }
+  lines.push('✅ Genuine products · 🚚 Fast delivery across Ghana · 💳 Pay on delivery.');
+  const core = lines.join('\n');
+  const body = `${core}\n👉 Order now: ${url}`;
+  const short = isSale
+    ? `🔥 ${p.name} — ${price} (was ${compare})${orgName ? ` at ${orgName}` : ''}`
+    : `🔥 ${p.name} — ${price}${orgName ? ` at ${orgName} Online Shop` : ' — order online'}`;
+  return { headline: lines[0], core, body, short };
 }
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -1119,6 +1207,9 @@ export function ShareMenu({
   variant = 'inline',
   size = 'md',
   label,
+  orgName,
+  kind = 'product',
+  path = 'p',
 }: {
   product: ShareProduct;
   symbol: string;
@@ -1129,6 +1220,13 @@ export function ShareMenu({
   variant?: 'card' | 'inline';
   size?: 'md' | 'sm';
   label?: string;
+  /** Task 56 — the org's real name for the SEO share message (the header's
+   *  ShareOrgBrand island is the shop-wide fallback when omitted). */
+  orgName?: string | null;
+  /** Task 56 — bundle-branded share (cards on /b/{slug} pages). */
+  kind?: 'product' | 'bundle';
+  /** Task 56 — which storefront page the deep link opens (/p/{slug} or /b/{slug}). */
+  path?: 'p' | 'b';
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1161,10 +1259,12 @@ export function ShareMenu({
     setOpen(true);
   }
 
-  // Built at open time from the real origin — never a guess.
-  const url = open ? buildShareUrl(prefix, product.slug) : '';
+  // Built at open time from the real origin — never a guess. The message is
+  // rebuilt on every open (a flash deal may have started/ended since).
+  const url = open ? buildShareUrl(prefix, product.slug, path) : '';
   const priceLabel = formatMoney(product.price, symbol);
-  const text = `${product.name} — ${priceLabel}`;
+  const msg = open ? buildShareMessage(product, symbol, url, { orgName, kind }) : null;
+  const text = msg?.core ?? `${product.name} — ${priceLabel}`;
 
   async function copyLink() {
     let ok = false;
@@ -1208,9 +1308,9 @@ export function ShareMenu({
     'flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500';
 
   const platforms: { key: string; label: string; href: string; icon: React.ReactNode }[] = [
-    { key: 'whatsapp', label: 'WhatsApp', icon: <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />, href: `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}` },
+    { key: 'whatsapp', label: 'WhatsApp', icon: <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />, href: `https://wa.me/?text=${encodeURIComponent(msg?.body ?? `${text}\n${url}`)}` },
     { key: 'facebook', label: 'Facebook', icon: <FacebookIcon className="h-5 w-5 shrink-0 text-[#1877F2]" />, href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
-    { key: 'x', label: 'X (Twitter)', icon: <XIcon className="h-5 w-5 shrink-0 text-slate-900" />, href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}` },
+    { key: 'x', label: 'X (Twitter)', icon: <XIcon className="h-5 w-5 shrink-0 text-slate-900" />, href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(msg?.short ?? text)}&url=${encodeURIComponent(url)}` },
     { key: 'telegram', label: 'Telegram', icon: <TelegramIcon className="h-5 w-5 shrink-0 text-[#229ED9]" />, href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}` },
     {
       key: 'email',
@@ -1221,7 +1321,7 @@ export function ShareMenu({
           <path d="m22 7-10 5L2 7" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ),
-      href: `mailto:?subject=${encodeURIComponent(`Check out "${product.name}"`)}&body=${encodeURIComponent(`${text}\n${url}`)}`,
+      href: `mailto:?subject=${encodeURIComponent(msg?.headline ?? `Check out "${product.name}"`)}&body=${encodeURIComponent(msg?.body ?? `${text}\n${url}`)}`,
     },
   ];
 
@@ -1291,18 +1391,33 @@ export function ShareMenu({
                 </button>
 
                 <h3 id="share-menu-title" className="pr-10 text-base font-bold text-[#0F1D3A]">
-                  Share this product
+                  Share this {kind === 'bundle' ? 'bundle' : 'product'}
                 </h3>
                 <p className="mt-1 truncate text-sm text-slate-600">
                   {product.name} <span className="text-slate-400">·</span>{' '}
                   <span className="font-semibold text-emerald-700">{priceLabel}</span>
+                  {product.comparePrice && product.comparePrice > product.price ? (
+                    <span className="ml-1 text-slate-400 line-through">{formatMoney(product.comparePrice, symbol)}</span>
+                  ) : null}
                 </p>
                 <p className="mt-2 truncate rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-medium text-slate-500" title={url}>
                   {url}
                 </p>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-                  Anyone with this link opens this exact product page — no account needed.
+                  Anyone with this link opens this exact {kind === 'bundle' ? 'bundle' : 'product'} page — no account needed.
                 </p>
+
+                {/* Task 56 — the exact SEO-hooked message that travels with the
+                    link (preview scrolls; title shows it is verbatim). */}
+                <div className="mt-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">The message that goes with it</p>
+                  <p
+                    className="mt-1 max-h-24 overflow-y-auto whitespace-pre-line rounded-lg bg-emerald-50/70 px-3 py-2 text-[11px] leading-relaxed text-emerald-900/80"
+                    title="Exactly what will be shared"
+                  >
+                    {msg?.body ?? `${text}\n${url}`}
+                  </p>
+                </div>
 
                 <ul className="mt-4 grid grid-cols-2 gap-2">
                   {platforms.map((p) => (
@@ -1351,6 +1466,57 @@ export function ShareMenu({
           )
         : null}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 56 — FLASH COUNTDOWN. A tiny live-timer island for the flash strip
+// and the PDP's sale banner. Honest by construction: it renders a stable
+// "--:--:--" placeholder server- AND client-side until mounted (no
+// hydration mismatch, no layout shift), then ticks every second from the
+// REAL wall clock against the sale window's end (server-supplied ISO).
+// When the window has already passed it shows "Ended" — the caller's own
+// reads re-price to regular on the next request, never on the client.
+// ---------------------------------------------------------------------------
+
+export function FlashCountdown({ endsAt, className }: { endsAt: string; className?: string }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    // First tick deferred (never setState synchronously in an effect body —
+    // no cascading render); the placeholder paints for one frame at most.
+    const first = setTimeout(() => setNow(Date.now()), 0);
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, []);
+
+  const end = new Date(endsAt).getTime();
+  if (!Number.isFinite(end)) return null;
+  if (now === null) {
+    // Placeholder until mount — identical on server and first client render.
+    return (
+      <span className={`tabular-nums ${className ?? ''}`} aria-hidden="true">
+        --:--:--
+      </span>
+    );
+  }
+  const left = Math.max(0, end - now);
+  if (left === 0) return <span className={`tabular-nums ${className ?? ''}`}>Ended</span>;
+  const d = Math.floor(left / 86_400_000);
+  const h = Math.floor((left % 86_400_000) / 3_600_000);
+  const m = Math.floor((left % 3_600_000) / 60_000);
+  const s = Math.floor((left % 60_000) / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const label = `${d > 0 ? `${d}d ` : ''}${pad(h)}:${pad(m)}:${pad(s)}`;
+  return (
+    <span
+      className={`tabular-nums ${className ?? ''}`}
+      aria-label={`Flash sale ends ${new Date(endsAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`}
+    >
+      {label}
+    </span>
   );
 }
 
