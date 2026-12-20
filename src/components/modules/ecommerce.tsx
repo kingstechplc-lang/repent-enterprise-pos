@@ -1936,7 +1936,7 @@ function OrderDetailDialog({
                           Total
                         </td>
                         <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700">
-                          <Money minor={Math.max(0, order.itemsTotal + order.deliveryFee - order.discountAmount)} />
+                          <Money minor={Math.max(0, order.itemsTotal + order.deliveryFee - order.discountAmount - (order.promotionDiscount ?? 0))} />
                         </td>
                       </tr>
                     </>
