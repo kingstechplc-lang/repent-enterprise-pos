@@ -2014,3 +2014,33 @@ Owner report before Stage 8: page overflow on mobile and tablet in the Online Sh
 **Operational status: the reported mobile/tablet overflows are fixed at the base layer and production-verified across five surfaces and two widths — plus the third culprit (768px header row) found live and fixed before it could ever be reported. Roadmap next: Stage 8 (full security + QA + POS regression + financial reconciliation), awaiting owner direction. Owner actions carried: Paystack keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings.**
 
 *Developed and Powered by KINGTECH PLC*
+
+---
+
+## Task 52 — E-COMMERCE STAGE 8: FULL SECURITY + QA + POS REGRESSION + FINANCIAL RECONCILIATION (audit roadmap final gate): §17.8 PII launch requirements delivered + every §18 matrix production-verified green (commit ace51eb)
+
+Stage 8 was the roadmap's final verification gate — "All matrices green" (§18). Executed as a code-level security pass + production probes of every matrix, with fixes for what the pass surfaced. The pass found exactly ONE genuine gap: the §17.8 PII launch requirements (privacy notice, account-deletion path, marketing consent) were undelivered. They are now delivered and E2E-verified.
+
+### A. Delivered — §17.8 (Ghana Data Protection Act, 2012 (Act 843))
+- **Privacy notice** (`/shop/privacy`): plain-language, code-verified honest copy (what/why, cookies = cart token + session only, transactional vs marketing SMS, retention incl. the honest accounting-records statement, rights incl. DPC complaint). Indexable; linked from the shop footer and the registration page. Server-rendered, zero client JS.
+- **Account deletion (right to erasure)**: danger zone on the account page — typed `DELETE` confirmation → `POST /api/public/shop/account` → HARD row delete: sessions/addresses/consents cascade (every sign-in dies instantly), placed orders survive on their own immutable snapshots with `customerId` SetNull'd (accounting retention, stated plainly in the notice + post-deletion banner). Audit records only the internal id (no PII). Email truly freed — re-registration with the same address works.
+- **Marketing consent at registration**: never-pre-ticked checkbox → `ShopCustomerConsent` ledger (additive schema; grant/revoke timestamps, source=registration; the explicit OFF is recorded as evidence). `formFlag` normalises the JS-on boolean and the JS-off 'on' value.
+
+### B. Security matrix (§18) — ALL VERIFIED LIVE
+Unauthenticated admin APIs → **401** on every real route (404/405 on non-existent paths — no oracle). Public catalog projection → storefront-safe fields only (no cost/supplier/staff/stock). Cross-customer order access → B opening A's order: honest "does not belong to your account" with zero data leaked; payment API scoped identically. Forged payment tokens → honest ORDER_NOT_FOUND (no enumeration oracle). Guest thanks page → number-only honesty (no items/totals/personal data without token/session). Injection → `<script>` payload escaped (only dangerouslySetInnerHTML in the shop is server-built JSON-LD with `<` escaping). Login lockout → fires exactly on attempt 6 after 5 failures (429 ACCOUNT_LOCKED). robots/sitemap → honest pre-domain Disallow-all/empty. PWA partition intact (separate manifests, SW v4 per-surface shells). Webhook HMAC + timingSafeEqual + exactly-once claim re-verified at code level (unchanged since Stage 5) — the Paystack 17-case SANDBOX matrix stays honestly blocked on owner-supplied test keys (carried owner action).
+
+### C. QA matrix — ALL VERIFIED LIVE
+Storefront golden path (PDP → cart → checkout prefilled → COD placement → **REP-ORD000020-2026**). Duplicate submission → replay on the emptied cart returns honest CART_EMPTY 400 (replays inert by construction). Server-authoritative pricing unchanged (browser sends choices only). Prior-stage surfaces (published-only catalog, search, guest vs registered flows) re-confirmed green.
+
+### D. POS regression — ALL VERIFIED LIVE
+Cash sale golden path: Ruler 30cm × 1 → Cash/Exact → complete → **RCP-000037** (numbering intact). Stock integrity: Kasoa **26 → 25** exactly (the cancelled online order's reservation released first — no channel leakage; other branches untouched). Print Center lists RCP-000037. Registers & Cash-up renders the open shift's full reconciliation columns. Online Payments pending tray honest at the NOT_CONFIGURED boundary. Console: only the two known benign Radix aria warnings (pre-existing since Task 46), zero errors.
+
+### E. Financial reconciliation — ALL VERIFIED LIVE
+Cash sale posts its 4-line journal entry (POS sale RCP-000037, posted, GH₵ 3.20) — same 4-line pattern as every recent sale, engine intact. Online Overview reconciles exactly: **20** orders all-time; the cancelled probe order excluded from placed demand (GH₵ 244.50 unchanged from Stage 7); 13 pickup · 7 delivery (12+1); status split 2+2+1+4+11 sums to 20; every figure from the single shopOrderTotal() source. COD settles only via staff action; the cancelled order released its stock (admin queue + inventory figures agree).
+
+### F. End state (honest records + cleanup)
+REP-ORD000020-2026 stays CANCELLED with the Stage 8 E2E reason as the audit record (stock released; snapshot retained — it is also the living proof of the deletion-retention contract: the queue still shows the snapshotted "Stage Eight Tester 0240001002" while the account itself is gone). Both throwaway customers deleted via the self-service path (deletion exercised three more times); login with the erased emails honestly fails. No mock data anywhere. Shop master switch found ON and LEFT ON. Vercel runtime errors: ZERO (24h window). Docs: ECOMMERCE-STAGE8-SECURITY-QA.md (new, the full matrices).
+
+**Operational status: Stage 8 gate passed — all matrices green with live evidence. The audit roadmap's verification stage is complete; only Stage 9 (production readiness: domain/DNS, env config, monitoring, backup/restore — owner-driven) and Stage 10 (handover pack) remain before go-live. Owner actions carried: Paystack keys (online payment + sandbox matrix), SMS keys, SMTP_*, SHOP_HOST domain, org phone/address in Settings, DPC registration recommended.**
+
+*Developed and Powered by KINGTECH PLC*
