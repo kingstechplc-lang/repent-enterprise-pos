@@ -13,6 +13,9 @@ const querySchema = z.object({
   categoryId: z.string().trim().max(64).optional(),
   featured: z.enum(['true', 'false']).optional(),
   sort: z.enum(['featured', 'name', 'price-asc', 'price-desc']).optional(),
+  // Task 54 — the recently-viewed rail batch: explicit slugs, comma-separated
+  // (max 20; validated + de-duplicated server-side, order preserved).
+  slugs: z.string().trim().max(400).optional(),
   page: z.coerce.number().int().min(1).max(1000).optional(),
   pageSize: z.coerce.number().int().min(1).max(60).optional(),
 });
@@ -29,6 +32,7 @@ export const GET = route({ public: true, rateLimit: 'public.shop.read' }, async 
     categoryId: input.categoryId,
     featured: input.featured === 'true',
     sort: input.sort ?? 'featured',
+    ...(input.slugs ? { slugs: input.slugs.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20) } : {}),
     page: input.page ?? 1,
     pageSize: input.pageSize ?? 12,
   });

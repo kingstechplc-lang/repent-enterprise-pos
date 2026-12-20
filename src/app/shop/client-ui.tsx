@@ -22,7 +22,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/money';
-import { announceCartChange, CART_CHANGED_EVENT, postCart, type CartSummary } from './client-islands';
+import { announceCartChange, CART_CHANGED_EVENT, postCart, readRecentlyViewed, type CartSummary } from './client-islands';
 import type { ShopProduct } from './_lib';
 
 const PRODUCTS_API = '/api/public/shop/products';
@@ -352,7 +352,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 // a debounced query to the REAL public catalog API fills a suggestion panel.
 // ---------------------------------------------------------------------------
 
-type SuggestItem = { slug: string; name: string; brand: string | null; price: number; imageUrl: string | null };
+type SuggestItem = { slug: string; name: string; brand: string | null; price: number; imageUrl: string | null; rating?: { average: number | null; count: number } };
 
 export function SearchSuggest({
   action,
@@ -479,6 +479,15 @@ export function SearchSuggest({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-slate-800">{p.name}</span>
                       {p.brand ? <span className="block text-[11px] text-slate-400">{p.brand}</span> : null}
+                      {p.rating && p.rating.average !== null && p.rating.count > 0 ? (
+                        <span className="block text-[11px]">
+                          <span aria-hidden="true" className="tracking-tight text-amber-400">
+                            {'★'.repeat(Math.min(5, Math.max(0, Math.round(p.rating.average))))}
+                            <span className="text-slate-200">{'★'.repeat(5 - Math.min(5, Math.max(0, Math.round(p.rating.average))))}</span>
+                          </span>
+                          <span className="ml-1 tabular-nums text-slate-500">{p.rating.average.toFixed(1)} ({p.rating.count})</span>
+                        </span>
+                      ) : null}
                     </span>
                     <span className="shrink-0 text-sm font-bold text-emerald-700">{formatMoney(p.price, symbol)}</span>
                   </Link>
@@ -909,6 +918,7 @@ export function QuickViewTrigger({
                 <h3 id="quickview-title" className="text-lg font-bold leading-snug text-[#0F1D3A] sm:text-xl">
                   {product.name}
                 </h3>
+                <RailStars product={product} />
                 <p className="text-xs text-slate-500">
                   {product.categoryName ?? null}
                   {product.unit ? `${product.categoryName ? ' · ' : ''}sold per ${product.unit}` : ''}
@@ -1115,5 +1125,163 @@ export function BackToTop() {
         <path d="M12 19V5m-6 6 6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 54 — RECENTLY VIEWED rail. Purely local browsing history (the slug
+// trail lives in THIS browser's localStorage — see client-islands.tsx); the
+// products themselves are fetched from the REAL public catalog API by slug,
+// so the rail only ever shows what the admin currently publishes. Renders
+// nothing until the fetch resolves and nothing at all without JS.
+// ---------------------------------------------------------------------------
+
+/** Client-side mirror of the card stars (approved-review aggregate,
+ * server-computed; nothing when the product has no rating). */
+function RailStars({ product }: { product: ShopProduct }) {
+  const { average, count } = product.rating ?? { average: null, count: 0 };
+  if (average === null || !Number.isFinite(average) || count <= 0) return null;
+  const rounded = Math.min(5, Math.max(0, Math.round(average)));
+  return (
+    <p
+      className="flex items-center gap-1 text-[11px]"
+      aria-label={`Rated ${average.toFixed(1)} out of 5 by ${count} customer${count === 1 ? '' : 's'}`}
+    >
+      <span aria-hidden="true" className="tracking-tight text-amber-400">
+        {'★'.repeat(rounded)}
+        <span className="text-slate-200">{'★'.repeat(5 - rounded)}</span>
+      </span>
+      <span className="font-semibold tabular-nums text-slate-600">{average.toFixed(1)}</span>
+      <span className="text-slate-400">({count})</span>
+    </p>
+  );
+}
+
+export function RecentlyViewedRail({
+  prefix,
+  symbol,
+  excludeSlug,
+  headingId,
+}: {
+  prefix: string;
+  symbol: string;
+  excludeSlug?: string;
+  headingId?: string;
+}) {
+  const [products, setProducts] = useState<ShopProduct[] | null>(null);
+  const railRef = useRef<HTMLUListElement>(null);
+  const scroll = (dir: number) =>
+    railRef.current?.scrollBy({ left: dir * Math.max(240, railRef.current.clientWidth * 0.8), behavior: 'smooth' });
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const slugs = readRecentlyViewed()
+          .filter((s) => s !== excludeSlug)
+          .slice(0, 10);
+        if (slugs.length === 0) {
+          if (!cancelled) setProducts([]);
+          return;
+        }
+        const res = await fetch(`${PRODUCTS_API}?slugs=${encodeURIComponent(slugs.join(','))}&pageSize=10`);
+        const json = await res.json().catch(() => null);
+        if (!cancelled && res.ok && json?.ok) {
+          const bySlug = new Map<string, ShopProduct>((json.data.items as ShopProduct[]).map((p) => [p.slug, p]));
+          setProducts(slugs.map((s) => bySlug.get(s)).filter((p): p is ShopProduct => p !== undefined));
+        } else if (!cancelled) {
+          setProducts([]);
+        }
+      } catch {
+        if (!cancelled) setProducts([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [excludeSlug]);
+
+  if (!products || products.length === 0) return null;
+
+  return (
+    <section aria-labelledby={headingId ?? 'recently-viewed-heading'} className="mt-10">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 id={headingId ?? 'recently-viewed-heading'} className="text-lg font-bold sm:text-xl">
+            Recently viewed
+          </h2>
+          <p className="text-xs text-slate-500">From your recent browsing on this device.</p>
+        </div>
+      </div>
+      <div className="relative mt-4">
+        <ul
+          ref={railRef}
+          aria-label="Recently viewed products"
+          className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth pb-2"
+        >
+          {products.map((p) => (
+            <li key={p.slug} className="group relative min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]">
+              <Link
+                href={`${prefix}/p/${p.slug}`}
+                className="group/link flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg hover:shadow-emerald-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+              >
+                <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
+                  {p.imageUrls[0] ? (
+                    <img
+                      src={p.imageUrls[0]}
+                      alt={p.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover/link:scale-[1.06]"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-3xl font-bold text-slate-300"
+                    >
+                      {p.name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-1 flex-col gap-1 p-3">
+                  <p className="text-sm font-semibold leading-snug text-[#0F1D3A] transition-colors group-hover/link:text-emerald-800">{p.name}</p>
+                  <RailStars product={p} />
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                    <p className="text-sm font-bold text-emerald-700">{formatMoney(p.price, symbol)}</p>
+                    <span
+                      className={
+                        p.inStock
+                          ? 'whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700'
+                          : 'whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600'
+                      }
+                    >
+                      {p.inStock ? 'In stock' : 'Out of stock'}
+                    </span>
+                  </div>
+                </div>
+              </Link>
+              <QuickViewTrigger product={p} symbol={symbol} prefix={prefix} />
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          aria-label="Scroll recently viewed left"
+          onClick={() => scroll(-1)}
+          className="absolute -left-4 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#0F1D3A] shadow-lg ring-1 ring-slate-200 transition hover:bg-emerald-500 hover:text-white md:flex"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-4 w-4">
+            <path d="m15 18-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label="Scroll recently viewed right"
+          onClick={() => scroll(1)}
+          className="absolute -right-4 top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#0F1D3A] shadow-lg ring-1 ring-slate-200 transition hover:bg-emerald-500 hover:text-white md:flex"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-4 w-4">
+            <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </section>
   );
 }

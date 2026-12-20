@@ -21,6 +21,7 @@ import {
   getShopConfig,
   listPublicCategories,
   listPublicProducts,
+  listTopPickedProducts,
   resolvePublicOrg,
   shopSeoBase,
   type PublicProductSort,
@@ -42,7 +43,7 @@ import {
   shopPrefix,
 } from './_lib';
 import { SortSelect } from './client-islands';
-import { BackToTop, FeaturedRail, HeroCarousel, Reveal, type HeroSlide } from './client-ui';
+import { BackToTop, FeaturedRail, HeroCarousel, RecentlyViewedRail, Reveal, type HeroSlide } from './client-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,7 +93,7 @@ export default async function ShopHomePage({
   const sort = (SORTS.includes(rawSort as PublicProductSort) ? rawSort : 'featured') as PublicProductSort;
   const page = Math.max(1, Math.min(1000, parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
 
-  const [categories, featured, products, home, zoneFees] = await Promise.all([
+  const [categories, featured, products, home, zoneFees, topPicks] = await Promise.all([
     listPublicCategories(org.id),
     listPublicProducts(org.id, { page: 1, pageSize: 8, featured: true, sort: 'featured' }),
     listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
@@ -103,6 +104,10 @@ export default async function ShopHomePage({
       .findMany({ where: { orgId: org.id, active: true }, select: { fee: true } })
       .then((rows) => rows.map((r) => r.fee))
       .catch(() => null as number[] | null),
+    // Task 54 — TOP PICKS: the real best sellers (units ordered on
+    // non-cancelled online orders). Same honest try/catch: a broken read
+    // hides the section, never the page.
+    listTopPickedProducts(org.id, { limit: 10, min: 2 }).catch(() => ({ items: [], totalSold: 0 })),
   ]);
 
   const cartCount = await shopCartCount(org.id);
@@ -437,6 +442,43 @@ export default async function ShopHomePage({
             </Reveal>
           </section>
         )}
+
+        {/* Top picks (Task 54) — the shop's REAL best sellers, ranked by
+            units actually ordered. Renders only when at least two sold
+            products are still published — never a fabricated popularity. */}
+        {topPicks.items.length > 0 && (
+          <section aria-labelledby="toppicks-heading" className="mt-10">
+            <Reveal>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h2 id="toppicks-heading" className="text-lg font-bold sm:text-xl">
+                    Top picks
+                  </h2>
+                  <p className="text-xs text-slate-500">What our customers order most — straight from our real sales.</p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <FeaturedRail>
+                  {topPicks.items.map((p) => (
+                    <ProductCard
+                      key={p.slug}
+                      product={p}
+                      prefix={prefix}
+                      currencySymbol={symbol}
+                      badgeLabel="Top pick"
+                      className="min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]"
+                    />
+                  ))}
+                </FeaturedRail>
+              </div>
+            </Reveal>
+          </section>
+        )}
+
+        {/* Recently viewed (Task 54) — this browser's own trail, real
+            products only (fetched by slug from the public catalog API).
+            Client island: renders nothing without history or JS. */}
+        <RecentlyViewedRail prefix={prefix} symbol={symbol} />
 
         {/* Catalogue */}
         <section aria-labelledby="catalogue-heading" id="catalogue" className="mt-12 scroll-mt-24">

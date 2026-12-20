@@ -159,6 +159,9 @@ export interface ListPublicProductsOptions {
   categoryId?: string;
   featured?: boolean;
   sort?: PublicProductSort;
+  /** Task 54 — explicit slug batch (recently-viewed rail): fetches ONLY these
+   * slugs (published/active), returning them in the CALLER's order. */
+  slugs?: string[];
   page: number;
   pageSize: number;
 }
@@ -215,7 +218,48 @@ function effectivePrice(row: SettingsRow): number {
   return row.onlinePriceOverride ?? row.product.retailPrice;
 }
 
+/** Task 54 — APPROVED-review rating aggregates per product. Gated by the
+ * reviews master switch: while reviews are OFF nothing leaks (owner's lever,
+ * same as the PDP section). average is null when a product has no approved
+ * reviews; the map simply omits those. */
+async function ratingMapFor(productIds: string[], reviewsEnabled: boolean): Promise<Map<string, { average: number; count: number }>> {
+  if (!reviewsEnabled || productIds.length === 0) return new Map();
+  try {
+    const groups = await db.productReview.groupBy({
+      by: ['productId'],
+      where: { productId: { in: productIds }, status: 'APPROVED' },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    return new Map(
+      groups
+        .filter((g) => (g._count._all ?? 0) > 0 && g._avg.rating !== null)
+        .map((g) => [g.productId, { average: Math.round((g._avg.rating ?? 0) * 10) / 10, count: g._count._all }])
+    );
+  } catch {
+    return new Map(); // a broken aggregate never takes the page down
+  }
+}
+
 export async function listPublicProducts(orgId: string, opts: ListPublicProductsOptions) {
+  // Task 54 — SLUGS MODE: an explicit, order-preserving batch (the
+  // recently-viewed rail). Everything else about the projection is the same
+  // honest one: published + active only, boolean availability, ratings
+  // gated by the reviews switch.
+  if (opts.slugs) {
+    const wanted = [...new Set(opts.slugs.filter((s) => typeof s === 'string' && s.length <= 120))].slice(0, 20);
+    if (wanted.length === 0) return { items: [], total: 0, page: 1, pageSize: wanted.length };
+    const rows = await db.ecommerceProductSettings.findMany({
+      where: { orgId, slug: { in: wanted }, published: true, product: { isActive: true } },
+      select: PUBLIC_PRODUCT_SELECT,
+    });
+    const config = await getShopConfig(orgId);
+    const assembled = await assemblePublicProducts(rows, config.reviewsEnabled);
+    const bySlug = new Map(assembled.map((p) => [p.slug, p]));
+    const items = wanted.map((s) => bySlug.get(s)).filter((p): p is NonNullable<typeof p> => p !== undefined);
+    return { items, total: items.length, page: 1, pageSize: wanted.length };
+  }
+
   const take = Math.min(60, Math.max(1, opts.pageSize));
   const page = Math.max(1, opts.page);
   const skip = (page - 1) * take;
@@ -259,22 +303,36 @@ export async function listPublicProducts(orgId: string, opts: ListPublicProducts
     db.ecommerceProductSettings.count({ where }),
   ]);
 
-  // Availability as an honest BOOLEAN only — no stock figures leave the system.
+  const config = await getShopConfig(orgId);
+  const items = await assemblePublicProducts(rows, config.reviewsEnabled);
+  if (opts.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
+  else if (opts.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
+  else if (opts.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
+
+  return { items, total, page, pageSize: take };
+}
+
+/** Shared post-fetch assembly for every public-products read: honest boolean
+ * availability, galleries, and (Task 54) rating aggregates gated by the
+ * reviews master switch. */
+async function assemblePublicProducts(
+  rows: SettingsRow[],
+  reviewsEnabled: boolean
+) {
   const ids = rows.map((r) => r.product.id);
   const sums = ids.length
     ? await db.inventoryBalance.groupBy({ by: ['productId'], where: { productId: { in: ids } }, _sum: { quantity: true, reserved: true } })
     : [];
   const stock = new Map(sums.map((s) => [s.productId, (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0]));
   const galleries = await galleryMaps(ids);
+  const ratings = await ratingMapFor(ids, reviewsEnabled);
 
-  const items = rows
+  return rows
     .filter((r) => r.product.isActive)
-    .map((r) => toPublicProduct(r, r.product.trackStock ? (stock.get(r.product.id) ?? false) : true, galleries.get(r.product.id)));
-  if (opts.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
-  else if (opts.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
-  else if (opts.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
-
-  return { items, total, page, pageSize: take };
+    .map((r) => {
+      const inStock = r.product.trackStock ? (stock.get(r.product.id) ?? false) : true;
+      return toPublicProduct(r, inStock, galleries.get(r.product.id), ratings.get(r.product.id) ?? null);
+    });
 }
 
 /** Batch online-gallery URLs for products (cover NOT included — the caller
@@ -305,7 +363,12 @@ function imageUrlsFor(cover: string | null, gallery: string[] | undefined): stri
   return urls;
 }
 
-function toPublicProduct(row: SettingsRow, inStock: boolean, gallery?: string[]) {
+function toPublicProduct(
+  row: SettingsRow,
+  inStock: boolean,
+  gallery?: string[],
+  rating: { average: number; count: number } | null = null
+) {
   return {
     slug: row.slug,
     name: row.product.name,
@@ -319,6 +382,7 @@ function toPublicProduct(row: SettingsRow, inStock: boolean, gallery?: string[])
     categoryName: row.product.category?.name ?? null,
     categoryId: row.product.category?.id ?? null,
     inStock,
+    rating: rating ? { average: rating.average, count: rating.count } : { average: null, count: 0 }, // Task 54 — APPROVED-review aggregate, reviews-switch gated
     seoTitle: row.seoTitle,
     seoDescription: row.seoDescription,
   };
@@ -338,7 +402,9 @@ export async function getPublicProductBySlug(orgId: string, slug: string) {
   const s = sums[0];
   const inStock = row.product.trackStock ? (s ? (s._sum.quantity ?? 0) - (s._sum.reserved ?? 0) > 0 : false) : true;
   const galleries = await galleryMaps([row.product.id]);
-  return toPublicProduct(row, inStock, galleries.get(row.product.id));
+  const config = await getShopConfig(orgId);
+  const ratings = await ratingMapFor([row.product.id], config.reviewsEnabled);
+  return toPublicProduct(row, inStock, galleries.get(row.product.id), ratings.get(row.product.id) ?? null);
 }
 
 export async function listPublicCategories(orgId: string) {
@@ -352,6 +418,44 @@ export async function listPublicCategories(orgId: string) {
     },
   });
   return rows.map((r) => ({ id: r.category.id, name: r.category.name, slug: r.slug, parentId: r.category.parentId, sortOrder: r.sortOrder }));
+}
+
+/** Task 54 — TOP PICKS: the shop's real best sellers, ranked by units
+ * actually ordered on non-cancelled online orders (the same honest
+ * definition the analytics Overview uses). Resolves the sold products back
+ * through the PUBLIC projection (still-published + active only), preserves
+ * the sales rank, and hides itself when fewer than `min` sellers exist. */
+export async function listTopPickedProducts(
+  orgId: string,
+  opts: { limit: number; excludeSlug?: string; min?: number }
+) {
+  const limit = Math.min(12, Math.max(1, opts.limit));
+  const min = Math.max(1, opts.min ?? limit);
+  const groups = await db.shopOrderItem.groupBy({
+    by: ['productId'],
+    where: { order: { orgId, status: { not: 'CANCELLED' } }, productId: { not: null } },
+    _sum: { quantity: true },
+    orderBy: { _sum: { quantity: 'desc' } },
+    take: limit * 3, // headroom: sold products may since be unpublished/deleted
+  });
+  const soldIds = groups.map((g) => g.productId).filter((id): id is string => id !== null);
+  if (soldIds.length === 0) return { items: [], totalSold: 0 };
+  const publishedRows = await db.ecommerceProductSettings.findMany({
+    where: { orgId, productId: { in: soldIds }, published: true, product: { isActive: true } },
+    select: { slug: true, productId: true },
+  });
+  const slugByProduct = new Map(publishedRows.map((r) => [r.productId, r.slug]));
+  const rankedSlugs: string[] = [];
+  for (const g of groups) {
+    const slug = g.productId ? slugByProduct.get(g.productId) : undefined;
+    if (slug && slug !== opts.excludeSlug && !rankedSlugs.includes(slug)) {
+      rankedSlugs.push(slug);
+      if (rankedSlugs.length >= limit) break;
+    }
+  }
+  if (rankedSlugs.length < min) return { items: [], totalSold: soldIds.length };
+  const { items } = await listPublicProducts(orgId, { slugs: rankedSlugs, page: 1, pageSize: rankedSlugs.length });
+  return { items, totalSold: soldIds.length };
 }
 
 /** Public category by slug — 404-shaped (null) for anything unpublished,

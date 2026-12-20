@@ -93,6 +93,7 @@ model Organization {
   shopReturnRequests        ShopReturnRequest[] // Stage 7 customer-initiated return requests
   receiptQueueItems         ReceiptQueueItem[]
   shopCouponRedemptions     ShopCouponRedemption[]
+  shopOrderParcels          ShopOrderParcel[] // Task 54 order parcels (packaging + labels)
 }
 
 model Counter {
@@ -299,6 +300,8 @@ model User {
   posCategories             Category[]             @relation("UserPosCategoryAccess")
   outreachTripsOperated     OutreachTrip[]         @relation("OutreachStaff")
   outreachExpensesRecorded  OutreachExpense[]      @relation("OutreachExpenseBy")
+  parcelsCreated           ShopOrderParcel[]      @relation("ParcelCreatedBy") // Task 54 packaging
+  parcelsPacked            ShopOrderParcel[]      @relation("ParcelPackedBy")
   // Shop (storefront) assignment: null = not shop-bound (branch-wide / org-wide);
   // non-null locks this user's POS, dashboard and sales views to ONE shop.
   storefrontId              String?
@@ -2044,6 +2047,7 @@ model ShopOrder {
   reservations    ShopReservation[]
   gatewayPayments GatewayPayment[]   @relation("ShopOrderGatewayPayments")
   returnRequest   ShopReturnRequest? // Stage 7 — at most one return request per order
+  parcel          ShopOrderParcel?   // Task 54 — at most one parcel per order (packaging)
 
   @@index([orgId, status, createdAt])
   @@index([orgId, createdAt])
@@ -2324,4 +2328,40 @@ model ShopReturnRequest {
   order ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orgId, status, createdAt])
+}
+
+// ====================== TASK 54 — ORDER PARCELS ===========================
+// The packaging workflow for online orders: staff create exactly ONE parcel
+// per order (unique orderId) when they pack the goods, and print a label
+// (barcode + QR both encode the parcel code) to paste on the packaging. The
+// parcel carries the ORDER's snapshotted customer/fulfilment data by
+// relation — it never copies it, so labels always match the order record.
+// Status flow: CREATED → PACKED → DISPATCHED; a CANCELLED order voids its
+// parcel (the row stays as the honest audit trail, never deleted).
+// printedCount/lastPrintedAt honestly record label reprints.
+model ShopOrderParcel {
+  id           String    @id @default(cuid())
+  orgId        String
+  code         String    @unique // {ORG}-PCL{seq}-{year} e.g. REP-PCL000001-2026 (nextShopParcelNumber)
+  orderId      String    @unique
+  orderNumber  String // snapshot for readable labels/queues after any future renumbering
+  status       String    @default("CREATED") // CREATED | PACKED | DISPATCHED | VOID
+  weightGrams  Int? // optional declared weight at packing
+  notes        String? // staff note (fragile, replacement packaging, …)
+  createdById  String?
+  packedAt     DateTime?
+  packedById   String?
+  dispatchedAt DateTime?
+  printedCount Int       @default(0)
+  lastPrintedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  order      ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy  User?        @relation("ParcelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  packedBy   User?        @relation("ParcelPackedBy", fields: [packedById], references: [id], onDelete: SetNull)
+
+  @@index([orgId, status, createdAt])
+  @@index([orgId, createdAt])
 }

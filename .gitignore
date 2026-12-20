@@ -66,3 +66,6 @@ server.log
 # Docker / local branch deployment artifacts
 docker-compose.override.yml
 backup-*.sql
+
+# E2E screenshots — local evidence only, never in the repo
+e2e-shots/

@@ -570,6 +570,9 @@ export async function getShopCustomerOrder(
       paymentMethod: true, paymentStatus: true, paidAt: true,
       items: { orderBy: { name: 'asc' }, select: { id: true, name: true, unitPrice: true, quantity: true, lineTotal: true } },
       events: { orderBy: { createdAt: 'asc' }, select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true } },
+      // Task 54 — the parcel on this order (null = not packed yet). Only the
+      // customer-safe fields: code + status + timestamps.
+      parcel: { select: { code: true, status: true, packedAt: true, dispatchedAt: true, createdAt: true } },
     },
   });
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');

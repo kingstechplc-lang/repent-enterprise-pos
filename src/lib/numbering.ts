@@ -50,6 +50,22 @@ export async function nextShopOrderNumber(tx: Tx, orgId: string): Promise<string
   return `${code}-ORD${digits}-${new Date().getUTCFullYear()}`;
 }
 
+/** MERCHANT-UNIQUE parcel numbers (Task 54): same namespace discipline as
+ * shop-order numbers — {ORGCODE}-PCL{seq}-{year}, e.g. REP-PCL000001-2026,
+ * minted from the SHOPPARCEL counter and continuing it across years. A
+ * parcel code is what the label barcode + QR encode, so it must be
+ * unmistakably THIS business's (anti-forgery) and stable forever. On a
+ * tagged branch device the collision-unique legacy device form is kept. */
+export async function nextShopParcelNumber(tx: Tx, orgId: string): Promise<string> {
+  const [key, prefix] = CODE_PREFIX.shopParcel;
+  const legacy = await nextCode(tx, orgId, key, prefix);
+  if (deviceCodeTag()) return legacy;
+  const digits = legacy.split('-').pop() ?? '000001';
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { name: true } });
+  const code = (org?.name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'SHOP';
+  return `${code}-PCL${digits}-${new Date().getUTCFullYear()}`;
+}
+
 export const CODE_PREFIX = {
   sale: ['SALE', 'RCP'],
   return: ['RETURN', 'RET'],
@@ -63,4 +79,5 @@ export const CODE_PREFIX = {
   creditNote: ['CREDITNOTE', 'CN'],
   expense: [],
   shopOrder: ['SHOPORDER', 'ORD'],
+  shopParcel: ['SHOPPARCEL', 'PCL'],
 } as const;

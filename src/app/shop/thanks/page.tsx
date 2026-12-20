@@ -129,7 +129,15 @@ export default async function ShopThanksPage({
                 <Link href={`${prefix}/account`} className="font-semibold underline underline-offset-2">
                   your account history
                 </Link>
-                .
+                {number ? (
+                  <>
+                    {' '}— and its{' '}
+                    <Link href={`${prefix}/account/o/${encodeURIComponent(number)}/receipt`} className="font-semibold underline underline-offset-2">
+                      receipt is ready
+                    </Link>
+                    {' '}for you to view, print or save now.
+                  </>
+                ) : null}
               </p>
             ) : (
               <p className="mt-3 text-xs text-emerald-900/60">

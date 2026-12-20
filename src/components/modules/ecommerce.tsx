@@ -48,8 +48,11 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { browserPrintHtml, usePrinterConfig } from '@/lib/peripherals/printer';
+import { escapeHtml } from '@/lib/peripherals/escape-html';
+import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import {
-  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, MessageSquare, Pencil, Phone, Power, PowerOff, Star, Tag, Trash2, Truck, Undo2, Upload, X,
+  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Loader2, MapPin, MessageSquare, Package, PackageCheck, Pencil, Phone, Power, PowerOff, Printer, Star, Tag, Trash2, Truck, Undo2, Upload, X,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -118,6 +121,7 @@ type ShopOrderRow = {
   paymentMethod: string;
   paymentStatus: string;
   branchName: string | null;
+  parcel: { code: string; status: string } | null; // Task 54 — packaging chip
 };
 
 type ShopOrderEventRow = {
@@ -158,6 +162,61 @@ type ShopOrderDetail = {
   payments: { id: string; reference: string; amount: number; status: string; providerStatus: string | null; channel: string | null; momoProvider: string | null; failureReason: string | null; verifySource: string | null; createdAt: string; paidAt: string | null }[];
   items: { id: string; name: string; slug: string | null; unitPrice: number; quantity: number; lineTotal: number }[];
   events: ShopOrderEventRow[];
+  // Task 54 — the parcel on this order + the org block the receipt prints.
+  parcel: {
+    id: string; code: string; status: string; weightGrams: number | null; notes: string | null;
+    printedCount: number; packedAt: string | null; dispatchedAt: string | null; createdAt: string;
+  } | null;
+  org: { name: string; phone: string | null; address: string | null; currencySymbol: string; receiptFooter: string | null };
+};
+
+// Task 54 — parcel queue row (Online Shop → Parcels).
+type ParcelRow = {
+  id: string;
+  code: string;
+  status: 'CREATED' | 'PACKED' | 'DISPATCHED' | 'VOID';
+  weightGrams: number | null;
+  notes: string | null;
+  printedCount: number;
+  lastPrintedAt: string | null;
+  packedAt: string | null;
+  dispatchedAt: string | null;
+  createdAt: string;
+  orderNumber: string;
+  orderStatus: string;
+  fulfilment: 'PICKUP' | 'DELIVERY';
+  customerName: string;
+  customerPhone: string;
+  itemCount: number;
+};
+
+// Task 54 — full parcel payload (the label's data; all order-snapshot fields).
+type ParcelDetail = {
+  id: string;
+  code: string;
+  status: 'CREATED' | 'PACKED' | 'DISPATCHED' | 'VOID';
+  weightGrams: number | null;
+  notes: string | null;
+  printedCount: number;
+  lastPrintedAt: string | null;
+  packedAt: string | null;
+  dispatchedAt: string | null;
+  createdAt: string;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  fulfilment: 'PICKUP' | 'DELIVERY';
+  customerName: string;
+  customerPhone: string;
+  address: string | null;
+  branchName: string | null;
+  deliveryZoneName: string | null;
+  note: string | null;
+  itemCount: number;
+  itemsTotal: number;
+  items: { name: string; quantity: number }[];
+  packedByName: string | null;
+  createdByName: string | null;
 };
 
 // Stage 6 — delivery zones & rates (admin management list row).
@@ -293,6 +352,7 @@ export default function EcommerceModule() {
         <Tabs defaultValue={canViewOrders ? 'orders' : 'products'}>
           <TabsList>
             {canViewOrders && <TabsTrigger value="orders"><ClipboardList className="mr-1.5 inline h-4 w-4" />Orders</TabsTrigger>}
+            {canViewOrders && <TabsTrigger value="parcels"><Package className="mr-1.5 inline h-4 w-4" />Parcels</TabsTrigger>}
             {canViewOrders && <TabsTrigger value="returns"><Undo2 className="mr-1.5 inline h-4 w-4" />Returns</TabsTrigger>}
             {canViewOrders && <TabsTrigger value="overview"><BarChart3 className="mr-1.5 inline h-4 w-4" />Overview</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="products">Products</TabsTrigger>}
@@ -305,6 +365,11 @@ export default function EcommerceModule() {
           {canViewOrders && (
             <TabsContent value="orders" className="mt-4">
               <OrdersPanel canManage={canManageOrders} />
+            </TabsContent>
+          )}
+          {canViewOrders && (
+            <TabsContent value="parcels" className="mt-4">
+              <ParcelsPanel canManage={canManageOrders} />
             </TabsContent>
           )}
           {canViewOrders && (
@@ -1242,6 +1307,21 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
       ),
     },
     {
+      key: 'parcel',
+      header: 'Parcel',
+      render: (o) =>
+        o.parcel ? (
+          <div className="min-w-0">
+            <p className="font-mono text-[11px] font-semibold">{o.parcel.code}</p>
+            <p className={`text-[10px] font-semibold ${o.parcel.status === 'VOID' ? 'text-rose-600' : o.parcel.status === 'DISPATCHED' ? 'text-emerald-700' : o.parcel.status === 'PACKED' ? 'text-sky-700' : 'text-amber-700'}`}>
+              {o.parcel.status[0] + o.parcel.status.slice(1).toLowerCase()}
+            </p>
+          </div>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">—</span>
+        ),
+    },
+    {
       key: 'actions',
       header: '',
       className: 'text-right whitespace-nowrap',
@@ -1323,6 +1403,12 @@ function OrderDetailDialog({
   const [busy, setBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  // Task 54 — packaging + receipt state.
+  const [packOpen, setPackOpen] = useState(false);
+  const [packWeight, setPackWeight] = useState('');
+  const [packNotes, setPackNotes] = useState('');
+  const [parcelBusy, setParcelBusy] = useState(false);
+  const [labelParcelId, setLabelParcelId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -1359,6 +1445,105 @@ function OrderDetailDialog({
     } finally {
       setBusy(false);
     }
+  };
+
+  // Task 54 — create the ONE parcel for this order (weight/notes optional).
+  const createParcel = async () => {
+    setParcelBusy(true);
+    try {
+      await apiPost<unknown>('/api/ecommerce/parcels', {
+        orderId: id,
+        ...(packWeight.trim() ? { weightGrams: Number(packWeight.trim()) } : {}),
+        ...(packNotes.trim() ? { notes: packNotes.trim() } : {}),
+      });
+      // The order detail re-fetches the parcel through its relation — a
+      // re-load keeps the dialog honest with one call.
+      await load();
+      setPackOpen(false);
+      setPackWeight('');
+      setPackNotes('');
+      toast({
+        title: 'Parcel created',
+        description: 'Print its label and paste it on the packaging.',
+      });
+      onChanged();
+    } catch (e) {
+      toast({ title: 'Could not create the parcel', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setParcelBusy(false);
+    }
+  };
+
+  // Task 54 — pack / dispatch the parcel from the order detail.
+  const parcelAction = async (action: 'PACK' | 'DISPATCH') => {
+    if (!order?.parcel) return;
+    setParcelBusy(true);
+    try {
+      await apiPatch<unknown>(`/api/ecommerce/parcels/${order.parcel.id}`, { action });
+      await load();
+      onChanged();
+      toast({
+        title: action === 'PACK' ? 'Parcel packed' : 'Parcel dispatched',
+        description: action === 'PACK' ? 'Seal it and put the label on.' : 'Recorded — the customer sees it on their order.',
+      });
+    } catch (e) {
+      toast({ title: 'Could not update the parcel', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setParcelBusy(false);
+    }
+  };
+
+  // Task 54 — print this online order's receipt (A4). Same honest layout the
+  // customer sees in their account; window-level print through an iframe.
+  const printReceiptSheet = () => {
+    if (!order) return;
+    const o = order;
+    const e = escapeHtml;
+    const m = (n: number) => formatMoney(n, o.org?.currencySymbol || 'GH₵');
+    const total = Math.max(0, o.itemsTotal + o.deliveryFee - o.discountAmount);
+    const itemRows = o.items.map((it) => `
+      <tr><td style="padding:7px 8px;border-bottom:1px solid #e5e7eb">${e(it.name)}</td>
+      <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${m(it.unitPrice)}</td>
+      <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${it.quantity}</td>
+      <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:600">${m(it.lineTotal)}</td></tr>`).join('');
+    const totals = [
+      ['Items total', m(o.itemsTotal)],
+      ...(o.discountAmount > 0 ? [[`Coupon${o.couponCode ? ` — ${e(o.couponCode)}` : ''}`, `&minus;${m(o.discountAmount)}`]] : []),
+      ...(o.deliveryFee > 0 ? [[`Delivery${o.deliveryZoneName ? ` — ${e(o.deliveryZoneName)}` : ''}`, m(o.deliveryFee)]] : []),
+      ['Total', m(total)],
+    ].map(([k, v]) => `<tr><td style="padding:4px 8px">${k}</td><td style="padding:4px 8px;text-align:right">${v}</td></tr>`).join('');
+    const footers = [...customFooterLines(o.org?.receiptFooter), BRAND_CREDIT]
+      .map((l) => `<div style="font-size:11px;color:#374151;margin-top:4px">${e(l)}</div>`).join('');
+    browserPrintHtml(`
+      <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#111">
+        <div style="text-align:center;border-bottom:2px solid #111;padding-bottom:10px">
+          <img src="/brand/logo-emblem-192.png" alt="" style="height:64px" />
+          <div style="font-size:22px;font-weight:800;margin-top:4px">${e(o.org?.name ?? '')}</div>
+          <div style="font-size:11px;letter-spacing:2px;color:#047857;font-weight:700">ONLINE SHOP — ORDER RECEIPT</div>
+          ${o.org?.address ? `<div style="font-size:11px;color:#4b5563">${e(o.org.address)}</div>` : ''}
+          ${o.org?.phone ? `<div style="font-size:11px;color:#4b5563">Tel: ${e(o.org.phone)}</div>` : ''}
+        </div>
+        <table style="width:100%;font-size:12px;margin-top:10px">
+          <tr><td style="padding:2px 8px;color:#6b7280">Receipt / order no.</td><td style="padding:2px 8px;text-align:right;font-weight:700">${e(o.number)}</td></tr>
+          <tr><td style="padding:2px 8px;color:#6b7280">Date placed</td><td style="padding:2px 8px;text-align:right">${new Date(o.createdAt).toLocaleString('en-GB')}</td></tr>
+          <tr><td style="padding:2px 8px;color:#6b7280">Customer</td><td style="padding:2px 8px;text-align:right">${e(o.customerName)} · ${e(o.customerPhone)}</td></tr>
+          <tr><td style="padding:2px 8px;color:#6b7280">Fulfilment</td><td style="padding:2px 8px;text-align:right">${o.fulfilment === 'DELIVERY' ? `Delivery${o.address ? ` — ${e(o.address)}` : ''}` : `Pickup${o.branch ? ` — ${e(o.branch.name)}` : ''}`}</td></tr>
+          <tr><td style="padding:2px 8px;color:#6b7280">Payment</td><td style="padding:2px 8px;text-align:right">${o.paymentMethod === 'PAYSTACK' ? (o.paymentStatus === 'PAID' ? 'Paid online · verified' : 'Online payment pending') : (o.paymentStatus === 'PAID' ? 'Paid at handover' : 'Due on ' + (o.fulfilment === 'DELIVERY' ? 'delivery' : 'collection'))}</td></tr>
+          ${o.parcel ? `<tr><td style="padding:2px 8px;color:#6b7280">Parcel</td><td style="padding:2px 8px;text-align:right;font-family:monospace">${e(o.parcel.code)}</td></tr>` : ''}
+        </table>
+        <table style="width:100%;font-size:12px;margin-top:12px;border-collapse:collapse">
+          <thead><tr style="background:#f3f4f6;font-size:11px;text-transform:uppercase;color:#6b7280">
+            <th style="padding:6px 8px;text-align:left">Item</th><th style="padding:6px 8px;text-align:right">Unit</th><th style="padding:6px 8px;text-align:right">Qty</th><th style="padding:6px 8px;text-align:right">Total</th>
+          </tr></thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+        <table style="width:56%;margin-left:44%;margin-top:10px;font-size:12px">${totals}</table>
+        <div style="text-align:center;border-top:1px dashed #9ca3af;margin-top:22px;padding-top:10px">
+          <div style="font-size:14px;font-weight:700">Thank you for shopping with us!</div>
+          ${footers}
+        </div>
+      </div>
+    `);
   };
 
   const live = order && order.status !== 'COMPLETED' && order.status !== 'CANCELLED';
@@ -1419,6 +1604,13 @@ function OrderDetailDialog({
                   <X className="h-4 w-4" /> Cancel…
                 </Button>
               </div>
+            )}
+            {/* Task 54 — the receipt printout (also for COMPLETED orders:
+                staff hand a printed receipt with the parcel). */}
+            {order.status !== 'CANCELLED' && (
+              <Button size="sm" variant="outline" onClick={printReceiptSheet}>
+                <Printer className="h-4 w-4" /> Print receipt
+              </Button>
             )}
           </div>
 
@@ -1555,6 +1747,98 @@ function OrderDetailDialog({
             </div>
           ) : null}
 
+          {/* Task 54 — PACKAGING: the parcel workflow on this order. The label
+              carries the customer + order details through the parcel relation. */}
+          {order.status !== 'CANCELLED' && !order.parcel && (
+            <div className="rounded-lg border border-gold-300 bg-gold-50/60 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-gold-900">
+                Packaging
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-gold-900/80">
+                No parcel yet. Create the parcel for this order, print its label (barcode + QR) and paste it on the packaging —
+                the label carries the customer, address and items of this order.
+              </p>
+              {canManage ? (
+                packOpen ? (
+                  <div className="mt-2.5 space-y-2.5">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Field label="Weight (grams)" hint="Optional">
+                        <Input
+                          inputMode="numeric"
+                          value={packWeight}
+                          onChange={(e) => setPackWeight(e.target.value)}
+                          placeholder="e.g. 450"
+                          className="bg-background"
+                          aria-label="Parcel weight in grams"
+                        />
+                      </Field>
+                      <Field label="Staff note" hint="Optional — e.g. Fragile">
+                        <Input
+                          value={packNotes}
+                          onChange={(e) => setPackNotes(e.target.value)}
+                          maxLength={300}
+                          placeholder="e.g. Handle with care"
+                          className="bg-background"
+                          aria-label="Parcel note"
+                        />
+                      </Field>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="outline" disabled={parcelBusy} onClick={() => setPackOpen(false)}>Not now</Button>
+                      <Button size="sm" disabled={parcelBusy} className="bg-emerald-600 hover:bg-emerald-700" onClick={() => { void createParcel(); }}>
+                        {parcelBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />} Create parcel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <Button size="sm" variant="outline" onClick={() => setPackOpen(true)}>
+                      <Package className="h-4 w-4" /> Create parcel for this order…
+                    </Button>
+                  </div>
+                )
+              ) : null}
+            </div>
+          )}
+
+          {order.parcel ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                  Packaging — parcel <span className="font-mono normal-case tracking-normal">{order.parcel.code}</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge2 tone={order.parcel.status === 'DISPATCHED' ? 'green' : order.parcel.status === 'PACKED' ? 'sky' : order.parcel.status === 'VOID' ? 'rose' : 'amber'}>
+                    {order.parcel.status[0] + order.parcel.status.slice(1).toLowerCase()}
+                  </Badge2>
+                  {canManage && order.parcel.status === 'CREATED' && (
+                    <Button size="sm" disabled={parcelBusy} onClick={() => { void parcelAction('PACK'); }}>
+                      <PackageCheck className="h-4 w-4" /> Mark packed
+                    </Button>
+                  )}
+                  {canManage && order.parcel.status === 'PACKED' && (
+                    <Button size="sm" disabled={parcelBusy} onClick={() => { void parcelAction('DISPATCH'); }}>
+                      <Truck className="h-4 w-4" /> Mark dispatched
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => setLabelParcelId(order.parcel!.id)}>
+                    <Printer className="h-4 w-4" /> Label…
+                  </Button>
+                </div>
+              </div>
+              <ul className="mt-2 space-y-1 text-xs text-emerald-900/80">
+                {order.parcel.weightGrams ? <li>Weight: {order.parcel.weightGrams} g</li> : null}
+                {order.parcel.notes ? <li>Note: {order.parcel.notes}</li> : null}
+                <li>
+                  Label printed {order.parcel.printedCount} time{order.parcel.printedCount === 1 ? '' : 's'}
+                  {order.parcel.status === 'PACKED' && order.parcel.packedAt ? ` · packed ${formatDate(order.parcel.packedAt)}` : ''}
+                  {order.parcel.status === 'DISPATCHED' && order.parcel.dispatchedAt ? ` · dispatched ${formatDate(order.parcel.dispatchedAt)}` : ''}
+                </li>
+                {order.parcel.status === 'VOID' ? <li className="text-rose-700">Voided — this order was cancelled.</li> : null}
+              </ul>
+            </div>
+          ) : null}
+
           {/* items */}
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1652,6 +1936,431 @@ function OrderDetailDialog({
                 </li>
               ))}
             </ol>
+          </div>
+        </div>
+      )}
+
+      {labelParcelId && (
+        <ParcelDialog
+          parcelId={labelParcelId}
+          canManage={canManage}
+          onOpenChange={(open) => { if (!open) setLabelParcelId(null); }}
+          onChanged={() => { void load(); onChanged(); }}
+        />
+      )}
+    </FormDialog>
+  );
+}
+
+// ============================== parcels (Task 54) ==============================
+
+function ParcelsPanel({ canManage }: { canManage: boolean }) {
+  const [status, setStatus] = useState('');
+  const list = useList<ParcelRow>('/api/ecommerce/parcels', { status: status || undefined }, [status]);
+  const [parcelId, setParcelId] = useState<string | null>(null);
+
+  const columns: Column<ParcelRow>[] = [
+    {
+      key: 'code',
+      header: 'Parcel',
+      render: (p) => (
+        <div>
+          <p className="font-mono font-semibold tabular-nums">{p.code}</p>
+          <p className="text-[11px] text-muted-foreground">{formatDate(p.createdAt)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'order',
+      header: 'Order',
+      render: (p) => (
+        <div className="min-w-0">
+          <p className="font-mono text-[12px] font-medium tabular-nums">{p.orderNumber}</p>
+          <p className="text-[11px] text-muted-foreground">{p.itemCount} item{p.itemCount === 1 ? '' : 's'} · {ORDER_STATUS_LABEL[p.orderStatus as ShopOrderRow['status']] ?? p.orderStatus}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (p) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium">{p.customerName}</p>
+          <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Phone className="h-3 w-3" aria-hidden /> {p.customerPhone}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'fulfilment',
+      header: 'To',
+      render: (p) =>
+        p.fulfilment === 'DELIVERY' ? (
+          <Badge2 tone="navy"><MapPin className="mr-1 inline h-3 w-3" />Delivery</Badge2>
+        ) : (
+          <Badge2 tone="slate">Pickup</Badge2>
+        ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (p) => (
+        <div className="space-y-1">
+          <Badge2 tone={p.status === 'DISPATCHED' ? 'green' : p.status === 'PACKED' ? 'sky' : p.status === 'VOID' ? 'rose' : 'amber'}>
+            {p.status[0] + p.status.slice(1).toLowerCase()}
+          </Badge2>
+          {p.printedCount > 0 ? (
+            <span className="block text-[10px] font-semibold text-muted-foreground">
+              {p.printedCount} label{p.printedCount === 1 ? '' : 's'} printed
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'text-right whitespace-nowrap',
+      render: (p) => (
+        <Button size="sm" variant="outline" onClick={() => setParcelId(p.id)}>
+          Open
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter parcels by status">
+          {[
+            { value: '', label: 'All' },
+            { value: 'CREATED', label: 'Created' },
+            { value: 'PACKED', label: 'Packed' },
+            { value: 'DISPATCHED', label: 'Dispatched' },
+            { value: 'VOID', label: 'Voided' },
+          ].map((f) => (
+            <button
+              key={f.value || 'all'}
+              type="button"
+              onClick={() => { setStatus(f.value); list.setPage(1); }}
+              aria-pressed={status === f.value}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                status === f.value
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-border bg-background text-muted-foreground hover:border-emerald-300 hover:text-emerald-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <SearchInput value={list.q} onChange={list.setQ} placeholder="Scan or type a parcel code / order number…" />
+      </div>
+
+      {list.error ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {list.error}
+        </p>
+      ) : null}
+      <DataTable
+        rows={list.items}
+        columns={columns}
+        loading={list.loading && !list.error}
+        empty={
+          <EmptyState
+            title="No parcels yet"
+            description="Parcels appear here when you pack an online order — create one from the order detail (Orders → Open), then print its barcode + QR label and paste it on the packaging."
+          />
+        }
+      />
+      <PaginationBar {...list.pagination} label="parcels" />
+
+      {parcelId && (
+        <ParcelDialog
+          parcelId={parcelId}
+          canManage={canManage}
+          onOpenChange={(open) => { if (!open) setParcelId(null); }}
+          onChanged={() => list.refresh()}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Parcel detail + LABEL printing (Task 54). The label is what gets pasted
+ * on the packaging: the parcel code as a CODE128 barcode AND as a QR (scan
+ * either back into the Parcels search), the customer + address/pickup
+ * branch, the order number and its item lines. Prints as an A4 sheet
+ * (two copies with a cut line) or a thermal-width strip.
+ */
+function ParcelDialog({
+  parcelId,
+  canManage,
+  onOpenChange,
+  onChanged,
+}: {
+  parcelId: string;
+  canManage: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
+}) {
+  const { toast } = useToast();
+  const [pcfg] = usePrinterConfig();
+  const [parcel, setParcel] = useState<ParcelDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bcRef = useRef<SVGSVGElement>(null);
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setParcel(await apiGet<ParcelDetail>(`/api/ecommerce/parcels/${parcelId}`));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [parcelId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    setQrUrl(null);
+    if (!parcel) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const JsBarcode = (await import('jsbarcode')).default;
+        if (bcRef.current) {
+          bcRef.current.innerHTML = '';
+          JsBarcode(bcRef.current, parcel.code, { format: 'CODE128', width: 1.6, height: 44, displayValue: true, fontSize: 13, margin: 2, lineColor: '#000' });
+        }
+      } catch { /* barcode preview unavailable */ }
+      try {
+        const QRCode = await import('qrcode');
+        const url = await QRCode.toDataURL(parcel.code, { margin: 1, width: 240 });
+        if (!cancelled) setQrUrl(url);
+      } catch { /* QR preview unavailable */ }
+    })();
+    return () => { cancelled = true; };
+  }, [parcel?.id, parcel?.code]);
+
+  const doAction = async (action: 'PACK' | 'DISPATCH') => {
+    setBusy(true);
+    try {
+      await apiPatch<unknown>(`/api/ecommerce/parcels/${parcelId}`, { action });
+      await load();
+      onChanged();
+      toast({
+        title: action === 'PACK' ? 'Parcel packed' : 'Parcel dispatched',
+        description: action === 'PACK' ? 'Seal it and put the label on.' : 'Recorded — the customer sees it on their order.',
+      });
+    } catch (e) {
+      toast({ title: 'Could not update the parcel', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Records an honest label print (counter) — never throws into the print. */
+  const recordPrint = async () => {
+    try {
+      await apiPatch<unknown>(`/api/ecommerce/parcels/${parcelId}`, { action: 'PRINT' });
+      await load();
+      onChanged();
+    } catch {
+      /* a failed counter never blocks printing */
+    }
+  };
+
+  const printA4 = () => {
+    if (!parcel) return;
+    const p = parcel;
+    const e = escapeHtml;
+    const bcSvg = bcRef.current?.outerHTML ?? `<div style="font-family:monospace;font-size:12px">${e(p.code)}</div>`;
+    const qrImg = qrUrl ? `<img src="${qrUrl}" alt="QR" style="width:26mm;height:26mm" />` : '';
+    const itemsList = p.items.map((it) => `<li style="margin:0 0 2px 0">${e(it.name)} &times; ${it.quantity}</li>`).join('');
+    const addressBlock =
+      p.fulfilment === 'DELIVERY'
+        ? `<div style="font-size:12px;margin-top:3px"><strong>DELIVER TO</strong><br/>${e(p.customerName)}<br/>${e(p.address ?? '')}${p.deliveryZoneName ? `<br/>${e(p.deliveryZoneName)}` : ''}<br/>Tel: ${e(p.customerPhone)}</div>`
+        : `<div style="font-size:12px;margin-top:3px"><strong>PICKUP</strong> — ${e(p.branchName ?? 'our shop')}<br/>${e(p.customerName)}<br/>Tel: ${e(p.customerPhone)}</div>`;
+    const labelHtml = `
+      <div style="border:0.4mm dashed #666;padding:5mm;max-width:190mm;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6mm">
+          <div>
+            <div style="font-size:15px;font-weight:800">${e(p.orderNumber)} <span style="color:#047857">· online order</span></div>
+            <div style="font-family:monospace;font-size:12px;margin-top:1mm">Parcel ${e(p.code)}${p.weightGrams ? ` · ${p.weightGrams} g` : ''}</div>
+          </div>
+          <img src="/brand/logo-emblem-192.png" alt="" style="height:12mm" />
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6mm;margin-top:3mm">
+          <div style="flex:1;min-width:0">${bcSvg}</div>
+          ${qrImg}
+        </div>
+        ${addressBlock}
+        <div style="font-size:11px;margin-top:3mm"><strong>Items (${p.itemCount}):</strong>
+          <ul style="margin:1mm 0 0 4mm;padding:0">${itemsList}</ul>
+        </div>
+        ${p.note ? `<div style="font-size:11px;margin-top:2mm"><strong>Customer note:</strong> ${e(p.note)}</div>` : ''}
+        ${p.notes ? `<div style="font-size:11px;margin-top:1mm"><strong>Staff note:</strong> ${e(p.notes)}</div>` : ''}
+      </div>`;
+    browserPrintHtml(`
+      <div style="font-family:Arial,Helvetica,sans-serif;color:#000">
+        ${labelHtml}
+        <div style="text-align:center;font-size:10px;color:#999;margin:4mm 0">✂ — cut here — a second copy for the customer</div>
+        ${labelHtml}
+      </div>
+    `);
+    void recordPrint();
+  };
+
+  const printStrip = () => {
+    if (!parcel) return;
+    const p = parcel;
+    const e = escapeHtml;
+    const bcSvg = bcRef.current?.outerHTML ?? `<div style="font-family:monospace;font-size:11px">${e(p.code)}</div>`;
+    const qrImg = qrUrl ? `<img src="${qrUrl}" alt="QR" style="width:16mm;height:16mm" />` : '';
+    const addr = p.fulfilment === 'DELIVERY' ? `${e(p.customerName)} · ${e(p.address ?? '')}` : `Pickup — ${e(p.branchName ?? 'our shop')} · ${e(p.customerName)}`;
+    browserPrintHtml(`
+      <style>
+        .plabel { text-align:center;padding:3mm 0;border-bottom:0.4mm dashed #999;page-break-inside:avoid; }
+        .plabel:last-child { border-bottom:none; }
+        .mid { display:flex;align-items:center;justify-content:center;gap:3mm;margin:2mm 0; }
+        .ord { font-size:12px;font-weight:700; }
+        .code { font-family:monospace;font-size:10px;color:#333; }
+        .addr { font-size:9.5px;color:#222;padding:0 2mm; }
+      </style>
+      <div class="plabel">
+        <div class="ord">${e(p.orderNumber)} · ${e(p.code)}</div>
+        <div class="mid">${bcSvg}${qrImg}</div>
+        <div class="addr">${addr} · Tel: ${e(p.customerPhone)}</div>
+      </div>
+      <div class="plabel">
+        <div class="ord">${e(p.orderNumber)} · ${e(p.code)}</div>
+        <div class="mid">${bcSvg}${qrImg}</div>
+        <div class="addr">${addr} · Tel: ${e(p.customerPhone)}</div>
+      </div>
+    `, { widthMm: pcfg.paper });
+    void recordPrint();
+  };
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onOpenChange}
+      wide
+      title={parcel ? `Parcel ${parcel.code}` : 'Parcel'}
+      description={parcel ? `For online order ${parcel.orderNumber} — ${parcel.fulfilment === 'DELIVERY' ? 'delivery' : 'pickup'}` : undefined}
+      footer={
+        <>
+          {parcel && parcel.status !== 'VOID' && (
+            <>
+              <Button variant="outline" onClick={printA4}>
+                <Printer className="h-4 w-4 mr-1.5" />A4 sheet (2 copies)
+              </Button>
+              <Button variant="outline" onClick={printStrip}>
+                <Printer className="h-4 w-4 mr-1.5" />Thermal strip
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
+      {error ? (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>
+      ) : !parcel ? (
+        <Loading rows={4} />
+      ) : (
+        <div className="space-y-5">
+          {/* status row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge2 tone={parcel.status === 'DISPATCHED' ? 'green' : parcel.status === 'PACKED' ? 'sky' : parcel.status === 'VOID' ? 'rose' : 'amber'}>
+                {parcel.status[0] + parcel.status.slice(1).toLowerCase()}
+              </Badge2>
+              <span className="text-xs text-muted-foreground">
+                Order {parcel.orderNumber} — {ORDER_STATUS_LABEL[parcel.orderStatus as ShopOrderRow['status']] ?? parcel.orderStatus}
+              </span>
+            </div>
+            {canManage && parcel.status !== 'VOID' && (
+              <div className="flex flex-wrap gap-2">
+                {parcel.status === 'CREATED' && (
+                  <Button size="sm" disabled={busy} onClick={() => { void doAction('PACK'); }}>
+                    <PackageCheck className="h-4 w-4" /> Mark packed
+                  </Button>
+                )}
+                {parcel.status === 'PACKED' && (
+                  <Button size="sm" disabled={busy} onClick={() => { void doAction('DISPATCH'); }}>
+                    <Truck className="h-4 w-4" /> Mark dispatched
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* live label preview */}
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Label preview — paste on the packaging</p>
+            <div className="mt-2 rounded-xl border bg-white p-4 text-slate-900" data-testid="parcel-label-preview">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-sm font-bold tabular-nums">{parcel.orderNumber}</p>
+                  <p className="font-mono text-[11px] text-slate-500">Parcel {parcel.code}{parcel.weightGrams ? ` · ${parcel.weightGrams} g` : ''}</p>
+                </div>
+                <img src="/brand/logo-emblem-192.png" alt="" className="h-10 w-10 rounded-md object-contain" />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-4">
+                <svg ref={bcRef} aria-label={`Barcode for ${parcel.code}`} role="img" className="max-w-full" />
+                {qrUrl ? (
+                  <img src={qrUrl} alt={`QR code for ${parcel.code}`} className="h-20 w-20" />
+                ) : (
+                  <span className="text-[11px] text-slate-400">QR rendering…</span>
+                )}
+              </div>
+              <div className="mt-3 text-xs">
+                <p className="font-bold uppercase tracking-wide text-emerald-700">
+                  {parcel.fulfilment === 'DELIVERY' ? 'Deliver to' : 'Pickup'} — {parcel.fulfilment === 'DELIVERY' ? parcel.address ?? '' : parcel.branchName ?? 'our shop'}
+                </p>
+                <p className="mt-0.5 font-semibold">{parcel.customerName} · {parcel.customerPhone}</p>
+                {parcel.fulfilment === 'DELIVERY' && parcel.deliveryZoneName ? <p className="text-slate-500">Area: {parcel.deliveryZoneName}</p> : null}
+              </div>
+              <ul className="mt-2 list-disc pl-4 text-xs text-slate-600">
+                {parcel.items.map((it, i) => (
+                  <li key={`${it.name}-${i}`}>{it.name} × {it.quantity}</li>
+                ))}
+              </ul>
+              {parcel.note ? <p className="mt-2 rounded bg-slate-50 px-2 py-1 text-[11px] text-slate-600">Customer note: “{parcel.note}”</p> : null}
+              {parcel.notes ? <p className="mt-1 text-[11px] text-slate-500">Staff note: {parcel.notes}</p> : null}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              The barcode (CODE128) and QR both encode <span className="font-mono">{parcel.code}</span> — scan either into the Parcels search to find the parcel. Printed {parcel.printedCount} time{parcel.printedCount === 1 ? '' : 's'} so far.
+            </p>
+          </div>
+
+          {/* trail */}
+          <div className="grid gap-3 text-xs sm:grid-cols-2">
+            <div className="rounded-lg border p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Timeline</p>
+              <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                <li>Created {formatDate(parcel.createdAt)}{parcel.createdByName ? ` by ${parcel.createdByName}` : ''}</li>
+                {parcel.packedAt ? <li>Packed {formatDate(parcel.packedAt)}{parcel.packedByName ? ` by ${parcel.packedByName}` : ''}</li> : null}
+                {parcel.dispatchedAt ? <li>Dispatched {formatDate(parcel.dispatchedAt)}</li> : null}
+                {parcel.status === 'VOID' ? <li className="text-rose-600">Voided — the order was cancelled.</li> : null}
+              </ul>
+            </div>
+            <div className="rounded-lg border p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Items in this parcel ({parcel.itemCount})</p>
+              <ul className="mt-1.5 space-y-1">
+                {parcel.items.map((it, i) => (
+                  <li key={`${it.name}-${i}`} className="flex justify-between gap-2">
+                    <span className="truncate">{it.name}</span>
+                    <span className="tabular-nums font-semibold">×{it.quantity}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       )}

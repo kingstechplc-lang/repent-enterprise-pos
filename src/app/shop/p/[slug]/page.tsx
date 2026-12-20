@@ -19,6 +19,7 @@ import {
   getPublicProductBySlug,
   getShopConfig,
   listPublicCategories,
+  listTopPickedProducts,
   resolvePublicOrg,
   shopSeoBase,
 } from '@/lib/ecommerce/catalog';
@@ -30,13 +31,16 @@ import {
   ClosedShop,
   ComingSoon,
   JsonLd,
+  ProductCard,
+  RatingStars,
   ShopFooter,
   ShopHeader,
   StockBadge,
   shopCartCount,
   shopPrefix,
 } from '../../_lib';
-import { AddToCartForm, ProductGallery, ReviewForm } from '../../client-islands';
+import { AddToCartForm, ProductGallery, ReviewForm, TrackProductView } from '../../client-islands';
+import { FeaturedRail, RecentlyViewedRail, Reveal } from '../../client-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,6 +109,10 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
   const customer = reviewsEnabled ? await shopCustomerFromCookies(org.id).catch(() => null) : null;
   const reviews = reviewsEnabled ? await productReviewsForSlug(org.id, slug, { customerId: customer?.id ?? null }).catch(() => null) : null;
 
+  // Task 54 — "Popular right now": the real best sellers minus this product.
+  // Broken read → hidden section, never a broken page.
+  const popular = await listTopPickedProducts(org.id, { limit: 8, excludeSlug: slug, min: 2 }).catch(() => ({ items: [], totalSold: 0 }));
+
   const symbol = org.currencySymbol || 'GH₵';
   const base = shopSeoBase();
 
@@ -133,6 +141,15 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
               <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">{product.brand}</p>
             ) : null}
             <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{product.name}</h1>
+            {/* Task 54 — the honest star aggregate right under the title
+                (server-computed from APPROVED reviews, reviews-switch gated). */}
+            <div className="mt-1.5">
+              <RatingStars
+                average={product.rating?.average ?? null}
+                count={product.rating?.count ?? 0}
+                size="sm"
+              />
+            </div>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
               {productCategory?.slug ? (
                 <a href={`${prefix}/c/${productCategory.slug}`} className="font-medium text-emerald-700 hover:text-emerald-800 hover:underline">
@@ -240,7 +257,46 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
             </div>
           </section>
         ) : null}
+
+        {/* Task 54 — "Popular right now": the shop's real best sellers minus
+            this product. Only renders when at least two sold-and-published
+            products exist — never fabricated popularity. */}
+        {popular.items.length > 0 && (
+          <section aria-labelledby="popular-heading" className="mt-12">
+            <Reveal>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h2 id="popular-heading" className="text-lg font-bold sm:text-xl">
+                    Popular right now
+                  </h2>
+                  <p className="text-xs text-slate-500">What our customers order most.</p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <FeaturedRail>
+                  {popular.items.map((p) => (
+                    <ProductCard
+                      key={p.slug}
+                      product={p}
+                      prefix={prefix}
+                      currencySymbol={symbol}
+                      badgeLabel="Top pick"
+                      className="min-w-[46%] snap-start sm:min-w-[31%] lg:min-w-[23%]"
+                    />
+                  ))}
+                </FeaturedRail>
+              </div>
+            </Reveal>
+          </section>
+        )}
+
+        {/* Task 54 — this browser's recently-viewed trail (excludes the
+            current product; client island, nothing without history/JS). */}
+        <RecentlyViewedRail prefix={prefix} symbol={symbol} excludeSlug={slug} headingId="recently-viewed-heading" />
       </main>
+
+      {/* Task 54 — record this view in the browser's local trail. */}
+      <TrackProductView slug={slug} />
 
       {/* Product + breadcrumb structured data — real fields only. */}
       <JsonLd

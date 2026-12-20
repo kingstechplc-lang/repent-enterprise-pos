@@ -111,7 +111,7 @@ export default async function CustomerOrderPage({
                   Placed {new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-3 py-1 text-xs font-bold ${STATUS_BADGE[order.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
                   {STATUS_LABEL[order.status] ?? order.status}
                 </span>
@@ -120,6 +120,17 @@ export default async function CustomerOrderPage({
                     {order.paymentStatus === 'PAID' ? 'Paid online' : 'Online payment'}
                   </span>
                 ) : null}
+                {/* Task 54 — the instant receipt lives in the account. */}
+                <Link
+                  href={`${prefix}/account/o/${encodeURIComponent(order.number)}/receipt`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+                    <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M6 14h12v7H6z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  Receipt
+                </Link>
               </div>
             </div>
 
@@ -199,6 +210,20 @@ export default async function CustomerOrderPage({
                         {' '}— fee <span className="font-semibold">{formatMoney(order.deliveryFee, symbol)}</span>
                       </>
                     ) : null}
+                  </p>
+                ) : null}
+                {/* Task 54 — the parcel on this order, when our team has packed it. */}
+                {order.parcel && order.parcel.status !== 'VOID' ? (
+                  <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
+                    <span className="font-semibold text-slate-700">Parcel</span>
+                    <span className="font-mono font-semibold text-emerald-700">{order.parcel.code}</span>
+                    <span className="font-medium text-slate-500">
+                      {order.parcel.status === 'PACKED'
+                        ? 'packed and sealed for you'
+                        : order.parcel.status === 'DISPATCHED'
+                          ? 'dispatched from our shop'
+                          : 'created — being prepared'}
+                    </span>
                   </p>
                 ) : null}
                 {order.note ? (

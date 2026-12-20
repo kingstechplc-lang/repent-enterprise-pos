@@ -123,18 +123,19 @@ export default async function ShopAccountPage({
           ) : (
             <ul className="mt-3 space-y-3" aria-label="Your orders">
               {orders.items.map((o) => (
-                <li key={o.id}>
+                <li
+                  key={o.id}
+                  className="flex items-stretch overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md"
+                >
                   <Link
                     href={`${prefix}/account/o/${encodeURIComponent(o.number)}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md"
+                    className="min-w-0 flex-1 p-4 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-emerald-500"
                   >
-                    <span className="min-w-0">
-                      <span className="block font-semibold tabular-nums">{o.number}</span>
-                      <span className="block text-xs text-slate-500">
-                        {new Date(o.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · {o.itemCount} item{o.itemCount === 1 ? '' : 's'} · {o.fulfilment === 'DELIVERY' ? 'Delivery' : 'Pickup'}
-                      </span>
+                    <span className="block font-semibold tabular-nums">{o.number}</span>
+                    <span className="block text-xs text-slate-500">
+                      {new Date(o.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · {o.itemCount} item{o.itemCount === 1 ? '' : 's'} · {o.fulfilment === 'DELIVERY' ? 'Delivery' : 'Pickup'}
                     </span>
-                    <span className="flex items-center gap-3">
+                    <span className="mt-1 flex flex-wrap items-center gap-2">
                       {o.couponCode && o.discountAmount > 0 ? (
                         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           {o.couponCode} −{formatMoney(o.discountAmount, symbol)}
@@ -145,6 +146,18 @@ export default async function ShopAccountPage({
                         {STATUS_LABEL[o.status] ?? o.status}
                       </span>
                     </span>
+                  </Link>
+                  {/* Task 54 — the instant receipt for this order. */}
+                  <Link
+                    href={`${prefix}/account/o/${encodeURIComponent(o.number)}/receipt`}
+                    aria-label={`Receipt for order ${o.number}`}
+                    className="flex items-center gap-1.5 border-l border-slate-100 px-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-emerald-500"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                      <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M6 14h12v7H6z" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    Receipt
                   </Link>
                 </li>
               ))}

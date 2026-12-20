@@ -1568,3 +1568,65 @@ export function ReturnRequestForm({
     </form>
   );
 }
+
+// ===========================================================================
+// Task 54 — recently-viewed tracking + receipt printing
+// ===========================================================================
+
+/** localStorage key for the recently-viewed slug trail (most-recent first,
+ * capped at 10). Purely LOCAL browsing history — it never leaves the
+ * customer's browser and is never sent to the server (the rail fetches the
+ * product data by slug, exactly like a normal page visit). */
+export const RECENTLY_VIEWED_KEY = 'repent-shop-recently-viewed';
+
+export function readRecentlyViewed(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENTLY_VIEWED_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentlyViewed(slugs: string[]): void {
+  try {
+    window.localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(slugs.slice(0, 10)));
+  } catch {
+    /* private mode / storage disabled — tracking is a pure enhancement */
+  }
+}
+
+/** Records a product view on the PDP (most-recent-first, de-duplicated,
+ * capped at 10). Renders nothing; progressive enhancement only — without JS
+ * there is simply no trail, and no rail ever renders. */
+export function TrackProductView({ slug }: { slug: string }) {
+  useEffect(() => {
+    if (!slug) return;
+    const list = readRecentlyViewed();
+    writeRecentlyViewed([slug, ...list.filter((s) => s !== slug)]);
+  }, [slug]);
+  return null;
+}
+
+/** Print button for the account receipt page. The receipt carries
+ * id="report-print" (the app-wide A4 report print target), so this is a
+ * plain window.print() — the global print stylesheet isolates the receipt
+ * on paper. Without JavaScript the page still renders and the browser's
+ * own Print menu prints the same receipt. */
+export function PrintReceiptButton({ label = 'Print receipt' }: { label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => window.print()}
+      className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+        <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M6 14h12v7H6z" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {label}
+    </button>
+  );
+}

@@ -47,6 +47,10 @@ export type ShopProduct = {
   categoryName: string | null;
   categoryId: string | null;
   inStock: boolean;
+  // Task 54 — APPROVED-review aggregate (reviews-switch gated server-side):
+  // average is null and count 0 when the product has no approved reviews (or
+  // reviews are switched off). No client math, no fabricated stars.
+  rating: { average: number | null; count: number };
   seoTitle: string | null;
   seoDescription: string | null;
 };
@@ -359,6 +363,28 @@ export function StockBadge({ inStock }: { inStock: boolean }) {
   );
 }
 
+/** Task 54 — honest star rating display from APPROVED reviews only.
+ * Renders NOTHING when there is no aggregate (average null / count 0) — a
+ * product without approved reviews shows no stars at all, never a fake 0. */
+export function RatingStars({ average, count, size = 'xs' }: { average: number | null; count: number; size?: 'xs' | 'sm' }) {
+  if (average === null || !Number.isFinite(average) || count <= 0) return null;
+  const rounded = Math.min(5, Math.max(0, Math.round(average)));
+  const cls = size === 'sm' ? 'text-sm' : 'text-[11px]';
+  return (
+    <p
+      className={`flex items-center gap-1 ${cls}`}
+      aria-label={`Rated ${average.toFixed(1)} out of 5 by ${count} customer${count === 1 ? '' : 's'}`}
+    >
+      <span aria-hidden="true" className="tracking-tight text-amber-400">
+        {'★'.repeat(rounded)}
+        <span className="text-slate-200">{'★'.repeat(5 - rounded)}</span>
+      </span>
+      <span className="font-semibold tabular-nums text-slate-600">{average.toFixed(1)}</span>
+      <span className="text-slate-400">({count})</span>
+    </p>
+  );
+}
+
 /** Product image square — cover first, honest letter placeholder when none. */
 export function ProductImage({ product, className }: { product: ShopProduct; className?: string }) {
   const src = product.imageUrls[0] ?? null;
@@ -388,11 +414,13 @@ export function ProductCard({
   prefix,
   currencySymbol,
   className,
+  badgeLabel,
 }: {
   product: ShopProduct;
   prefix: string;
   currencySymbol: string;
   className?: string;
+  badgeLabel?: string; // Task 54 — optional corner ribbon (e.g. "Top pick"); rendered only when supplied
 }) {
   return (
     <li className={`group relative ${className ?? ''}`}>
@@ -402,7 +430,14 @@ export function ProductCard({
       >
         <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
           <ProductImage product={product} className="transition-transform duration-500 group-hover/link:scale-[1.06]" />
-          {product.featured ? (
+          {badgeLabel ? (
+            <span
+              aria-label={`${badgeLabel} product`}
+              className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white shadow-md"
+            >
+              {badgeLabel}
+            </span>
+          ) : product.featured ? (
             <span
               aria-label="Featured product"
               className="absolute left-2 top-2 rounded-full bg-gold-400 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#231A05] shadow-md"
@@ -421,6 +456,7 @@ export function ProductCard({
             <p className="text-[11px] uppercase tracking-wide text-slate-400">{product.brand}</p>
           ) : null}
           <p className="text-sm font-semibold leading-snug text-[#0F1D3A] transition-colors group-hover/link:text-emerald-800">{product.name}</p>
+          <RatingStars average={product.rating?.average ?? null} count={product.rating?.count ?? 0} />
           {product.categoryName ? <p className="text-[11px] text-slate-500">{product.categoryName}</p> : null}
           <div className="mt-auto flex items-center justify-between gap-2 pt-2">
             <p className="text-sm font-bold text-emerald-700">{formatMoney(product.price, currencySymbol || 'GH₵')}</p>

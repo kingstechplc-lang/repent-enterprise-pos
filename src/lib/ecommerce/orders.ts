@@ -39,6 +39,7 @@ import { paystackConfigured } from '@/lib/paystack';
 import { mintPaymentToken } from '@/lib/ecommerce/payments';
 import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
 import { claimCouponRedemption, validateCouponForOrder } from '@/lib/ecommerce/coupons';
+import { voidParcelsForOrder } from '@/lib/ecommerce/parcels';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
 export type ShopOrderStatus = (typeof SHOP_ORDER_STATUSES)[number];
@@ -677,6 +678,7 @@ export async function listShopOrders(
         paymentMethod: true,
         paymentStatus: true,
         branch: { select: { name: true } },
+        parcel: { select: { code: true, status: true } }, // Task 54 — packaging chip in the queue
       },
     }),
     db.shopOrder.count({ where }),
@@ -738,6 +740,15 @@ export async function getShopOrder(orgId: string, id: string) {
           user: { select: { name: true } },
         },
       },
+      parcel: {
+        select: {
+          id: true, code: true, status: true, weightGrams: true, notes: true,
+          printedCount: true, packedAt: true, dispatchedAt: true, createdAt: true,
+        },
+      },
+      // Task 54 — the org block the admin's online-order receipt prints
+      // (header + footer + currency symbol) without a second API call.
+      org: { select: { name: true, phone: true, address: true, currencySymbol: true, receiptFooter: true } },
     },
   });
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
@@ -835,6 +846,9 @@ export async function transitionShopOrder(
     await db.$transaction(async (tx) => {
       await tx.shopOrder.update({ where: { id }, data: { status: toStatus, cancelReason: reason } });
       await releaseReservations(tx, id); // held stock returns to the shelf
+      // Task 54 — a cancelled order's parcel is voided in the same
+      // transaction (the row stays as the audit trail, never deleted).
+      await voidParcelsForOrder(tx, id);
       await tx.shopOrderEvent.create({
         data: { orderId: id, fromStatus: from, toStatus, note: reason, actorId: userId },
       });
