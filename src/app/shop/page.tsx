@@ -148,6 +148,20 @@ export default async function ShopHomePage({
 
   const minZoneFee = zoneFees && zoneFees.length > 0 ? Math.min(...zoneFees) : null;
 
+  // The hero grid template must FOLLOW the rail: without a rail the carousel
+  // would otherwise land in the 210px first column (the squeezed-hero bug the
+  // VLM screenshot review caught live in the Task 53 E2E). The template is
+  // computed, never conditional-in-markup-only.
+  const showRail = sluggedCategories.length >= 3;
+  const showAside = !!(org.phone || minZoneFee !== null || org.address);
+  const heroGrid = showRail
+    ? showAside
+      ? 'grid gap-4 lg:grid-cols-[210px_1fr] xl:grid-cols-[210px_1fr_250px]'
+      : 'grid gap-4 lg:grid-cols-[210px_1fr]'
+    : showAside
+      ? 'grid gap-4 xl:grid-cols-[1fr_250px]'
+      : 'grid gap-4';
+
   return (
     <div className="flex min-h-dvh flex-col">
       <ShopHeader org={org} categories={categories} prefix={prefix} cartCount={cartCount} />
@@ -169,8 +183,8 @@ export default async function ShopHomePage({
           service cards. Everything real — categories, featured products,
           org phone, live delivery rates. */}
       <section aria-label="Shop highlights" className="mx-auto w-full max-w-6xl px-4 pt-4 sm:pt-6">
-        <div className="grid gap-4 lg:grid-cols-[210px_1fr] xl:grid-cols-[210px_1fr_250px]">
-          {sluggedCategories.length >= 3 ? (
+        <div className={heroGrid}>
+          {showRail ? (
             <nav
               aria-label="Shop categories"
               className="hidden self-stretch overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:block lg:max-h-[420px]"
@@ -209,7 +223,7 @@ export default async function ShopHomePage({
 
           <HeroCarousel slides={slides} />
 
-          {org.phone || minZoneFee !== null || org.address ? (
+          {showAside ? (
             <aside className="hidden gap-4 xl:flex xl:flex-col" aria-label="Our services">
               {org.phone ? (
                 <div className="flex flex-1 flex-col justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
