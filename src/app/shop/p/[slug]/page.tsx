@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront product detail page (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // /shop/p/{slug} on the POS host (clean /p/{slug} on the shop domain — the
 // middleware rewrites). Resolves ONLY published, active products; anything
@@ -40,7 +40,7 @@ import {
   shopPrefix,
 } from '../../_lib';
 import { AddToCartForm, ProductGallery, ReviewForm, TrackProductView } from '../../client-islands';
-import { FeaturedRail, RecentlyViewedRail, Reveal } from '../../client-ui';
+import { FeaturedRail, RecentlyViewedRail, Reveal, ShareMenu } from '../../client-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -170,6 +170,14 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
             {/* Stage 3 conversion: add-to-cart (order-intent path). */}
             <div className="mt-5">
               <AddToCartForm slug={product.slug} inStock={product.inStock} />
+            </div>
+
+            {/* Product link sharing — the customer can send this exact
+                product's page link to friends on WhatsApp/Facebook/X/
+                Telegram/Email, copy it, or use the device's native share
+                sheet (client island; URL built from the real origin). */}
+            <div className="mt-3">
+              <ShareMenu product={product} symbol={symbol} prefix={prefix} variant="inline" label="Share this product" />
             </div>
 
             {product.description ? (

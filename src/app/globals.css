@@ -6,7 +6,7 @@
 /* ============================================================
    REPENT ENTERPRISE BRAND SYSTEM
    Brand colors: NAVY BLUE · GOLD · WHITE · GREEN
-   Developed and Powered by KINGTECH PLC
+   Developed and Powered by KINGSTECH PLC
    ============================================================ */
 
 /* Brand scales — usable as bg-navy-800, text-gold-400, etc. */
@@ -247,7 +247,7 @@
    STOREFRONT MOTION SYSTEM (e-commerce Stage 8+ UI upgrade)
    Jumia-level storefront motion: hero carousel Ken Burns, marquee
    strips, cart badge pop, drawer/modal entrances, reveal-on-scroll.
-   Developed and Powered by KINGTECH PLC
+   Developed and Powered by KINGSTECH PLC
    ============================================================ */
 @keyframes kenburns {
   from { transform: scale(1) translateX(0); }
@@ -300,9 +300,13 @@
 /* Scroll reveal (progressive enhancement — the observer island in
    shop/client-ui.tsx applies .reveal-in when the element enters view).
    Without JS everything stays visible (reveal starts hidden ONLY when
-   the island has marked it, via the .reveal-pending class). */
+   the island has marked it, via the .reveal-pending class).
+   The end state is transform: NONE (not translateY(0)) — a lingering
+   non-none transform would make every revealed section a containing block
+   for fixed-position overlays (quick-view/share dialogs inside revealed
+   rails would anchor to the section instead of the viewport). */
 .reveal-pending { opacity: 0; transform: translateY(14px); }
-.reveal-in      { opacity: 1; transform: translateY(0); transition: opacity 0.65s ease-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+.reveal-in      { opacity: 1; transform: none; transition: opacity 0.65s ease-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* Utility: hide scrollbars on swipe rows (featured rail, drawer lines). */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }

@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — storefront JUMIA-LEVEL experience islands (Stage 8+ UI).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The second (and last) client-side file in the public storefront — the
 // marketing-surface upgrade: hero carousel, live search suggestions, cart
@@ -19,6 +19,7 @@
 //   - Accessibility: dialogs with focus trap + Escape + scroll lock, aria
 //     carousel semantics, reduced-motion honoured in globals.css.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/money';
@@ -46,17 +47,26 @@ function shopScroller(): HTMLElement | null {
  *  calling this hook from an always-mounted component must never freeze the
  *  page behind it (caught live in the Task 53 production E2E). Locks BOTH
  *  scrollers (body + the shop wrapper) so the page behind a drawer/modal
- *  cannot keep scrolling on desktop. */
+ *  cannot keep scrolling on desktop.
+ *
+ *  Nested overlays (the share menu opens ON TOP of the quick-view modal):
+ *  only the TOP overlay reacts to Escape/Tab — closing one must never close
+ *  the dialog underneath it. */
+const OPEN_OVERLAYS: symbol[] = [];
+
 function useOverlay<T extends HTMLElement>(onClose: () => void, active: boolean) {
   const ref = useRef<T>(null);
   useEffect(() => {
     if (!active) return;
+    const token = Symbol('overlay');
+    OPEN_OVERLAYS.push(token);
     const prevOverflow = document.body.style.overflow;
     const scroller = shopScroller();
     const prevScrollerOverflow = scroller?.style.overflow ?? '';
     document.body.style.overflow = 'hidden';
     if (scroller) scroller.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
+      if (OPEN_OVERLAYS[OPEN_OVERLAYS.length - 1] !== token) return; // only the top overlay handles keys
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
@@ -80,6 +90,8 @@ function useOverlay<T extends HTMLElement>(onClose: () => void, active: boolean)
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
+      const idx = OPEN_OVERLAYS.indexOf(token);
+      if (idx !== -1) OPEN_OVERLAYS.splice(idx, 1);
       document.body.style.overflow = prevOverflow;
       if (scroller) scroller.style.overflow = prevScrollerOverflow;
       document.removeEventListener('keydown', onKey, true);
@@ -1026,21 +1038,318 @@ export function QuickViewTrigger({
                       </div>
                     </div>
                   )}
-                  <Link
-                    href={`${prefix}/p/${product.slug}`}
-                    className="mt-4 flex items-center gap-1 text-xs font-semibold text-emerald-700 transition hover:text-emerald-800 hover:underline hover:underline-offset-4"
-                  >
-                    View full details
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3 w-3">
-                      <path d="M5 12h14m-6-6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </Link>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                      href={`${prefix}/p/${product.slug}`}
+                      className="flex items-center gap-1 text-xs font-semibold text-emerald-700 transition hover:text-emerald-800 hover:underline hover:underline-offset-4"
+                    >
+                      View full details
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3 w-3">
+                        <path d="M5 12h14m-6-6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </Link>
+                    <ShareMenu product={product} symbol={symbol} prefix={prefix} variant="inline" size="sm" label="Share" />
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
       ) : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Product link sharing — the customer can send a product's page to friends
+// on the major platforms, copy the link, or hand it to the device's native
+// share sheet. The shared URL is the product's own PDP link, built from the
+// CURRENT origin at click time, so it always opens the exact product page
+// on whichever host the shop is browsed from (clean /p/{slug} on the shop
+// host via the middleware; /shop/p/{slug} on the POS host) — public, no
+// sign-in needed. Platforms render rich previews free from the PDP's
+// server-emitted OpenGraph tags (name, description, cover photo).
+// ---------------------------------------------------------------------------
+
+type ShareProduct = Pick<ShopProduct, 'slug' | 'name' | 'price'>;
+
+/** Only one share panel open at a time, shop-wide. */
+let closeOpenShareMenu: (() => void) | null = null;
+
+function buildShareUrl(prefix: string, slug: string): string {
+  return new URL(`${prefix}/p/${slug}`, window.location.origin).href;
+}
+
+function WhatsAppIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.887 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z" />
+    </svg>
+  );
+}
+
+function FacebookIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.985 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+    </svg>
+  );
+}
+
+function XIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
+    </svg>
+  );
+}
+
+function TelegramIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.445-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+    </svg>
+  );
+}
+
+export function ShareMenu({
+  product,
+  symbol,
+  prefix,
+  variant = 'inline',
+  size = 'md',
+  label,
+}: {
+  product: ShareProduct;
+  symbol: string;
+  prefix: string;
+  /** 'card' = the hover-revealed icon pill on product cards (sibling of
+   *  the quick-view pill); 'inline' = a labelled secondary button (PDP,
+   *  quick-view modal footer). */
+  variant?: 'card' | 'inline';
+  size?: 'md' | 'sm';
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const panelRef = useOverlay<HTMLDivElement>(close, open);
+
+  // Focus the close button so keyboard users land inside the dialog (same
+  // lifecycle as the quick-view modal).
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => closeRef.current?.focus(), 30);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  // Registry guard for the single-open rule (StrictMode-safe cleanup).
+  useEffect(() => () => {
+    if (closeOpenShareMenu === close) closeOpenShareMenu = null;
+  }, [close]);
+
+  function openMenu() {
+    closeOpenShareMenu?.();
+    closeOpenShareMenu = close;
+    // Feature-detect + feedback reset at open time — both batch with the
+    // setOpen below into ONE render, so the panel (and its native-share cell
+    // where the device truly supports it) paints complete on first frame.
+    setCanNativeShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+    setCopied(false);
+    setOpen(true);
+  }
+
+  // Built at open time from the real origin — never a guess.
+  const url = open ? buildShareUrl(prefix, product.slug) : '';
+  const priceLabel = formatMoney(product.price, symbol);
+  const text = `${product.name} — ${priceLabel}`;
+
+  async function copyLink() {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      // http-local previews / older browsers: the honest textarea fallback.
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    if (ok) setCopied(true);
+  }
+
+  async function nativeShare() {
+    try {
+      await navigator.share({ title: product.name, text, url });
+      setOpen(false);
+    } catch {
+      /* the user dismissed the OS sheet — keep the menu open */
+    }
+  }
+
+  const shareIcon = (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" strokeLinecap="round" />
+    </svg>
+  );
+
+  const cellCls =
+    'flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500';
+
+  const platforms: { key: string; label: string; href: string; icon: React.ReactNode }[] = [
+    { key: 'whatsapp', label: 'WhatsApp', icon: <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />, href: `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}` },
+    { key: 'facebook', label: 'Facebook', icon: <FacebookIcon className="h-5 w-5 shrink-0 text-[#1877F2]" />, href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
+    { key: 'x', label: 'X (Twitter)', icon: <XIcon className="h-5 w-5 shrink-0 text-slate-900" />, href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}` },
+    { key: 'telegram', label: 'Telegram', icon: <TelegramIcon className="h-5 w-5 shrink-0 text-[#229ED9]" />, href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}` },
+    {
+      key: 'email',
+      label: 'Email',
+      icon: (
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 shrink-0 text-slate-500">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m22 7-10 5L2 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ),
+      href: `mailto:?subject=${encodeURIComponent(`Check out "${product.name}"`)}&body=${encodeURIComponent(`${text}\n${url}`)}`,
+    },
+  ];
+
+  return (
+    <>
+      {variant === 'card' ? (
+        // Hover-revealed on md+ (same lifecycle as the quick-view pill),
+        // always visible on touch devices.
+        <div className="absolute right-2 top-12 z-10 md:translate-y-1 md:opacity-0 md:transition-all md:duration-200 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              openMenu();
+            }}
+            aria-label={`Share: ${product.name}`}
+            aria-haspopup="dialog"
+            className="flex items-center justify-center rounded-full bg-white/95 p-2 text-[#0F1D3A] shadow-lg ring-1 ring-black/10 backdrop-blur transition hover:bg-emerald-500 hover:text-white active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+          >
+            {shareIcon}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={openMenu}
+          aria-haspopup="dialog"
+          className={
+            size === 'sm'
+              ? 'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-slate-300 transition hover:bg-emerald-50 hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500'
+              : 'flex items-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500'
+          }
+        >
+          {shareIcon}
+          {label ?? 'Share'}
+        </button>
+      )}
+
+      {/* Portaled to document.body: revealed sections (.reveal-in) and any
+          transformed ancestor must never become the fixed panel's containing
+          block — the dialog is always viewport-anchored. */}
+      {open
+        ? createPortal(
+            <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6">
+              <button
+                aria-label="Close share menu"
+                onClick={close}
+                className="absolute inset-0 h-full w-full cursor-default bg-black/55 backdrop-blur-[2px] animate-in fade-in-0 duration-200"
+              />
+              <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="share-menu-title"
+                className="relative w-full rounded-t-2xl bg-white p-5 pb-6 shadow-2xl animate-modal-in sm:max-w-sm sm:rounded-2xl"
+              >
+                <button
+                  ref={closeRef}
+                  type="button"
+                  onClick={close}
+                  aria-label="Close share menu"
+                  className="absolute right-3 top-3 rounded-full bg-white/90 p-2 text-slate-600 shadow-md ring-1 ring-slate-200 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4">
+                    <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                  </svg>
+                </button>
+
+                <h3 id="share-menu-title" className="pr-10 text-base font-bold text-[#0F1D3A]">
+                  Share this product
+                </h3>
+                <p className="mt-1 truncate text-sm text-slate-600">
+                  {product.name} <span className="text-slate-400">·</span>{' '}
+                  <span className="font-semibold text-emerald-700">{priceLabel}</span>
+                </p>
+                <p className="mt-2 truncate rounded-lg bg-slate-100 px-3 py-2 text-[11px] font-medium text-slate-500" title={url}>
+                  {url}
+                </p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                  Anyone with this link opens this exact product page — no account needed.
+                </p>
+
+                <ul className="mt-4 grid grid-cols-2 gap-2">
+                  {platforms.map((p) => (
+                    <li key={p.key}>
+                      <a
+                        href={p.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setOpen(false)}
+                        className={cellCls}
+                      >
+                        {p.icon}
+                        <span className="truncate">{p.label}</span>
+                      </a>
+                    </li>
+                  ))}
+                  <li>
+                    <button type="button" onClick={() => void copyLink()} className={cellCls}>
+                      {copied ? (
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-5 w-5 shrink-0 text-emerald-600">
+                          <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      ) : (
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 shrink-0 text-slate-500">
+                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" strokeLinecap="round" />
+                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" strokeLinecap="round" />
+                        </svg>
+                      )}
+                      <span className="truncate" role="status">
+                        {copied ? 'Link copied!' : 'Copy link'}
+                      </span>
+                    </button>
+                  </li>
+                  {canNativeShare ? (
+                    <li>
+                      <button type="button" onClick={() => void nativeShare()} className={cellCls}>
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-500">{shareIcon}</span>
+                        <span className="truncate">More apps…</span>
+                      </button>
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
@@ -1258,6 +1567,7 @@ export function RecentlyViewedRail({
                 </div>
               </Link>
               <QuickViewTrigger product={p} symbol={symbol} prefix={prefix} />
+              <ShareMenu product={p} symbol={symbol} prefix={prefix} variant="card" />
             </li>
           ))}
         </ul>

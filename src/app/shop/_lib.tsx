@@ -1,5 +1,5 @@
 // Repent Enterprise — public storefront shared server components (Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Everything here is a SERVER component (no 'use client') so the storefront
 // ships almost zero JS: the header, chips, product grid, pagination, sort
@@ -9,7 +9,7 @@
 // suggestions, cart drawer, quick-view modal).
 //
 // Honest behaviours:
-//   - Every surface keeps the sticky KINGTECH credit footer (min-h-dvh flex
+//   - Every surface keeps the sticky KINGSTECH credit footer (min-h-dvh flex
 //     column; footer mt-auto — sticky on short pages, pushed on long ones).
 //   - Availability is a BOOLEAN badge only; money is the server-computed
 //     integer-pesewas price rendered with formatMoney.
@@ -22,7 +22,7 @@ import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
-import { CartButton, QuickViewTrigger, SearchSuggest } from './client-ui';
+import { CartButton, QuickViewTrigger, SearchSuggest, ShareMenu } from './client-ui';
 
 export type PublicOrgBranding = {
   id: string;
@@ -284,7 +284,7 @@ export function ShopFooter({
         <div className="mt-9 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/10 pt-5 text-xs">
           <p>© {new Date().getFullYear()} {org.name}. All rights reserved.</p>
           <p>
-            Developed and Powered by <span className="font-semibold text-white">KINGTECH PLC</span>
+            Developed and Powered by <span className="font-semibold text-white">KINGSTECH PLC</span>
           </p>
         </div>
       </div>
@@ -339,7 +339,7 @@ export function ClosedShop() {
         <p className="mt-3 text-sm text-slate-600">The online shop is not available at the moment. Please check back later.</p>
       </main>
       <footer className="mt-auto bg-[#0F1D3A] px-4 py-4 text-center text-xs text-slate-300">
-        Developed and Powered by KINGTECH PLC
+        Developed and Powered by KINGSTECH PLC
       </footer>
     </div>
   );
@@ -464,8 +464,11 @@ export function ProductCard({
           </div>
         </div>
       </Link>
-      {/* Quick view (client island) — real product data, honest add-to-cart. */}
+      {/* Quick view + link sharing (client islands) — real product data; the
+          share pill hands the product's PDP link to WhatsApp/Facebook/X/
+          Telegram/Email/copy/native share. */}
       <QuickViewTrigger product={product} symbol={currencySymbol || 'GH₵'} prefix={prefix} />
+      <ShareMenu product={product} symbol={currencySymbol || 'GH₵'} prefix={prefix} variant="card" />
     </li>
   );
 }
