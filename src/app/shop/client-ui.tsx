@@ -33,10 +33,14 @@ const HERO_SLIDE_MS = 5500;
 // Shared overlay plumbing (modal + drawer): Escape, scroll lock, focus trap
 // ---------------------------------------------------------------------------
 
-/** Keyboard/scroll-lock lifecycle for a fixed overlay. Returns the panel ref. */
-function useOverlay<T extends HTMLElement>(onClose: () => void) {
+/** Keyboard/scroll-lock lifecycle for a fixed overlay. GATED on `active`:
+ *  the effect (and the body scroll lock) only run while the overlay is open —
+ *  calling this hook from an always-mounted component must never freeze the
+ *  page behind it (caught live in the Task 53 production E2E). */
+function useOverlay<T extends HTMLElement>(onClose: () => void, active: boolean) {
   const ref = useRef<T>(null);
   useEffect(() => {
+    if (!active) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -66,7 +70,7 @@ function useOverlay<T extends HTMLElement>(onClose: () => void) {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [onClose]);
+  }, [onClose, active]);
   return ref;
 }
 
@@ -519,7 +523,7 @@ export function CartButton({
   }, []);
 
   const closeDrawer = useCallback(() => setOpen(false), []);
-  const panelRef = useOverlay<HTMLElement>(closeDrawer);
+  const panelRef = useOverlay<HTMLElement>(closeDrawer, open);
 
   // React to cart mutations made elsewhere (quick view, PDP add-to-cart).
   useEffect(() => {
@@ -787,7 +791,7 @@ export function QuickViewTrigger({
   const [error, setError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  const panelRef = useOverlay<HTMLDivElement>(close);
+  const panelRef = useOverlay<HTMLDivElement>(close, open);
 
   useEffect(() => {
     if (open) {
