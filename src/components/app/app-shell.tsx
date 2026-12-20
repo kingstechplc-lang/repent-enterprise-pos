@@ -213,7 +213,7 @@ export function AppShell() {
     <div className="min-h-screen flex flex-col bg-background lg:h-screen lg:overflow-hidden">
       {/* Header */}
       <header className="sticky top-0 z-40 shrink-0 border-b bg-background/95 backdrop-blur">
-        <div className="flex items-center gap-2 px-3 sm:px-4 h-14">
+        <div className="flex items-center gap-2 px-3 sm:px-4 h-14 min-w-0">
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
@@ -238,13 +238,13 @@ export function AppShell() {
             </SheetContent>
           </Sheet>
 
-          <div className="flex items-center gap-2 cursor-default">
+          <div className="flex items-center gap-2 cursor-default min-w-0">
             <div className="h-8 w-8 rounded-lg bg-white border border-border dark:border-white/20 shadow-sm flex items-center justify-center shrink-0">
               <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} priority className="h-6 w-auto" />
             </div>
-            <div className="hidden sm:block leading-tight">
-              <p className="font-semibold text-sm">{org?.name ?? 'Repent Enterprise'}</p>
-              <p className="text-[11px] text-muted-foreground">POS &amp; Retail Management System</p>
+            <div className="hidden sm:block leading-tight min-w-0">
+              <p className="font-semibold text-sm truncate">{org?.name ?? 'Repent Enterprise'}</p>
+              <p className="text-[11px] text-muted-foreground truncate">POS &amp; Retail Management System</p>
             </div>
           </div>
 
@@ -275,7 +275,11 @@ export function AppShell() {
             </span>
           ) : storefronts.length > 0 && (
             // Multi-shop viewers (managers / super admins) narrow the context here.
-            <div className="hidden md:flex items-center gap-1.5 text-sm text-muted-foreground mr-1">
+            // lg+: the 190px trigger plus the branch select and status badges
+            // cannot coexist on a 768px tablet row — below lg the row would
+            // overflow the viewport (page-level horizontal scroll), so the shop
+            // filter is a desktop-sidebar-width amenity only.
+            <div className="hidden lg:flex items-center gap-1.5 text-sm text-muted-foreground mr-1">
               <ShoppingBag className="h-4 w-4" aria-hidden />
               <Select value={activeStorefrontId || 'all'} onValueChange={(v) => setActiveStorefront(v === 'all' ? '' : v)}>
                 <SelectTrigger className="h-9 w-[190px] bg-background" aria-label="Shop filter">
