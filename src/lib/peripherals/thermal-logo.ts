@@ -4,7 +4,7 @@
 // Repent Enterprise logo (emblem crop). Grayscale -> Lanczos resize to the
 // print-head dot width -> Floyd-Steinberg 1-bit dither, polarity-inverted for
 // ESC/POS (PIL packs 1 = white; GS v 0 wants 1 = burn, so bytes are XOR 0xFF).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 
 export interface ThermalBitmap {
   /** Dots across the print head. */

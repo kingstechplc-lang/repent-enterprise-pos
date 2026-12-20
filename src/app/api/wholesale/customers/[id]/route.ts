@@ -1,6 +1,6 @@
 // Repent Enterprise — wholesale account detail + edits. Credit limit/terms changes
 // require wholesale.credit.manage and are audited with old/new values.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

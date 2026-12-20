@@ -2,7 +2,7 @@
 // Repent Enterprise — Sales History module: receipt register with filters,
 // full receipt detail dialog, printable receipts, and the return processing
 // dialog (shared with the Returns module).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';

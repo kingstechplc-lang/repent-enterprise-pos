@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC password reset completion API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Completes a recovery with the emailed single-use token:
 //   - Token shape-checked, expiry + single-use enforced (usedAt), org-checked.

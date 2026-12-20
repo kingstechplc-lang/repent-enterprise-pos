@@ -5,7 +5,7 @@ applied at checkout with server-authoritative pricing, and the fee flowing
 honestly through every money surface (Paystack charge, SMS, notifications,
 admin queue/detail, customer history).
 
-Developed and Powered by KINGTECH PLC.
+Developed and Powered by KINGSTECH PLC.
 
 ## 1. What shipped
 
@@ -107,4 +107,4 @@ existing broke; totals are additive.
   audit's broader Stage 6 umbrella. The zone + rate + snapshot foundation
   here is the base they build on.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

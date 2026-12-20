@@ -2,7 +2,7 @@
 
 A complete, offline-capable Point of Sale and Retail Management System built for **Repent Enterprise**, a multi-branch retailer in Ghana trading in provisions, books and mother & baby products. All money is handled in Ghana Cedis (**GHS**), stored as exact integer minor units (pesewas).
 
-**Developed and Powered by KINGTECH PLC.**
+**Developed and Powered by KINGSTECH PLC.**
 
 ---
 
@@ -107,4 +107,4 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

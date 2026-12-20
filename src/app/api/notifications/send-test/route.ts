@@ -2,7 +2,7 @@
 // the SAME dispatch path as real events (notify()), so the result is an honest
 // end-to-end report of what each configured method actually did:
 // in-app created/not, email SENT/FAILED/NOT_CONFIGURED/NO_RECIPIENTS.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, audit } from '@/lib/api';
 import { notify } from '@/lib/notifications';
 

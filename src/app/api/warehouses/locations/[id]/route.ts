@@ -1,5 +1,5 @@
 // Repent Enterprise — stock location update. Deactivation is blocked while the
-// location still holds stock. Developed and Powered by KINGTECH PLC.
+// location still holds stock. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC review submission API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // POST /api/public/shop/reviews — a signed-in storefront customer submits a
 // product review from the PDP. Session REQUIRED (guests cannot rate); the

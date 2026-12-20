@@ -2,7 +2,7 @@
 // interval inside the branch's Next.js server process (started from
 // src/instrumentation.ts when APP_MODE=local). Single-flight by design —
 // manual "Sync now" triggers and the interval never overlap.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { getSyncConfig, runCycle, isLocalMode } from './engine';
 
 let timer: ReturnType<typeof setInterval> | null = null;

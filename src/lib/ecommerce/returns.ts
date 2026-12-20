@@ -1,5 +1,5 @@
 // Repent Enterprise — online return requests (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The roadmap's "online returns/refunds" — the customer-facing RA flow that
 // the POS Returns module never had. A SIGNED-IN customer requests a return

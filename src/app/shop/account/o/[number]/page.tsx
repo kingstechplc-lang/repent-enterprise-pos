@@ -1,5 +1,5 @@
 // Repent Enterprise — customer order detail page (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // A signed-in customer's OWN order detail — the lookup is scoped by
 // customerId: someone else's order number simply does not exist here (404,

@@ -2,7 +2,7 @@
 // OUTREACH) against a trip's loaded stock, with payment capture and journals.
 // Stock is NOT moved here: it left the branch at departure and unsold units
 // come back at the return step — the trip is the stock's temporary home.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

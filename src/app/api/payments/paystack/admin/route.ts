@@ -2,7 +2,7 @@
 // with its reference, method, amount, status, verification source, refund
 // state and reconciliation counters. Read-only here; mutations live in the
 // reconcile and refund routes (both audited).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { route, pagination, listResponse, audit, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

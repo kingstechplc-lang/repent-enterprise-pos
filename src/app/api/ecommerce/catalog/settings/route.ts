@@ -4,7 +4,7 @@
 // PATCH (ecommerce.catalog.manage): enable/disable the public shop; Stage 7
 //                                  also flips the reviews master switch here.
 // Stored in the Setting row 'ecommerce' (JSON) — the established pattern.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { route, validate, audit } from '@/lib/api';

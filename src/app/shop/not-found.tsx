@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront 404 (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Branded not-found for unknown products/categories/slugs. The layout
 // metadata still applies (robots follow the live shop state), and the
@@ -24,7 +24,7 @@ export default function ShopNotFound() {
         </Link>
       </main>
       <footer className="mt-auto bg-[#0F1D3A] px-4 py-4 text-center text-xs text-slate-300">
-        Developed and Powered by KINGTECH PLC
+        Developed and Powered by KINGSTECH PLC
       </footer>
     </div>
   );

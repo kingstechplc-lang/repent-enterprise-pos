@@ -1,7 +1,7 @@
 // Repent Enterprise — roles: directory with permission arrays and user counts,
 // plus custom role creation. Every permission must exist in the catalog
 // (src/lib/permissions.ts) — deny-by-default, no free-form grants.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

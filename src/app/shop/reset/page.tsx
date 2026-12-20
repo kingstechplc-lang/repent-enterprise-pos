@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront password reset completion page (Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The emailed link lands here with ?token=… — the token is single-use, valid
 // 30 minutes, sha256-hashed at rest. Setting the new password revokes EVERY

@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — header notification bell: unread badge + recent-items
 // popover (live 60 s poll, never blocks the shell on failure). Developed and
-// Powered by KINGTECH PLC.
+// Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp, can } from './store';
 import { formatDate } from './shared';

@@ -2,7 +2,7 @@
 # Repent Enterprise — POS & Retail Management System
 # LOCAL BRANCH DEPLOYMENT — the whole system on one laptop: this app + its own
 # PostgreSQL + continuous replication with the cloud hub.
-# Developed and Powered by KINGTECH PLC.
+# Developed and Powered by KINGSTECH PLC.
 #
 # Quick start (full guide in docs/LOCAL_DEPLOYMENT.md):
 #

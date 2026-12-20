@@ -1,7 +1,7 @@
 // Repent Enterprise — chart of accounts: list with live balances + account creation.
 // Balances are computed from POSTED journal lines only (a reversal excludes the
 // original entry and posts its inverse, so the net effect is always zero).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

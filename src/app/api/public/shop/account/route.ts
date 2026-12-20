@@ -1,6 +1,6 @@
 // Repent Enterprise — PUBLIC account deletion API (e-commerce Stage 8,
 // audit §17.8 — Ghana Data Protection Act, 2012 (843) right to erasure).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The customer-initiated "delete my account" path, announced honestly in the
 // storefront privacy notice (/shop/privacy):

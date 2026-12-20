@@ -4,7 +4,7 @@
 // resolution notes, plus server-to-server replication administration (branch
 // laptop status on local installs; infrastructure + branch devices on the
 // cloud hub). Explains the offline policy in plain language.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

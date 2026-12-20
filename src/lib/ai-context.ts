@@ -4,7 +4,7 @@
 // users get a snapshot scoped to their own branch.
 // All money is converted from minor units (pesewas) to major units (GHS) here
 // so the model never has to do (or mis-do) the conversion.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 

@@ -1,7 +1,7 @@
 // Repent Enterprise — manual sync trigger (local installs only).
 // POST { }             → run one convergence cycle now (fire-and-forget)
 // POST { resetDead: 1 } → reset dead-letter counters and run a cycle
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, ApiError, audit } from '@/lib/api';
 import { isLocalMode, runCycle, resetDeadLetters } from '@/lib/sync/engine';
 

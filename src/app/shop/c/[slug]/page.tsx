@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront category browse page (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // /shop/c/{slug} on the POS host (clean /c/{slug} on the shop domain — the
 // middleware rewrites). Resolves ONLY published, active, slug-bearing

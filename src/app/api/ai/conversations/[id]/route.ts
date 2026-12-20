@@ -1,7 +1,7 @@
 // Repent Enterprise — AI conversation detail: message history, rename, delete.
 // Strictly owned by the requesting user (org + user match) — nobody reads
 // another user's assistant history.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -3,7 +3,7 @@
 // empty sheets). Approval applies every non-zero variance to stock through
 // applyStockMovement (type STOCKTAKE) in one atomic transaction.
 // Blind counts hide expected quantities until the sheet reaches REVIEW.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront account page (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The signed-in customer's self-service hub — everything is a SERVER-rendered
 // plain form (zero client JS on this page) posting urlencoded to the account

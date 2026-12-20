@@ -1,5 +1,5 @@
 // Repent Enterprise — online-shop gateway payment helpers (e-commerce Stage 5).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The customer-facing half of the Stage 5 payment flow. The settlement half
 // (verified finalization, exactly-once) lives in src/lib/payments/gateway.ts

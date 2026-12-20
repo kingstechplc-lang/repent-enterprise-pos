@@ -1,6 +1,6 @@
 # Local Branch Deployment (Docker or Native)
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 This guide explains how to run the complete system **on a laptop inside a
 branch shop** — the same application as head office uses, but against a
@@ -308,4 +308,4 @@ for demos, not for a real branch.
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

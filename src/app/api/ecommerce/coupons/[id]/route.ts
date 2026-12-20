@@ -1,5 +1,5 @@
 // Repent Enterprise — admin COUPON item API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // PATCH  (ecommerce.catalog.manage) — partial update (code, type, value,
 //        window, cap, active toggle, admin note). Same bounds as creation.

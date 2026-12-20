@@ -3,7 +3,7 @@
 // installation's database. On the cloud hub this is run once from
 // Administration → Offline & Sync after deploying the replication release; on
 // a branch laptop it runs automatically at every boot.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, audit } from '@/lib/api';
 import { ensureSyncInfrastructure } from '@/lib/sync/triggers';
 import { isLocalMode } from '@/lib/sync/engine';

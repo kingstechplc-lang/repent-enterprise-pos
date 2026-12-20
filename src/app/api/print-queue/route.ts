@@ -4,7 +4,7 @@
 // in one batch through the Receipt Print Center; a shop that later connects
 // its own printer drains its own queue the same way. Printing a receipt never
 // deletes it — items flip to PRINTED and stay in the history for reprints.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

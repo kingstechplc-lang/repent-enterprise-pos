@@ -1,5 +1,5 @@
 // Repent Enterprise — admin order-parcel detail API (e-commerce Task 54).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET   /api/ecommerce/parcels/{id} — the full label payload (parcel + the
 //       ORDER's snapshotted customer/fulfilment/items data). Permission:

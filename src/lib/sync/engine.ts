@@ -3,7 +3,7 @@
 // database converging with the cloud hub: push the outbox, pull foreign
 // changes by cursor, retry deferred items. One cycle = one safe convergence
 // step; the daemon in daemon.ts runs cycles on an interval.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { db } from '@/lib/db';
 import { applyChanges, type SyncChange, type ApplyOutcome } from './apply';
 import { REPLICATED_MODELS } from './registry';

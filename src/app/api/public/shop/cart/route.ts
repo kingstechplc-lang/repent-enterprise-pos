@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC shop cart API (e-commerce Stage 3, no auth).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // One route, four honest verbs — POST carries an `action` discriminator
 // (add | update | remove | clear) so BOTH delivery styles work:

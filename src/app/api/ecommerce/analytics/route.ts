@@ -1,5 +1,5 @@
 // Repent Enterprise — admin ANALYTICS API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET (ecommerce.orders.view) /api/ecommerce/analytics — the read-only
 // online-shop overview: all-time status/fulfilment split, the 30-day placed

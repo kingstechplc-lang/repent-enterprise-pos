@@ -2,7 +2,7 @@
 // One PATCH per product: set published/featured/slug/online copy/online price
 // override/sort order. Validates org, activity, slug shape + uniqueness and
 // price override; publishes never touch the hot Product row. Audited.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit } from '@/lib/api';
 import { upsertProductPublish } from '@/lib/ecommerce/catalog';

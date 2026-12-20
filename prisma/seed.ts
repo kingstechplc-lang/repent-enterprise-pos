@@ -2,7 +2,7 @@
 // Run: bun prisma/seed.ts   (or: bun run db:seed)
 // Creates org structure, roles, chart of accounts, categories, sample catalog
 // with REAL opening stock movements (traceable ledger), and demo staff accounts.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { PrismaClient } from '@prisma/client';
 import { randomBytes, scryptSync } from 'crypto';
 

@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC online-order payment API (e-commerce Stage 5).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Hosted Paystack checkout for an online-shop order. Two actions:
 //   POST /api/public/shop/payment  { o, pt? }  — start (or resume) the

@@ -1,6 +1,6 @@
 // Repent Enterprise — outreach program KPIs for the module header: trips in
 // the field, month performance, cash riding in vans and running costs.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope } from '@/lib/api';
 import { db } from '@/lib/db';
 import { Prisma } from '@prisma/client';

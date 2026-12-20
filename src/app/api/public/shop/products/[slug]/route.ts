@@ -1,7 +1,7 @@
 // Repent Enterprise — PUBLIC product detail by slug (no auth, rate-limited).
 // Same public projection as the catalog list; 404 for anything unpublished,
 // unknown or inactive (enumeration-safe: no existence oracle).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { getPublicProductBySlug, getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 

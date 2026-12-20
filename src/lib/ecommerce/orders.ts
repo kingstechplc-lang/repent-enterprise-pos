@@ -1,5 +1,5 @@
 // Repent Enterprise — online order service (e-commerce Stage 3 → 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Stage 3 delivered ORDER-INTENT: placement re-validated + re-priced +
 // snapshotted, staff worked the queue, but nothing was held. Stage 4 upgrades

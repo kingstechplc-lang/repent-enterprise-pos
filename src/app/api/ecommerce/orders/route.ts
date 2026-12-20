@@ -1,5 +1,5 @@
 // Repent Enterprise — admin online-order queue list API (e-commerce Stages 3–4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET /api/ecommerce/orders — the #/ecommerce → Orders queue. Permission:
 // ecommerce.orders.view. Filters: status (exact), q (number / customer name /

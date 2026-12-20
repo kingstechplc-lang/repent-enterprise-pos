@@ -1,5 +1,5 @@
 // Repent Enterprise — image provider: DATABASE (default).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Stores the image bytes base64-encoded inside the ImageAsset row and serves
 // them through /api/images/{id}. Zero setup, zero external accounts, zero

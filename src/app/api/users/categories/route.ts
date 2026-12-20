@@ -1,7 +1,7 @@
 // Repent Enterprise — category options for the POS access editor in the staff
 // module. Scoped to users.view so every manager who can open the Staff tab can
 // also set POS category restrictions, independent of products.view.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 

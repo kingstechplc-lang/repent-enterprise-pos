@@ -2,7 +2,7 @@
 // with authoritative server-side pricing (amount NEVER trusted from the browser).
 // Stock is NOT deducted here — completion happens only after Paystack verifies
 // the payment (src/lib/payments/gateway.ts).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, requireBranch, ApiError } from '@/lib/api';
 import { preparePendingSale } from '@/lib/payments/gateway';

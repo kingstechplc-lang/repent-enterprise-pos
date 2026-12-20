@@ -2,7 +2,7 @@
 # ============================================================================
 # Repent Enterprise — POS & Retail Management System
 # Container entrypoint for the LOCAL BRANCH DEPLOYMENT.
-# Developed and Powered by KINGTECH PLC.
+# Developed and Powered by KINGSTECH PLC.
 #
 # 1. Wait for the local PostgreSQL database to accept connections.
 # 2. Create / update the database schema (prisma db push — additive,

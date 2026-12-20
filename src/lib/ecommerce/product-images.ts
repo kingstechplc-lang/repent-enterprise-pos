@@ -1,5 +1,5 @@
 // Repent Enterprise — online product gallery management (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Multi-image wiring for the Stage 1 pluggable image storage: gallery rows are
 // ImageAssets attached to a product (productId + sortOrder). Product.imageUrl

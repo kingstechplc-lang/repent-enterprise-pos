@@ -1,5 +1,5 @@
 // Repent Enterprise — admin COUPONS API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET  (ecommerce.catalog.view)  /api/ecommerce/coupons — every coupon of
 //       this org (active AND paused), newest first — the management list.

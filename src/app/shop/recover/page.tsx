@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront password recovery page (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Requests a single-use reset email. HONEST about the platform state: when
 // SMTP is not configured the page says so upfront (server-checked) and the

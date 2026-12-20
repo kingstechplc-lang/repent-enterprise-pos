@@ -1,5 +1,5 @@
 // Repent Enterprise — guest cart service (e-commerce Stage 3).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Server-side, cookie-scoped carts for anonymous storefront visitors:
 //   - The cart id lives in an opaque random token (httpOnly cookie). The

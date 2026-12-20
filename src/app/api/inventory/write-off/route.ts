@@ -1,7 +1,7 @@
 // Repent Enterprise — stock write-off / damage. Atomic: FEFO batch deduction
 // (expired batches included), stock movement rows, balanced journal
 // (Dr 5100 Inventory Write-offs / Cr 1100 Inventory) and audit.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';

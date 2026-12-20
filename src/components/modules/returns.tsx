@@ -2,7 +2,7 @@
 // Repent Enterprise — Returns & Exchanges module: refund register, return
 // detail with printable refund receipts, and a "find sale for return" flow
 // that opens the shared sale detail / return dialog.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, qs, errorMessage } from '@/lib/api-client';

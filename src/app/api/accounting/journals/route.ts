@@ -1,7 +1,7 @@
 // Repent Enterprise — journal register + manual journal entries.
 // Entries posted by sales/returns/GR/payments/loyalty flows are viewed here;
 // accountants can additionally post manual entries (always balanced) and, via
-// the [id] route, reverse posted entries. Developed and Powered by KINGTECH PLC.
+// the [id] route, reverse posted entries. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

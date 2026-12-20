@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront order thank-you page (e-commerce Stages 3–5).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The PRG landing page for a placed order (form path) and the fetch path's
 // final navigation target. HONESTY: shows ONLY the order number by default —

@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — expenses module: submit, approve, reject and pay expenses
 // with month summary cards and a status-filtered register.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

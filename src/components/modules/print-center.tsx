@@ -5,7 +5,7 @@
 // the pending receipts in ONE batch (browser dialog or raw ESC/POS), and a
 // shop that later connects its own printer can drain its own queue the same
 // way. Printed receipts stay in the history for reprints.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';

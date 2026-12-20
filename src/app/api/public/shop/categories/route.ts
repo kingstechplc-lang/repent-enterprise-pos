@@ -1,7 +1,7 @@
 // Repent Enterprise — PUBLIC shop categories (no auth, rate-limited).
 // Published categories only — navigation visibility. Contains no stock,
 // cost or supplier data by construction.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { getShopConfig, listPublicCategories, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 

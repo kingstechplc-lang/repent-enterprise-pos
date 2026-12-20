@@ -1,5 +1,5 @@
 // Repent Enterprise — update a category (name/description/isActive) with deactivation guard.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -1,7 +1,7 @@
 {
   "name": "Repent Enterprise — Online Shop",
   "short_name": "Repent Shop",
-  "description": "Online shop of Repent Enterprise. Developed and Powered by KINGTECH PLC.",
+  "description": "Online shop of Repent Enterprise. Developed and Powered by KINGSTECH PLC.",
   "id": "/shop",
   "start_url": "/shop",
   "scope": "/shop",

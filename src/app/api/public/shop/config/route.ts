@@ -1,7 +1,7 @@
 // Repent Enterprise — PUBLIC shop config (no auth, rate-limited).
 // Reports whether the online shop is open and the storefront-safe public
 // branding of the organisation. Never exposes settings, staff or internals.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { paystackConfigured } from '@/lib/paystack';

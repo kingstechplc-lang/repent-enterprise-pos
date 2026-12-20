@@ -1,5 +1,5 @@
 // Repent Enterprise — permanent branding helpers.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 
 /**
  * The permanent credit line, printed at the bottom of EVERY receipt —
@@ -12,14 +12,15 @@
  * receipts — it used to live inside the editable receipt-footer setting,
  * where it could be edited away. It is now fixed in code.
  */
-export const BRAND_CREDIT = 'Developed and Powered by KINGTECH PLC';
+export const BRAND_CREDIT = 'Developed and Powered by KINGSTECH PLC';
 
 /**
  * The owner's custom (editable) receipt-message lines. Any line mentioning
- * KINGTECH (or the early "KINGSTECH" misspelling) is dropped: early installs
- * seeded the credit INSIDE the editable footer, and branch laptops replicate
- * that stored value in their local databases — without this guard, receipts
- * would print the credit twice now that it is also a fixed line.
+ * KINGSTECH (in either spelling — including the old "KINGSTECH" form) is
+ * dropped: early installs seeded the credit INSIDE the editable footer,
+ * and branch laptops replicate that stored value in their local databases —
+ * without this guard, receipts would print the credit twice now that it is
+ * also a fixed line.
  */
 export function customFooterLines(footer: string | null | undefined): string[] {
   return (footer ?? '')

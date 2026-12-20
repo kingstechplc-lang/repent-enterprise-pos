@@ -1,6 +1,6 @@
 # E-commerce Stage 8 — Full Security + QA + POS Regression + Financial Reconciliation
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 The Stage 0 audit roadmap's final verification gate — **"All matrices green."**
 Stage 8 is mostly a verification stage: the code-level security pass plus
@@ -109,4 +109,4 @@ SEO flip-on), org phone/address in Settings, DPC registration recommended in
 the privacy notice. The Stage 8 code paths arm themselves the moment each
 owner input arrives.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

@@ -1,4 +1,4 @@
-// Repent Enterprise — money utilities. Developed and Powered by KINGTECH PLC.
+// Repent Enterprise — money utilities. Developed and Powered by KINGSTECH PLC.
 // ALL money is integer minor units (pesewas). Never floats.
 
 export const CURRENCY_SYMBOL = 'GH₵';

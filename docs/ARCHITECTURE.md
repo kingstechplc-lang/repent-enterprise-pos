@@ -1,6 +1,6 @@
 # Architecture
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 This document describes how the system is put together: the single-page-app + API split, the server-side library layer that enforces the invariants, the module registry, and the patterns every feature follows.
 
@@ -128,4 +128,4 @@ The shell registers `/sw.js` (app shell + static assets cached; `/api/*` never c
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

@@ -1,5 +1,5 @@
 // Repent Enterprise — admin RETURN REQUEST item API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // PATCH (ecommerce.orders.manage) — resolve or reject an OPEN request with
 //   the note the customer will see on their order page. Audit actions:

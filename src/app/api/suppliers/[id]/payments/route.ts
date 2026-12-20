@@ -1,5 +1,5 @@
 // Repent Enterprise — supplier payments: record (with journal + duplicate guard) and list.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

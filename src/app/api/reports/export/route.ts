@@ -4,7 +4,7 @@
 // with a single quote so spreadsheet apps never evaluate it as a formula.
 // Excel exports are brand-styled (navy header band, gold accents) with money
 // written as real numbers so spreadsheets can compute on them.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { route, resolveBranchScope, ApiError, audit } from '@/lib/api';
@@ -205,7 +205,7 @@ export const GET = route({ permission: 'reports.export' }, async (ctx) => {
   const footer = ws.addRow([]);
   ws.mergeCells(footer.number + 1, 1, footer.number + 1, Math.max(1, data.columns.length));
   const footerCell = ws.getCell(footer.number + 1, 1);
-  footerCell.value = `Generated ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Accra' })} · Amounts in ${currency} · Developed and Powered by KINGTECH PLC`;
+  footerCell.value = `Generated ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Accra' })} · Amounts in ${currency} · Developed and Powered by KINGSTECH PLC`;
   footerCell.font = { italic: true, size: 9, color: { argb: 'FF6B7280' } };
 
   // Sensible column widths (cap so labels stay readable).

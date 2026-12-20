@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC order placement API (e-commerce Stages 3–4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Places an order from the visitor's cart (httpOnly cookie token):
 //   - The browser NEVER sends item data or prices — lines are re-validated

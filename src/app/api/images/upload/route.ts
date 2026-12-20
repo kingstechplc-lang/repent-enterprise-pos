@@ -1,6 +1,6 @@
 // Repent Enterprise — image upload endpoint: accepts multipart/form-data
 // (fields "file", optional "productId"), stores it through the ACTIVE image
-// provider and records an ImageAsset row. Developed and Powered by KINGTECH PLC.
+// provider and records an ImageAsset row. Developed and Powered by KINGSTECH PLC.
 //
 // Limits: 5 MB, JPEG/PNG/WebP/GIF only (IMAGE_UPLOAD_LIMITS). Honesty: when
 // the selected provider's credentials are missing the upload fails with

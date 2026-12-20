@@ -1,6 +1,6 @@
 // Repent Enterprise — image storage registry: active-provider resolution,
 // honest status reporting and the upload entrypoint used by the API routes.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The ACTIVE provider is an admin choice (Settings → Image Storage, stored in
 // the 'images' Setting row as { provider }). Default: DATABASE. Selecting a

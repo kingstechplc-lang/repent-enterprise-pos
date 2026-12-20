@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — Online Shop module (e-commerce Stages 2–4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Stage 2 admin surface: the shop master switch, the product publish table
 // (slug / online copy / online price override / SEO fields / featured / sort),

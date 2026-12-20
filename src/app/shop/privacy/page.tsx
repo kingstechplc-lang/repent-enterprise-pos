@@ -1,6 +1,6 @@
 // Repent Enterprise — storefront privacy notice (e-commerce Stage 8, audit
 // §17.8 — Ghana Data Protection Act, 2012 (Act 843) launch requirement).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Honest policy: every statement below describes what the system ACTUALLY
 // does (verified against the code — no aspirational copy):
@@ -65,7 +65,7 @@ export default async function ShopPrivacyPage() {
             {org.email ? (
               <> or by email at <a href={`mailto:${org.email}`} className="font-semibold text-emerald-700 hover:text-emerald-800">{org.email}</a></>
             ) : null}
-            . The shop software is developed and operated by KINGTECH PLC on {org.name}&apos;s instruction.
+            . The shop software is developed and operated by KINGSTECH PLC on {org.name}&apos;s instruction.
           </p>
         </Section>
 
@@ -167,7 +167,7 @@ export default async function ShopPrivacyPage() {
         </Section>
 
         <p className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-400">
-          Developed and Powered by <span className="font-semibold text-slate-500">KINGTECH PLC</span>
+          Developed and Powered by <span className="font-semibold text-slate-500">KINGSTECH PLC</span>
         </p>
       </main>
 

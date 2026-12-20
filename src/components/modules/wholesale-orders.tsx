@@ -2,7 +2,7 @@
 // Repent Enterprise — wholesale orders & quotations pipeline: filter tabs, order
 // table, create dialog with live product search, detail with status stepper,
 // events timeline and permission-gated lifecycle actions.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

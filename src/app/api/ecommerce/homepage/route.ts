@@ -1,5 +1,5 @@
 // Repent Enterprise — admin HOMEPAGE CONTENT API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET (ecommerce.catalog.view) — the current shop_home content.
 // PUT (ecommerce.catalog.manage) — save the editor's fields. Every field is

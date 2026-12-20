@@ -1,7 +1,7 @@
 // Repent Enterprise — admin catalog list (ecommerce.catalog.view).
 // Products with their online publish state — groundwork for the Stage 2
 // publishing UI. Operational cost/stock stay in the products module.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, pagination } from '@/lib/api';
 import { listAdminCatalog, getShopConfig } from '@/lib/ecommerce/catalog';
 

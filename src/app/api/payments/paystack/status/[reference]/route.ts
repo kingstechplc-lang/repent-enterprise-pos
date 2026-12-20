@@ -1,7 +1,7 @@
 // Repent Enterprise — payment status: server-side verification & state sync.
 // Used by the POS while waiting for MoMo approval, and by the hosted-checkout
 // redirect return. NEVER completes a sale without verifying with Paystack.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { syncGatewayPayment, GATEWAY_PENDING_STATUSES, momoProviderLabel } from '@/lib/payments/gateway';

@@ -1,6 +1,6 @@
 // Repent Enterprise — image serving: streams bytes stored by the DATABASE
 // provider and redirects to the CDN URL for external providers.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // PUBLIC BY DESIGN: ids are unguessable UUIDs and the assets are product
 // imagery, so the route needs no session (this also keeps <img>/next-image

@@ -1,5 +1,5 @@
 // Repent Enterprise — outreach trip departure: stock physically leaves the
-// branch (FEFO batch allocation, full ledger audit). Developed and Powered by KINGTECH PLC.
+// branch (FEFO batch allocation, full ledger audit). Developed and Powered by KINGSTECH PLC.
 import { route, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';

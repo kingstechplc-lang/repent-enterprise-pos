@@ -378,7 +378,7 @@ Work Log:
   * CHARTS (recharts via shadcn ChartContainer, first consumer of ui/chart.tsx): sales_summary = ComposedChart (gross+net gradient areas + transactions bar on right axis); product/cashier/valuation/slow-moving/customers = vertical RankingBarChart top-10; category/payment = ShareDonut with palette + custom legend (value + % share); expiring = ExpiryBucketChart (value at risk bucketed 0–7/8–14/15–30/31–60/60+ days, rose for urgent). Theme-aware via --chart-1..5 vars; tooltips format GHS.
   * INSIGHTS: auto-computed insight chips per report (best day, avg/day, top-product share %, repeat rate, capital tied up…) on a gold-tinted card.
   * QUICK RANGES: Today/7d/30d/90d/1y preset chips.
-  * EXPORTS: new Export dropdown (reports.export) with FIVE options — CSV (existing server route), Excel .xlsx (NEW server-side exceljs — brand-styled: navy org band, gold title band, navy header row with gold hairline, zebra rows, real money numbers with GHS numFmt, totals + grand total, frozen panes, credit footer; serverExternalPackages added), PDF (NEW client-side jsPDF+jspdf-autotable, dynamic import — navy brand band + gold rule, landscape for wide tables, zebra rows, totals foot row, KINGTECH PLC footer + page x/y), Print (NEW — hidden #report-print A4 sheet with visibility-based print CSS in globals.css), JSON (NEW server format). Export route now branches csv/xlsx/json; audit records the format.
+  * EXPORTS: new Export dropdown (reports.export) with FIVE options — CSV (existing server route), Excel .xlsx (NEW server-side exceljs — brand-styled: navy org band, gold title band, navy header row with gold hairline, zebra rows, real money numbers with GHS numFmt, totals + grand total, frozen panes, credit footer; serverExternalPackages added), PDF (NEW client-side jsPDF+jspdf-autotable, dynamic import — navy brand band + gold rule, landscape for wide tables, zebra rows, totals foot row, KINGSTECH PLC footer + page x/y), Print (NEW — hidden #report-print A4 sheet with visibility-based print CSS in globals.css), JSON (NEW server format). Export route now branches csv/xlsx/json; audit records the format.
 - AI MODULE (16-c) — new flagship module "AI Assistant & Creative Studio" (nav: Insights group, gold Sparkles icon, permission ai.use granted to SUPER_ADMIN (auto) + BRANCH_MANAGER + ACCOUNTANT templates; other roles grantable via role editor):
   * DATABASE (Neon, additive, db:push verified): AiConversation (org+user scoped, cascade) → AiMessage (role user/assistant, cascade, indexed) + AiImage (org-shared gallery, base64 PNG, pruned to newest 40).
   * GROUNDING (src/lib/ai-context.ts): live business snapshot per message — org/branches, sales today/7d/30d + 30d-vs-prior-30d trend, refunds 7d, top 5 products, payment mix, stock value, low-stock list (at/below reorder level), expiring batches ≤30d, customer counts + top spenders — all branch-scoped for branch-restricted users, all money pre-converted pesewas→GHS so the model never mis-converts.
@@ -460,7 +460,7 @@ Work Log:
 - MERGE PROVEN LIVE: throwaway Kasoa Test Shop A merged into Kasoa Test Shop B — staff 0, locations 1, registers 1, sales 0 moved; A deactivated with 0 locations/registers left; B held both floors + both tills, then B deactivated for cleanup (both inactive test rows remain visible only with includeInactive).
 - TEST ACCOUNT: disposable "Provisions Shop Cashier" (prov.cashier@repententerprise.com / Test@1234) created → assigned to the shop → full golden path (open till → sell → receipt) → register closed with variance 0 → account DEACTIVATED after verification; real accounts untouched.
 - FIXES DURING E2E: nullish-coalescing precedence in the shop-context lookup (?? mixed with || needed parens); dashboard/sales useList race on first mount re-verified stable; stale admin register session on Kasoa Register 1 (from earlier tasks) closed during E2E (variance recorded); known dev quirk — checkout takes 10-18s on cold Neon connections (serverless prod unaffected).
-- VERIFIED (agent-browser 1440×900 + 390×844, live Neon data): header Shop selector lists the three Tepa shops under Main Branch and "All shops"; storefronts module renders 4 KPI cards (3 shops / GH₵ 240.00 today / GH₵ 240.00 30d / GH₵ 190.00 stock-in-shops) + full table with catalog badges and Shop actions; dashboard retitles to "Tepa Provisions Shop — Dashboard" under shop context with per-shop figures and branch·shop labels; POS in shop context shows ONLY provisions products, the shop till gate, cart badge "Tepa Provisions Shop", category-access bar, and full golden-path sale RCP-000009 with receipt "Repent Enterprise · Tepa Provisions Shop"; shop-bound cashier header shows the pinned gold shop badge with NO selector; sales history 3 receipts + Shop column + private-to-your-shop copy; mobile 390px ZERO horizontal overflow, footer "Developed and Powered by KINGTECH PLC" present; zero page errors, zero console errors; lint clean; dev.log clean.
+- VERIFIED (agent-browser 1440×900 + 390×844, live Neon data): header Shop selector lists the three Tepa shops under Main Branch and "All shops"; storefronts module renders 4 KPI cards (3 shops / GH₵ 240.00 today / GH₵ 240.00 30d / GH₵ 190.00 stock-in-shops) + full table with catalog badges and Shop actions; dashboard retitles to "Tepa Provisions Shop — Dashboard" under shop context with per-shop figures and branch·shop labels; POS in shop context shows ONLY provisions products, the shop till gate, cart badge "Tepa Provisions Shop", category-access bar, and full golden-path sale RCP-000009 with receipt "Repent Enterprise · Tepa Provisions Shop"; shop-bound cashier header shows the pinned gold shop badge with NO selector; sales history 3 receipts + Shop column + private-to-your-shop copy; mobile 390px ZERO horizontal overflow, footer "Developed and Powered by KINGSTECH PLC" present; zero page errors, zero console errors; lint clean; dev.log clean.
 
 Stage Summary:
 - SHOPS MODEL: complete vertical slice — schema, resolver, six API surfaces, six UI surfaces, real Tepa data, live isolation + stocking + merge proof.
@@ -575,13 +575,13 @@ Fix (dialog UI, sales.tsx SaleDetailDialog):
 - Verified desktop / mobile 390px / TRUE dark mode (theme toggled in-app): paper white with pinned legible text in dark mode, no clipping, metadata column aligned, zero console errors.
 
 Latent print bug found during verification (pre-existing — print CSS byte-identical at 148edca; NOT caused by the layout fix):
-- PDF render of RCP-000012 showed the classic Chromium absolute-positioning print failure: page 1 and page 2 IDENTICAL and truncated — the receipt tail (custom receiptFooter ending "Developed and Powered by KINGTECH PLC" + "• • •") never printed. Cause: legacy print rules absolutely/fixed-position #receipt-print, and Chromium cannot fragment positioned content taller than one page.
+- PDF render of RCP-000012 showed the classic Chromium absolute-positioning print failure: page 1 and page 2 IDENTICAL and truncated — the receipt tail (custom receiptFooter ending "Developed and Powered by KINGSTECH PLC" + "• • •") never printed. Cause: legacy print rules absolutely/fixed-position #receipt-print, and Chromium cannot fragment positioned content taller than one page.
 - Fix: new src/lib/print-receipt.ts printReceipt() — clones #receipt-print into a body-level #receipt-print-host in NORMAL FLOW, adds body.receipt-printing, and injects print CSS that hides every other body child (display:none, so no blank pages) and neutralizes all legacy #receipt-print print rules (position static, full width, no border/shadow/padding). Wired into the back-office Print buttons: SaleDetailDialog, refund receipt dialog (sales.tsx), and returns.tsx. POS checkout keeps the global 80mm thermal rules (short receipts; unchanged flow). Ctrl+P falls back to the legacy CSS. Cleanup via afterprint + 30s fallback; lingering state is invisible on screen (all rules print-only) and self-heals on next print.
 
 E2E PRODUCTION (agent-browser, live Neon data, admin login):
 - Dialog: receipt floats with clear margins on all sides, rounded + shadow on gray backdrop, content-sized; metadata column and footer buttons intact; desktop/mobile/dark all clean; zero app console errors.
 - Print button wiring: stubbed window.print, clicked Print → printCalled=true, body.receipt-printing set, host contains a single clone with id receipt-print incl. all items, split-payment refs, full footer, "• • •"; original on-screen DOM untouched.
-- Print output: PDF now ONE page (was 2 duplicated), zero dialog chrome, byte-level text check confirms "Powered by\nKINGTECH PLC\n• • •" prints completely; VLM QA pass on the rendered page.
+- Print output: PDF now ONE page (was 2 duplicated), zero dialog chrome, byte-level text check confirms "Powered by\nKINGSTECH PLC\n• • •" prints completely; VLM QA pass on the rendered page.
 - SHIPPED: commits 299395f (floating paper) + d8df1ac (print host) pushed to GitHub main; both auto-deployed READY (dpl_1SrXrs7n, and the d8df1ac deployment). Screenshots: receipt-fixed-desktop.png, receipt-fixed-mobile.png, receipt-fixed-dark.png, receipt-final-verification.png.
 
 Stage Summary:
@@ -764,7 +764,7 @@ Iteration (honest record): first pass used navy-800→900. Computed styles verif
 
 Verification (production, deployments 1b5d2b5 + b31d167 both READY, live Neon, admin):
 - Computed-style proof in dark mode: aside background-image linear-gradient rgb(31,58,106)→rgb(21,42,76); sticky label navy-700/95; border oklab 0.426/0.6; body #0A0F20. Mobile sheet panel identical (same gradient + navy-600/60 left edge) — matched via [data-state=open] enumeration after the first eval hit the overlay instead of the panel.
-- VLM QA desktop dark: Pass — "clearly distinguishable", "reads as a distinct panel… does not blend", edge visible full height, no unreadable text (group labels, nav items, gold active pill, KINGTECH credit all legible). Minor pre-existing note: long nav list clips at the fold (the sidebar scrolls — thin scrollbar); not a defect.
+- VLM QA desktop dark: Pass — "clearly distinguishable", "reads as a distinct panel… does not blend", edge visible full height, no unreadable text (group labels, nav items, gold active pill, KINGSTECH credit all legible). Minor pre-existing note: long nav list clips at the fold (the sidebar scrolls — thin scrollbar); not a defect.
 - VLM QA mobile 390×844 dark drawer: Pass — drawer clearly lighter navy than scrim and page, no clipping/overflow, gold active pill and brand header correct.
 - Light-mode regression: gradient back to exactly rgb(15,29,58)→rgb(8,18,42) on #F2F5FB — bit-identical to the pre-change light rendering.
 - Zero page errors, zero console messages across all checks. Lint clean throughout.
@@ -797,10 +797,10 @@ Verification (production, deployments 989149f + 4955df7 both READY, live Neon):
 
 Stage summary: yes — the official logo now brands the app everywhere it is seen: login, header (light and dark), mobile drawer, loading screen, browser-printed receipts of all four kinds, raw thermal receipts and test slips (both paper widths), PWA/install icons, favicon and the offline shell. Regeneration is reproducible from the committed master artwork via scripts/gen-thermal-logo.py.
 
-Task 30 (2026-11-05): Permanent KINGTECH receipt credit + hydration-mismatch hardening
+Task 30 (2026-11-05): Permanent KINGSTECH receipt credit + hydration-mismatch hardening
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Task: User directive — (1) fix the hydration error where the server rendered the new logo
-but the client rendered the old Store icon; (2) "Developed and Powered by KINGTECH PLC",
+but the client rendered the old Store icon; (2) "Developed and Powered by KINGSTECH PLC",
 which is shown on receipts, must ALWAYS be available — it was noticed to be editable in
 Receipt Footer settings.
 
@@ -815,11 +815,11 @@ Root causes found:
    receipts printed ONLY that field (no credit at all when empty).
 3. Company-name spelling drift: early files (incl. the app footer, login, refund
    receipts, manifest, seed) read "KINGSTECH" while the owner's directive (original brief
-   + this message) reads "KINGTECH" — the receipts were printing the misspelled name.
+   + this message) reads "KINGSTECH" — the receipts were printing the misspelled name.
 
 Fixes (commits 83e453f + d32c5b7):
-- NEW src/lib/branding.ts: BRAND_CREDIT constant ('Developed and Powered by KINGTECH PLC')
-  + customFooterLines() which strips any KINGTECH/KINGSTECH line from the owner's custom
+- NEW src/lib/branding.ts: BRAND_CREDIT constant ('Developed and Powered by KINGSTECH PLC')
+  + customFooterLines() which strips any KINGSTECH/KINGSTECH line from the owner's custom
   message (dedupe: existing installs and synced branch laptops still store the credit
   inside receiptFooter — receipts must never print it twice).
 - The credit is now hardcoded on EVERY receipt surface: POS checkout receipt, sale-detail
@@ -831,10 +831,10 @@ Fixes (commits 83e453f + d32c5b7):
   ("Always printed on every receipt — cannot be edited or removed" + the credit); the
   textarea initializes from customFooterLines() so the stored credit line is stripped on
   load and heals on next save. Seed no longer embeds the credit.
-- Spelling standardized to KINGTECH PLC across 138 files (comments + all user-visible
+- Spelling standardized to KINGSTECH PLC across 138 files (comments + all user-visible
   surfaces: app footer, sidebar credit, login, manifest, layout metadata, sw.js offline
   page). Real URLs (github.com/kingstechplc-lang) untouched; worklog history untouched;
-  git author name now "KINGTECH PLC" (email unchanged).
+  git author name now "KINGSTECH PLC" (email unchanged).
 - Hydration hardening: SW cache VERSION bumped v1→v2 (activate purges every older cache —
   stale pre-logo entries can never be served again) and the app now reloads ONCE on
   service-worker 'controllerchange' (guarded, first-visit exempt) so old JS never
@@ -845,7 +845,7 @@ Fixes (commits 83e453f + d32c5b7):
 Verification (production, deployments 83e453f + d32c5b7 both READY, live Neon, admin):
 - Fresh load + clean reload: zero page errors, zero console messages, no hydration
   mismatch; /sw.js serves re-pos-v2.
-- App footer + login credit read "Developed and Powered by KINGTECH PLC" (DOM-verified;
+- App footer + login credit read "Developed and Powered by KINGSTECH PLC" (DOM-verified;
   VLM read of the login bottom strip agrees).
 - Settings org card: textarea shows the two custom lines only (stored credit healed out
   of the editable field), lock box present; VLM QA Pass, no defects.
@@ -854,12 +854,12 @@ Verification (production, deployments 83e453f + d32c5b7 both READY, live Neon, a
   custom lines + permanent credit once; new bundle confirmed live (pt-4 pb-8 scroller,
   scroll room 38→54px, credit reachable); zero errors. Note for the owner: RCP-000016-018
   are verification sales.
-- Mobile 390×844: footer KINGTECH, no horizontal overflow, natural push, zero errors.
+- Mobile 390×844: footer KINGSTECH, no horizontal overflow, natural push, zero errors.
 - Test-sale note: the receipt pane scrolls only on short viewports (577px test browser);
   on normal screens the whole receipt fits — broader dialog-scroll polish remains on the
   backlog.
 
-Stage summary: yes — the KINGTECH credit is now a permanent, code-level part of every
+Stage summary: yes — the KINGSTECH credit is now a permanent, code-level part of every
 receipt (screen + browser-print + thermal + test slips), cannot be edited or removed from
 Settings, prints exactly once regardless of what the owner's custom message contains, and
 carries the owner's correct company spelling. The hydration mismatch class is hardened
@@ -896,7 +896,7 @@ Changes:
 
 Verification (production, deployment 0559e2e READY, live Neon):
 - Desktop 1280×800: circular badge (computed border-radius = full circle), emblem-640
-  served, 14px corner clearance for the wingtips, tagline one line, KINGTECH credit in
+  served, 14px corner clearance for the wingtips, tagline one line, KINGSTECH credit in
   viewport, page fits — VLM QA PASS (badge, hierarchy, layout, credit all clean).
 - Login form DOM: email/password values empty (VLM's "prefilled password" was the
   placeholder dots + browser password manager; not app-injected).
@@ -995,7 +995,7 @@ Verification (production, deployment f5319cd READY, live Neon):
 Stage summary: the login screen now opens on a cinematic navy-and-gold hero — the
 official winged emblem carried as giant gold ghosts across the background, aurora glow,
 fine texture and vignette — with every element still perfectly readable, offline-safe,
-and shipped behind the permanent KINGTECH credit.
+and shipped behind the permanent KINGSTECH credit.
 
 ## Task 34 — 2026-12-13: Outreach supply service — field sales & delivery trips
 
@@ -1103,7 +1103,7 @@ system main dashboard cards"; (b) "add more outreach features".
   cancelled branch included. Colored dots, pure derived data.
 - **Printable A4 packing & loading manifest**: org header, trip meta (vehicle,
   team, loading location), per-line qty/price/value + totals row, float note,
-  two signature lines, KINGTECH footer. New generic `printSheet()` in
+  two signature lines, KINGSTECH footer. New generic `printSheet()` in
   lib/print-receipt.ts (body-level host clone, paginates like printReceipt —
   no globals.css changes needed). "Print manifest" button in the modal footer.
 - **Repeat trip**: one click on any RETURNED/COMPLETED/CANCELLED trip clones
@@ -1157,7 +1157,7 @@ visibility rule, host populated with the 2-row clone, `body.sheet-printing` on
 (clone + class, sans window.print) and rendered the page via CDP `Page.printToPDF`
 — print-media CSS applies, so the PDF is exactly what a printer receives.
 Extracted text = full manifest (Repent Enterprise header, OTR-000005 meta, diaper
-line 4 × GH₵ 135 = 540 TOTAL, float 50, two signature lines, KINGTECH footer);
+line 4 × GH₵ 135 = 540 TOTAL, float 50, two signature lines, KINGSTECH footer);
 before the fix this render was blank. VLM QA on the rasterised sheet: PASS
 (all content, dark-on-white, aligned, nothing clipped). Mobile 390×844: dialog,
 5 KPI cards, print button — VLM PASS. Console: no new errors. Lint clean.
@@ -1180,7 +1180,7 @@ connects." (cost effectiveness).
 - Structured meta grid (destination / vehicle / team / loading from / created
   / cash float), zebra stock table with light print-safe header + emphasized
   TOTAL LOADED row, total-load-value summary box, notes/reconciliation line,
-  THREE signature lines with date slots, KINGTECH footer.
+  THREE signature lines with date slots, KINGSTECH footer.
 - printSheet(): `@page { size: A4; margin: 10mm }` — injected on demand and
   removed on cleanup (a persistent @page would leak into 80 mm thermal
   receipt prints; @page cannot be scoped by selector).
@@ -1225,7 +1225,7 @@ Gino Tomato legitimately failed (all 60 units sit in expired batches →
 INSUFFICIENT_STOCK, write-off needed). Print Center: 2 pending rows with
 shop/branch/cashier/amount, waiting chip "Tepa Provisions Shop 2"; Print all
 pending → batch iframe doc verified (both receipt codes, cut lines, logo, org,
-soap line, KINGTECH footer) → both items flipped PRINTED (printedBy
+soap line, KINGSTECH footer) → both items flipped PRINTED (printedBy
 Administrator) → pending view auto-refreshed to the empty state → Printed
 history with reprint buttons. Manifest on OTR-000005: logo img in DOM,
 meta labels + 3 signature lines present; print-media PDF text complete;
@@ -1339,7 +1339,7 @@ statement. Including change amount."
   branch address + Tel under the shop line, SKU as its own sub-line under
   each product, label-value meta rows (Receipt/Date/Cashier/Customer with
   Walk-in fallback), bold TOTAL, and a "Thank you for shopping with us!"
-  line before the footer + KINGTECH credit.
+  line before the footer + KINGSTECH credit.
 
 ### B. Cash tendered vs total — receipts now explain the change
 - Root cause: receipts printed the APPLIED payment amount (always = sale
@@ -1364,7 +1364,7 @@ statement. Including change amount."
   GH₵ 20.00" + "CHANGE GH₵ 15.00", address, SKU, thank-you.
 - Print-media PDF rebuilt from the real queue API payload: VLM PASS —
   logo, shop + Main Street, TOTAL 5.00 / Cash tendered 20.00 / bold
-  CHANGE 15.00, SKU under product, thank-you + KINGTECH credit.
+  CHANGE 15.00, SKU under product, thank-you + KINGSTECH credit.
 - Sales History receipt for RCP-000026 shows the same tendered/change.
 - Shop printing setting restored to "Own thermal printer" after the
   test (queue drained, no residual central shops).
@@ -1447,7 +1447,7 @@ statement. Including change amount."
   charset + 500 unique, webhook HMAC-SHA512 (valid/absent/bad/tampered/wrong
   secret) — ALL PASS.
 - Production E2E (f57b7c4, live): cash sale RCP-000027 golden path intact
-  (receipt TOTAL/KINGTECH/cart cleared; stock 95→94); prepare → RCP-000028
+  (receipt TOTAL/KINGSTECH/cart cleared; stock 95→94); prepare → RCP-000028
   PENDING_PAYMENT with server-priced 300 pesewas; initialize → honest 503
   PAYSTACK_NOT_CONFIGURED (no attempt row); void → sale CANCELLED, tray empty,
   ZERO stock deducted (invariant: unpaid sales never move stock); unauth
@@ -1489,7 +1489,7 @@ statement. Including change amount."
     honest per-row outcome SENT / FAILED / NOT_CONFIGURED / NO_RECIPIENTS —
     nothing is ever marked sent without the server accepting it; serverless
     guards (10s connection/greeting, 15s socket timeouts); branded envelope
-    with the fixed KINGTECH PLC credit; HTML-escaped bodies.
+    with the fixed KINGSTECH PLC credit; HTML-escaped bodies.
   - Stock alerts via post-commit hooks on POS checkout, inventory adjust and
     write-off: ORG-WIDE on-hand (InventoryBalance groupBy) vs reorder level →
     OUT_OF_STOCK (≤0) / LOW_STOCK (≤ reorder >0), deduped per product
@@ -1597,7 +1597,7 @@ errors across the entire session.**
   3. UI Adjust −1 (12→11) → LOW_STOCK via adjust hook: bell 1→2, amber WARNING,
      message exact: "…is at 11 on hand — at or below its reorder level of 15."
   4. POS cash sale RCP-000029 (1 × E2E @ GH₵ 5.00, tendered GH₵ 20, CHANGE GH₵ 15,
-     KINGTECH footer): checkout 200 WITH the Stage 1 hook in the flow — till not
+     KINGSTECH footer): checkout 200 WITH the Stage 1 hook in the flow — till not
      slowed/broken; LOW_STOCK correctly DEDUPED (same product+event inside 12 h →
      no duplicate row; bell stayed 2). Task 39's tendered/change clarity intact.
   5. UI Write-off 10 (→0, reason "E2E cleanup…") → OUT_OF_STOCK via write-off hook:
@@ -1635,7 +1635,7 @@ errors across the entire session.**
 
 **Verdict: Stage 1 (notification system + image storage) is production-verified
 end-to-end. All hooks, dedup, honest statuses, admin configuration and UI surfaces
-behave exactly as designed. Footer credit "Developed and Powered by KINGTECH PLC"
+behave exactly as designed. Footer credit "Developed and Powered by KINGSTECH PLC"
 present everywhere including the new surfaces.**
 
 ---
@@ -1691,7 +1691,7 @@ now ON MAIN (brought over from fcb61da) so the program's roadmap lives with the 
   diluted (observed live); not a DDoS control. Sensitive public mutations (Stage 3+:
   accounts, payments) will use the DB-backed LoginAttempt pattern before launch.
 - **/shop skeleton** (real App Router routes): layout (own scroll container so the root
-  layout's lg:overflow-hidden cannot clip it; sticky header; sticky KINGTECH credit
+  layout's lg:overflow-hidden cannot clip it; sticky header; sticky KINGSTECH credit
   footer on every state; noindex until Stage 2 SEO; own manifest shop-manifest.webmanifest
   scope /shop) + force-dynamic home with three honest states: coming-soon (disabled),
   empty-catalogue (enabled, nothing published), catalogue grid (server-computed GHS
@@ -1728,7 +1728,7 @@ now ON MAIN (brought over from fcb61da) so the program's roadmap lives with the 
   correct per design; adjust on the 41b test product was correctly DEDUPED inside 12h.
 - **Shop skeleton states**: enabled + published (grid with BIC Pen GH₵ 1.50 featured-first
   + Baby Bathtub GH₵ 95.00, chips Books & Stationery/Mother & Babycare, In stock badges,
-  KINGTECH footer); coming-soon after disable. Mobile 390px: no horizontal overflow,
+  KINGSTECH footer); coming-soon after disable. Mobile 390px: no horizontal overflow,
   footer visible. Zero console errors on every state.
 - **Public API round-trip**: config {enabled:false→true→false} + real org branding;
   categories exactly the 2 published; products list/detail/search q=bathtub/unknown-slug
@@ -1777,7 +1777,7 @@ publishing admin UI, image pipeline wiring, SEO (flip noindex, sitemap/OG/struct
 ### B. Production E2E on 195074f (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE
 - **POS regression:** login admin → shell → #/ecommerce (new module renders, nav item, zero console/page errors; runtime errors NONE in 24h window).
 - **Admin round-trips:** master switch OFF→Live (toast)→OFF (confirm dialog); Baby Cereal 400g (real product, retail GH₵ 42.00) publish round-trip: Edit dialog saved (published+featured+slug baby-cereal-400g+**override GH₵ 39.00**+online copy+SEO title/desc) → storefront home "3 products published" w/ GH₵ 39.00 card, PDP online description, JSON-LD offers price "39.00", `<title>` = SEO title + template, meta description = SEO desc → then fully reverted (unpublished, featured off, override cleared → "mirrors retail"); images dialog: upload×2 (DATABASE provider, auto-cover on first — "1 image · cover:set"), Make-cover flip, reorder ↑ (order swapped), remove×2 (honest bytes notes, cover auto-cleared to none, PDP images gone); categories: Books & Stationery + Mother & Babycare given slugs via Edit dialog (suggested → saved), rows show real slugs.
-- **Storefront:** chips became real /shop/c/ links post-slug; category pages (books-stationery → BIC Pen Blue; mother-babycare → Baby Bathtub); sort auto-submit (price-asc: 1.50 before 95.00, URL params preserved); search q=bathtub → 1 match, q=zzz-nonexistent → honest empty; PDP breadcrumbs + sold-per-unit + In stock; 404 unknown product/category → branded page; VLM-reviewed screenshots (desktop PDP + mobile home): clean, no glitches; mobile 390px: zero horizontal overflow; KINGTECH credit footer on every surface incl. 404.
+- **Storefront:** chips became real /shop/c/ links post-slug; category pages (books-stationery → BIC Pen Blue; mother-babycare → Baby Bathtub); sort auto-submit (price-asc: 1.50 before 95.00, URL params preserved); search q=bathtub → 1 match, q=zzz-nonexistent → honest empty; PDP breadcrumbs + sold-per-unit + In stock; 404 unknown product/category → branded page; VLM-reviewed screenshots (desktop PDP + mobile home): clean, no glitches; mobile 390px: zero horizontal overflow; KINGSTECH credit footer on every surface incl. 404.
 - **Public API:** products projection EXACTLY the safe set (no costPrice/reorder/supplier/quantity/reserved/stock/trackStock anywhere — scripted assert NONE); categories/{slug} 200 (correct shape) + unknown 404; disabled shop → all public endpoints empty/404 (gates hold); **rate limiter still live: 56×200 → 429 RATE_LIMITED + Retry-After 17s on one keep-alive connection.**
 - **SEO both states:** disabled → robots.txt `Disallow: /`, sitemap empty urlset, /shop meta `noindex, follow`, PDP renders coming-soon (200, honest state — not an oracle); enabled-no-domain (today's live branch whenever the owner flips) → same honest noindex BY DESIGN until SHOP_HOST exists (only that branch stays UNVERIFIED — needs the owner's domain, Stage 9 runbook); POS / meta `noindex, nofollow`.
 - **End state (honest, pre-launch):** master switch OFF; BIC Pen Blue (featured) + Baby Bathtub published and launch-ready; both published categories slug-ed; Baby Cereal reverted to Hidden (slug/descriptions stored for the owner's convenience); no E2E images left in any gallery; Vercel runtime errors: NONE across the whole session.
@@ -1808,7 +1808,7 @@ Owner order: "Continue with stage 3." Scope per the operative roadmap (Task 43 t
 - **Honest security probe**: mutations with a mismatched/forged cart token → 404 PRODUCT_NOT_IN_CART (no cart oracle; no auto-create on update/remove).
 - **Shop OFF gates** (final end state): master switch OFF → cart reads empty, cart writes + placement → 403 SHOP_DISABLED, /shop coming-soon, **orders queue still fully intact for staff (3 orders)**.
 - **NEW_ORDER notifications**: 3 rows (one per placement) with real numbers/totals/fulfilment; bell 7→8 unread through the session; Delivery Methods config auto-lists NEW_ORDER (in-app on default).
-- **Mobile 390 px**: cart + checkout — zero horizontal overflow, footer + badge render, KINGTECH credit on every surface. robots.txt pre-domain state honest (Disallow: /). **Vercel runtime errors: 0 across the whole session.**
+- **Mobile 390 px**: cart + checkout — zero horizontal overflow, footer + badge render, KINGSTECH credit on every surface. robots.txt pre-domain state honest (Disallow: /). **Vercel runtime errors: 0 across the whole session.**
 
 ### C. End state (honest, pre-launch)
 - Shop master switch OFF (as Task 43 left it); the 3 E2E orders remain in the queue as the REAL audit trail of this verification (ORD-000001 COMPLETED, ORD-000002 CANCELLED with recorded reason, ORD-000003 CONFIRMED) — genuine system records, like Task 41's notification rows. All carts cleared.
@@ -1900,7 +1900,7 @@ Owner order: "After stage 5, I tested the online shop. But it seems I don't see 
 
 **Operational status: owner-reported payment-choice visibility fixed and production-verified end-to-end. The online card goes live the moment the Paystack keys are set (owner action, carried since Task 40: PAYSTACK_SECRET_KEY + PAYSTACK_WEBHOOK_SECRET, then the docs/PAYSTACK_INTEGRATION.md §4–§8 testing/go-live checklist). Next per roadmap: Stage 6 — delivery zones & rates.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## Task 48 — OWNER REQUEST ×2: merchant-unique order numbers (anti-fraud) + customer order-SMS lifecycle updates with admin management (commits a81c5bf + fix 91621a7)
 
@@ -1929,7 +1929,7 @@ Owner order: update the order numbering format ("not safe because anyone can jus
 
 **Operational status: both owner requests delivered and production-verified end-to-end. The SMS path arms the moment the owner sets SMS_API_KEY + SMS_SENDER_ID (Arkesel or any Arkesel-shaped gateway; SMS_API_URL optional override) — then one test send from the card proves deliverability. Next per roadmap: Stage 6 — delivery zones & rates. Owner actions carried: Paystack test keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ---
 
@@ -1963,7 +1963,7 @@ Audit roadmap Stage 6 was the fulfilment umbrella (reservations TTL, zones, coll
 
 **Operational status: Stage 6 delivered and production-verified end-to-end. The owner prices deliveries by adding zones in Online Shop → Delivery (any time — snapshots keep history intact); customers then see their area's fee up front and it flows everywhere. Roadmap next: Stage 7 (advanced — coupons, homepage content mgmt, reviews, online returns/refunds, analytics extension), awaiting owner direction. Owner actions carried: Paystack keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings — plus real delivery zones when ready.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ---
 
@@ -1991,7 +1991,7 @@ Audit roadmap Stage 7 was "Advanced: coupons, homepage content mgmt, reviews (if
 
 **Operational status: Stage 7 delivered and production-verified per feature — the roadmap's advanced umbrella is complete. The owner can now create coupon codes, edit the homepage copy, switch reviews on when ready, and watch the shop's numbers in Overview; customers can request returns on completed orders. Roadmap next: Stage 8 (full security + QA + POS regression + financial reconciliation), awaiting owner direction. Owner actions carried: Paystack keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ---
 
@@ -2013,7 +2013,7 @@ Owner report before Stage 8: page overflow on mobile and tablet in the Online Sh
 
 **Operational status: the reported mobile/tablet overflows are fixed at the base layer and production-verified across five surfaces and two widths — plus the third culprit (768px header row) found live and fixed before it could ever be reported. Roadmap next: Stage 8 (full security + QA + POS regression + financial reconciliation), awaiting owner direction. Owner actions carried: Paystack keys (online payment), SMS keys (customer updates), SMTP_* (emails), SHOP_HOST domain, org phone/address in Settings.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ---
 
@@ -2043,14 +2043,14 @@ REP-ORD000020-2026 stays CANCELLED with the Stage 8 E2E reason as the audit reco
 
 **Operational status: Stage 8 gate passed — all matrices green with live evidence. The audit roadmap's verification stage is complete; only Stage 9 (production readiness: domain/DNS, env config, monitoring, backup/restore — owner-driven) and Stage 10 (handover pack) remain before go-live. Owner actions carried: Paystack keys (online payment + sandbox matrix), SMS keys, SMTP_*, SHOP_HOST domain, org phone/address in Settings, DPC registration recommended.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## Task 53 — STOREFRONT JUMIA-LEVEL EXPERIENCE: hero rebuild + advanced UI/features (quick-view modal, cart drawer, live search, rails/tiles, motion system) — FIVE commits, two live E2E bug-catches fixed same-round
 
 Owner request: "Improve on the hero section of the online shop. The e-commerce/online shop must be as advanced as Jumia. Improve UI and features. Ensure powerful animations, effects, MODALS, etc." Delivered as the storefront's biggest single UX upgrade — marketing-surface only, every transactional invariant untouched.
 
 ### A. Delivered (commits 4bd898e → c05eb27 → 6ca2d05 → bc8c143 → d878bbf → 4a086b3)
-- **HERO REBUILD (the headline ask):** the static centered hero became a Jumia-style composition — auto-rotating carousel (arrows, clickable dots, auto-play progress bar, swipe, pause on hover/focus, Ken-Burns photo zoom, aria carousel semantics) whose slides are ALL REAL: the brand slide (managed Stage-7 hero copy with honest fallback + floating emblem card) + up to five admin-marked FEATURED products (in-stock first, server-formatted prices, honest stock pills, PDP CTA). Grid companions: lg category rail (needs ≥3 slugged categories — honest adaptive), xl service cards from real org phone + LIVE delivery-rate minimum (0 → "Free delivery available"). Trust strip (4 honest claims), "Shop by category" tinted tiles, featured swipe rail (snap-scroll + desktop arrows), scroll-reveal (progressive enhancement — content hides only after the island marks it below-fold; JS-off sees everything), back-to-top, KINGTECH multi-column footer (brand / real categories / help / promise + credit).
+- **HERO REBUILD (the headline ask):** the static centered hero became a Jumia-style composition — auto-rotating carousel (arrows, clickable dots, auto-play progress bar, swipe, pause on hover/focus, Ken-Burns photo zoom, aria carousel semantics) whose slides are ALL REAL: the brand slide (managed Stage-7 hero copy with honest fallback + floating emblem card) + up to five admin-marked FEATURED products (in-stock first, server-formatted prices, honest stock pills, PDP CTA). Grid companions: lg category rail (needs ≥3 slugged categories — honest adaptive), xl service cards from real org phone + LIVE delivery-rate minimum (0 → "Free delivery available"). Trust strip (4 honest claims), "Shop by category" tinted tiles, featured swipe rail (snap-scroll + desktop arrows), scroll-reveal (progressive enhancement — content hides only after the island marks it below-fold; JS-off sees everything), back-to-top, KINGSTECH multi-column footer (brand / real categories / help / promise + credit).
 - **QUICK-VIEW MODAL on every product card** (home, category, search grids): real server-supplied product object (zero extra fetch), gallery image or honest letter, brand/name/category/unit/server-computed price/stock pill, 280-char excerpt, qty stepper, add-to-cart through the SAME honest POST cart API → success panel (View cart / Checkout now / Keep browsing), "View full details" PDP link. Focus trap + Escape + backdrop + body scroll lock + focus-on-close. Hover-reveal on md+, always visible on touch.
 - **CART DRAWER (slide-in):** header cart is still a plain /cart link (JS-off intact); with JS it opens a live drawer — GET/POST the REAL cart API, per-line qty steppers + remove, server-recomputed line totals + items subtotal, honest "no longer available" lines excluded with amber note, Checkout/View-cart CTAs, skeleton loading, empty state. The CART_CHANGED window event (dispatched by PDP add, quick view, drawer mutations) pulses the header badge and keeps drawer+badge+router.refresh in sync.
 - **LIVE SEARCH SUGGESTIONS:** the header search keeps its plain GET form (JS-off) and gains debounced (300ms, race-guarded) queries to the real public catalog API — suggestion panel with thumbs/names/prices, "See all N results" link; rate-limit failures fail soft to the plain form.
@@ -2064,7 +2064,7 @@ Owner request: "Improve on the hero section of the online shop. The e-commerce/o
   2. **Squeezed hero (d878bbf):** the hero grid template was unconditional — with the rail absent (<3 categories, today's real data) the carousel landed in the 210px rail column: clipped headline, sliver slide. The VLM screenshot review caught what geometry probes missed (heights looked right); fixed with a computed template for all four rail/aside combinations. Verified: carousel 1120px wide, "1120px" single column.
 - **Scroll architecture honour (6ca2d05):** the shop wrapper is the scroll container on desktop (the POS root layout locks the body at lg) — BackToTop now tracks/targets BOTH scrollers; overlay lock locks body + wrapper; data-shop-scroll hook added to the layout. Verified: wrapper scrollTop 1249, back-to-top appears/clicks to 0, drawer open locks BOTH, close restores BOTH.
 - **A11y collision fix (bc8c143):** footer category nav relabelled "Shop categories (footer)" — identical aria-label as the hero rail confused AT and the E2E (probe had been matching the footer nav while believing it found the rail — the rail was honestly absent the whole time).
-- **Mobile 390:** overflowX 0; quick view bottom-sheet (body locked); add → badge 3; drawer full-width, subtotal GH₵ 4.50; remove → honest empty state; search panel live ("bic" → 1 option); window scrolls naturally (mobile path intact). **Tablet 768:** overflowX 0; carousel 380; quick-view hover-reveal only (hidden at rest, appears on hover). **Final build:** slides 2/dots 2/progress present; footer credit present; KINGTECH branding intact.
+- **Mobile 390:** overflowX 0; quick view bottom-sheet (body locked); add → badge 3; drawer full-width, subtotal GH₵ 4.50; remove → honest empty state; search panel live ("bic" → 1 option); window scrolls naturally (mobile path intact). **Tablet 768:** overflowX 0; carousel 380; quick-view hover-reveal only (hidden at rest, appears on hover). **Final build:** slides 2/dots 2/progress present; footer credit present; KINGSTECH branding intact.
 - **Cleanliness:** **console: zero messages, zero page errors for the whole session** (never even the old benign warnings); **Vercel runtime errors: ZERO (24h)**. E2E cart emptied through the drawer's own remove (0 lines verified via the API) — no orders placed, no owner data touched; shop master switch found ON and LEFT ON.
 
 ### C. Carried notes
@@ -2073,7 +2073,7 @@ Owner request: "Improve on the hero section of the online shop. The e-commerce/o
 
 **Operational status: the storefront now carries a Jumia-level front-of-house — animated real-data hero, quick-view modals, live cart drawer, instant search, rails/tiles/motion — production-verified end-to-end at three viewports with zero console/runtime errors, plus the two live-caught bugs fixed in the same round. Roadmap next: Stage 9 (production readiness — owner-driven) / Stage 10 (handover pack). Owner actions carried: Paystack keys, SMS keys, SMTP_*, SHOP_HOST domain, org phone/address in Settings, offer-led homepage copy, more slugged categories + featured products to fatten the rails/hero.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## Task 54 — ORDER PARCELS (barcode/QR labels) + INSTANT ACCOUNT RECEIPTS + RECENTLY VIEWED + TOP PICKS + PRODUCT RATINGS — five features delivered as one packaging/fulfilment stage, production E2E verified per feature (commits 8faa1e2 + eb9fb98)
 
@@ -2081,7 +2081,7 @@ Owner request: "Add order parcel management; customer and order details/info to 
 
 ### A. Delivered (commit 8faa1e2 + honesty fix eb9fb98)
 - **PARCELS:** additive `ShopOrderParcel` (ONE per order, unique orderId) with merchant-unique codes `{ORG}-PCL{seq}-{year}` (REP-PCL000001-2026 live, `nextShopParcelNumber` mirrors Task 48's numbering discipline). Status CREATED→PACKED→DISPATCHED with audit rows each step; **cancelling the order voids the parcel inside the order-cancel transaction** (row stays as the audit trail). The LABEL carries the order's snapshotted customer/address/branch/items through the relation — never a copy; CODE128 barcode (JsBarcode) + QR (qrcode) both encode the parcel code, previewed live in the dialog and printed as an **A4 two-copy sheet with cut line** or a thermal strip through the production-proven `browserPrintHtml` iframe printer. Honest reprint ledger (printedCount + lastPrintedAt). Admin: new **Parcels tab** (10th; orders.view) with scan-or-type search + status filters, Packaging section in the order detail (create with optional weight grams + staff note, pack/dispatch, label shortcut), Parcel column in the Orders queue. Permissions ride orders.view/orders.manage — no new permission rows.
-- **RECEIPTS:** the online order receipt is the order's own immutable snapshot — **instant in the account after checkout** (nothing generated/sent asynchronously). `/shop/account/o/{no}/receipt`, customer-scoped like the order page; carries `id="report-print"` so the Print button is a plain `window.print()` and the browser's Print menu prints the receipt alone even **JS-off** (the honest Ctrl+P note says so; Save-as-PDF works). Payment lines tell the truth: COD due on collection / Paid at handover / Paystack verified-pending, and a cancelled order prints "cancelled — nothing owed, nothing delivered" (live-caught pre-E2E and fixed in eb9fb98 before testing). Linked from every account order row, the order detail chip and the thanks page ("receipt is ready"). Admin "Print receipt" (A4, hidden for cancelled orders) prints the same receipt incl. org block + custom footer lines + the permanent KINGTECH credit.
+- **RECEIPTS:** the online order receipt is the order's own immutable snapshot — **instant in the account after checkout** (nothing generated/sent asynchronously). `/shop/account/o/{no}/receipt`, customer-scoped like the order page; carries `id="report-print"` so the Print button is a plain `window.print()` and the browser's Print menu prints the receipt alone even **JS-off** (the honest Ctrl+P note says so; Save-as-PDF works). Payment lines tell the truth: COD due on collection / Paid at handover / Paystack verified-pending, and a cancelled order prints "cancelled — nothing owed, nothing delivered" (live-caught pre-E2E and fixed in eb9fb98 before testing). Linked from every account order row, the order detail chip and the thanks page ("receipt is ready"). Admin "Print receipt" (A4, hidden for cancelled orders) prints the same receipt incl. org block + custom footer lines + the permanent KINGSTECH credit.
 - **RECENTLY VIEWED:** pure-localStorage slug trail on the PDP (most-recent-first, capped 10, zero server tracking — the privacy-notice contract holds); the rail (home + PDP, current product excluded) fetches REAL products through a new order-preserving `?slugs=` batch on the public catalog API (max 20, published-only). Client island: nothing without history or JS.
 - **TOP PICKS:** real best sellers — units ordered on non-cancelled online orders (the analytics Overview's definition), resolved through the public projection, ranked; "Top pick" ribbon rail on home + "Popular right now" on the PDP (excluding the current product); hidden under 2 sellers — never fabricated popularity.
 - **RATINGS:** the Stage 7 review system's 1–5 stars surfaced storefront-wide — APPROVED-review averages computed server-side in the public product projection, **gated by the reviews master switch** (owner's lever), rendered on product cards, quick-view modal, search suggestions and the PDP title; NO aggregate → NO stars ever (never a fake 0).
@@ -2098,4 +2098,4 @@ Owner request: "Add order parcel management; customer and order details/info to 
 
 **Operational status: the shop now has a full packaging station — parcels with scannable barcode/QR labels, instant printable receipts in every customer account, recently-viewed + real-best-seller rails, and honest star ratings across the storefront. Roadmap next: Stage 9 (production readiness — owner-driven) / Stage 10 (handover pack). Owner actions carried: Paystack keys, SMS keys, SMTP_*, SHOP_HOST domain, org phone/address in Settings, offer-led homepage copy; new levers: switch Reviews ON/OFF arms the star ratings everywhere (currently ON by the owner), and label printers use the existing Settings → Devices paper width.**
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

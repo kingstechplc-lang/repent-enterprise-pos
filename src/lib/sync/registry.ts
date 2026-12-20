@@ -1,7 +1,7 @@
 // Repent Enterprise — server-to-server replication registry.
 // Defines which models replicate between the cloud hub (Vercel + Neon) and
 // offline branch deployments (local PostgreSQL), in FK-safe bootstrap order.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 
 /**
  * Replicated models, ordered so that referenced rows (parents) are applied

@@ -1,5 +1,5 @@
 // Repent Enterprise — DB-backed rate limiter for SENSITIVE PUBLIC MUTATIONS
-// (e-commerce Stage 3). Developed and Powered by KINGTECH PLC.
+// (e-commerce Stage 3). Developed and Powered by KINGSTECH PLC.
 //
 // Stage 1 documented an honest limitation: the in-memory limiter
 // (src/lib/rate-limit.ts) is per serverless instance — Vercel's load balancer

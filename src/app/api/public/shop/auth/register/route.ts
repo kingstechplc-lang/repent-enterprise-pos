@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC customer registration API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Creates an ORG-SCOPED storefront account (email identity, scrypt password —
 // the same KDF as staff) and signs the customer in immediately:

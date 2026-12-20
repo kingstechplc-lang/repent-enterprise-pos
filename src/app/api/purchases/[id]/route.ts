@@ -1,6 +1,6 @@
 // Repent Enterprise — purchase order detail + lifecycle actions
 // (submit / approve / reject / cancel / update) with approval separation.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

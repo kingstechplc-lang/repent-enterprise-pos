@@ -1,5 +1,5 @@
 // Repent Enterprise — admin DELIVERY ZONES API (e-commerce Stage 6).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET  (ecommerce.catalog.view)  /api/ecommerce/delivery/zones — every zone
 //       of this org (active AND hidden), admin sort order first — the

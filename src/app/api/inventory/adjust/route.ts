@@ -1,6 +1,6 @@
 // Repent Enterprise — manual stock adjustment. Runs in ONE transaction through
 // applyStockMovement (never touches InventoryBalance directly); reason + audit
-// are mandatory. Developed and Powered by KINGTECH PLC.
+// are mandatory. Developed and Powered by KINGSTECH PLC.
 import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';

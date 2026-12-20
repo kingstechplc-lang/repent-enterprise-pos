@@ -1,5 +1,5 @@
 // Repent Enterprise — barcode / QR scanner capture.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Virtually every retail scanner sold in Ghana (Honeywell, Zebra, Netum,
 // Inateck, Alacrity…) ships in USB HID "keyboard wedge" mode: it types the

@@ -1,5 +1,5 @@
 // Repent Enterprise — admin REVIEW item API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // PATCH  (ecommerce.catalog.manage) — approve or reject a review. Only
 //         APPROVED reviews render on the product page; REJECTED reviews stay

@@ -1,5 +1,5 @@
 // Repent Enterprise — in-memory rate limiter for PUBLIC endpoints.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Generalizes the login rate-limiting idea (LoginAttempt) into a reusable,
 // zero-DB primitive for the public shop surface, where writing a DB row per

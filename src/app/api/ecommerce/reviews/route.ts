@@ -1,5 +1,5 @@
 // Repent Enterprise — admin REVIEWS API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET (ecommerce.catalog.view) /api/ecommerce/reviews?status=PENDING&page=1
 //   — the moderation queue (status filter optional; PENDING|APPROVED|REJECTED).

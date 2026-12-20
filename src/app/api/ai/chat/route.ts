@@ -2,7 +2,7 @@
 // grounds every reply in a LIVE business snapshot (sales, inventory, customers)
 // so nothing is presented to users that wasn't computed from real data.
 // z-ai-web-dev-sdk runs SERVER-SIDE only.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

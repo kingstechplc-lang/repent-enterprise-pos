@@ -5,7 +5,7 @@
 // Non-bound users (branch managers, super admins) may OPTIONALLY narrow their
 // view to a single shop via ?storefrontId=… — the super admin can therefore
 // monitor and manage every shop while cashiers only ever see their own.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { ApiError } from '@/lib/api';
 import type { SessionUser } from '@/lib/auth';
 import { db } from '@/lib/db';

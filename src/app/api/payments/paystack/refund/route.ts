@@ -6,7 +6,7 @@
 //    initiation response alone.
 //  - Full refunds default to the whole collected amount; partial refunds must
 //    be smaller. Partial amounts must respect Paystack's pesewa arithmetic.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

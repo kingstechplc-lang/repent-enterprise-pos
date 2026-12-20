@@ -1,6 +1,6 @@
 // Repent Enterprise — batch status management (quarantine / release / mark
 // expired or written off) with mandatory reason + audit.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

@@ -4,7 +4,7 @@
 // for order-source selects — the default GET response is unchanged (active
 // locations with branch/warehouse names, ordered by code); optional type /
 // branchId / warehouseId / includeInactive filters and POST (warehouses.manage)
-// were added by the Warehouse Ops agent. Developed and Powered by KINGTECH PLC.
+// were added by the Warehouse Ops agent. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

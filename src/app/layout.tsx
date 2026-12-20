@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Repent Enterprise — POS & Retail Management System",
   description:
-    "Point of Sale and Retail Management System for Repent Enterprise. Developed and Powered by KINGTECH PLC.",
+    "Point of Sale and Retail Management System for Repent Enterprise. Developed and Powered by KINGSTECH PLC.",
   applicationName: "Repent Enterprise POS",
   manifest: "/manifest.webmanifest",
   // The POS at / is an internal staff application behind authentication —

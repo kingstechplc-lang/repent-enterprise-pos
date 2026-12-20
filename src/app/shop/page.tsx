@@ -1,6 +1,6 @@
 // Repent Enterprise — public online-shop home (e-commerce Stage 2 storefront,
 // rebuilt Stage 8+ with the Jumia-level experience).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Server-rendered straight from the catalog service (the single source of
 // truth the public API also serves). Honest states by design:

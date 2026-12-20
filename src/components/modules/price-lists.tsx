@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — wholesale price lists & quantity breaks: list, create,
 // detail rule editor and live price preview via the server-side resolver.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

@@ -1,5 +1,5 @@
 // Repent Enterprise — image provider: Vercel Blob.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Vercel's native object storage: global CDN, public URLs, and the same
 // dashboard/billing as the deployment itself. Requires BLOB_READ_WRITE_TOKEN

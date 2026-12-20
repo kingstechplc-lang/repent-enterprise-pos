@@ -1,6 +1,6 @@
 # Testing & Verification
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 ## 1. Honest statement of method
 
@@ -60,4 +60,4 @@ Repeat with each demo account (`cashier@`, `manager@`, …) to verify permission
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

@@ -4,7 +4,7 @@
 // donuts, expiry buckets), auto-computed key insights, and a full export suite
 // (CSV, branded Excel, branded PDF, print sheet, JSON). All figures come from
 // the server-side reports engine — nothing is fabricated client-side.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
@@ -490,7 +490,7 @@ async function exportPdf(data: ReportData, opts: { orgName: string; ccy: string;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(120, 128, 144);
-      doc.text('Developed and Powered by KINGTECH PLC', 40, H - 22);
+      doc.text('Developed and Powered by KINGSTECH PLC', 40, H - 22);
     },
   });
 
@@ -857,7 +857,7 @@ export default function ReportsModule() {
             </p>
           )}
           <p className="text-[10px] text-slate-500 mt-4 pt-2 border-t border-slate-300">
-            Generated {formatDate(new Date().toISOString())} by Repent Enterprise POS · Developed and Powered by KINGTECH PLC
+            Generated {formatDate(new Date().toISOString())} by Repent Enterprise POS · Developed and Powered by KINGSTECH PLC
           </p>
         </div>
       )}

@@ -1,5 +1,5 @@
 // Repent Enterprise — product variants: list + add (SKU unique within product).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

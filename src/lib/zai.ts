@@ -6,7 +6,7 @@
 //   2. z-ai-web-dev-sdk — the built-in provider of this environment. The SDK
 //      reads a .z-ai-config FILE (cwd → $HOME → /etc); on serverless hosts we
 //      materialise it from ZAI_CONFIG_JSON into /tmp and point $HOME there.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import fs from 'fs';
 import os from 'os';
 import path from 'path';

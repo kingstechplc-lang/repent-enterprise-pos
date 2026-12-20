@@ -2,7 +2,7 @@
 // captured changes; each is applied with last-write-wins semantics and
 // re-logged so other devices can pull it. Per-change results are returned so
 // the device can dead-letter poison rows without stalling the pipeline.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { NextRequest } from 'next/server';
 import { ok, fail } from '@/lib/api';
 import { applyChanges, type SyncChange } from '@/lib/sync/apply';

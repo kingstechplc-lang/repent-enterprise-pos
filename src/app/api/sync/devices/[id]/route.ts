@@ -1,5 +1,5 @@
 // Repent Enterprise — sync device management (rename / activate / revoke).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { route, validate, ApiError, audit } from '@/lib/api';

@@ -1,5 +1,5 @@
 // Repent Enterprise — goods receipts register: paginated, filterable history.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
 

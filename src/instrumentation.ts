@@ -2,7 +2,7 @@
 // On a LOCAL deployment (APP_MODE=local) this installs the change-capture
 // triggers once and starts the sync daemon, so a branch laptop converges with
 // the cloud hub from the moment it boots. Cloud installs are untouched.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   if (process.env.APP_MODE !== 'local') return;

@@ -1,5 +1,5 @@
 // Repent Enterprise — e-commerce catalog service (Stage 1 foundation).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Single source of truth for the online-shop catalog, shared by:
 //   - the PUBLIC read API (src/app/api/public/shop/*) — rate-limited, no auth;

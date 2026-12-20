@@ -1,7 +1,7 @@
 # E-COMMERCE — STAGE 2 PUBLIC STOREFRONT
 
 **Project:** Integrated E-Commerce Platform (extension of the operational POS)
-**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGTECH PLC
+**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGSTECH PLC
 **Program:** `docs/ECOMMERCE-STAGE0-AUDIT.md` roadmap, Stage 2 of 10
 **Status:** Delivered and production-verified (worklog Task 43). Shop master switch OFF (pre-launch) — the owner flips it live from POS → Administration → Online Shop.
 
@@ -79,4 +79,4 @@ No honest page can advertise a canonical URL customers cannot visit: indexing ar
 
 Customer cart (persisted per visitor), order-intent capture (call-to-order becomes order-ahead), and the admin order queue; then Stage 4 brings customer accounts + checkout + payments (Paystack GHS/MoMo contract in `docs/PAYSTACK_INTEGRATION.md`).
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

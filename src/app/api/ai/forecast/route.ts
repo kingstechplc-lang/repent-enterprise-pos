@@ -6,7 +6,7 @@
 //   (markdown). Statistics are always computed server-side from real data; the
 //   model only narrates them — it never invents figures.
 // Branch-restricted users get a forecast scoped to their own branch.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { route, resolveBranchScope, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

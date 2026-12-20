@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — navigation registry (permission-gated).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import {
   LayoutDashboard, ShoppingCart, Receipt, Undo2, Package, Boxes, Layers, Truck, ClipboardList,
   Warehouse, Users, Heart, Baby, Tags, Building2, UserCog, Wallet, CreditCard, BookOpen,

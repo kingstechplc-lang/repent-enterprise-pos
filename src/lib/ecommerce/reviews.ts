@@ -1,5 +1,5 @@
 // Repent Enterprise — product reviews with moderation (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The roadmap's "reviews (if enabled)" — an admin master switch (ShopConfig
 // 'ecommerce' Setting → reviewsEnabled, OFF by default) arms the whole

@@ -1,5 +1,5 @@
 // Repent Enterprise — image storage provider contract.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Every provider implements the same interface so the admin can switch
 // storage back-ends (Setting key 'images') without touching product flows.

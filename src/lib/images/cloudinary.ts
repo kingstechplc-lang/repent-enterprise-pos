@@ -1,5 +1,5 @@
 // Repent Enterprise — image provider: Cloudinary.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Third-party image CDN. Generous free tier (25 credits ≈ 25 GB-month across
 // storage, bandwidth and transformations — approximate; check Cloudinary

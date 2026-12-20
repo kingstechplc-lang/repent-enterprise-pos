@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — outreach & field sales: load stock onto a trip, travel
 // out to the people, sell/deliver in the field, return and reconcile.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, apiDelete, apiPatch, errorMessage, qs } from '@/lib/api-client';
@@ -911,7 +911,7 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
 
             {/* Hidden A4 packing manifest — printed alone via printSheet().
                 Branded masthead (official emblem), meta grid, zebra stock table,
-                totals + float summary, signature block, KINGTECH footer. */}
+                totals + float summary, signature block, KINGSTECH footer. */}
             <div id="manifest-print" className="print-sheet absolute left-[-10000px] top-0 w-[794px] bg-white text-slate-900 p-2" aria-hidden>
               {/* Masthead — official emblem + organization identity + trip code */}
               <div className="flex items-center gap-4 border-b-4 border-double border-slate-800 pb-3">
@@ -1014,7 +1014,7 @@ function TripDetailDialog({ tripId, onClose, onChanged, onEdit, onRepeat }: {
               </div>
 
               <p className="text-[10px] text-slate-500 mt-4 pt-2 border-t border-slate-300">
-                Printed {formatDate(new Date().toISOString(), true)} by Repent Enterprise POS · Developed and Powered by KINGTECH PLC
+                Printed {formatDate(new Date().toISOString(), true)} by Repent Enterprise POS · Developed and Powered by KINGSTECH PLC
               </p>
             </div>
           </div>

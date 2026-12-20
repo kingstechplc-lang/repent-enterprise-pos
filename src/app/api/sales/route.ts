@@ -1,6 +1,6 @@
 // Repent Enterprise — sales history: paginated list with filters, branch + shop
 // (storefront) scoping. Shop-bound staff only ever see their own shop's sales.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
 import { resolveStorefront } from '@/lib/storefront';

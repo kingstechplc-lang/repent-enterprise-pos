@@ -2,7 +2,7 @@
 // Publish/unpublish a category for storefront navigation + sort order +
 // browse slug (Stage 2). Audited. Product visibility is decided by each
 // product's own publish flag.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit } from '@/lib/api';
 import { upsertCategoryPublish } from '@/lib/ecommerce/catalog';

@@ -7,7 +7,7 @@ webhook/reconciliation and the customer receipt boundary. The POS gateway
 contract (Task 40, `docs/PAYSTACK_INTEGRATION.md`) is unchanged: the shop
 reuses the same verified state machine, one attempt table and one webhook.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## 1. What was delivered
 
@@ -119,7 +119,7 @@ completed payment by refresh alone; JS users additionally poll.
   automatically; prepare it for pickup/delivery."
 - **Customer receipt**: when the order has an email and **SMTP is actually
   configured**, finalize sends a best-effort receipt (amount, reference,
-  method, what happens next — the KINGTECH-branded envelope). Without
+  method, what happens next — the KINGSTECH-branded envelope). Without
   `SMTP_*` nothing is sent and nothing pretends to be. This is the Stage 4
   carried promise ("SMTP_* for account emails — recovery + Stage 5 receipts").
 
@@ -181,4 +181,4 @@ real, priced zones). Owner actions carried: connect the shop domain
 recovery emails and payment receipts; **Paystack test keys** to bring the
 payment path live (then the Task 40 go-live checklist).
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

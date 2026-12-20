@@ -1,5 +1,5 @@
 // Repent Enterprise — public shop API form/redirect helpers (e-commerce Stage 3–4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The public APIs speak TWO protocols with one code path:
 //   - JSON (fetch islands, JS on): `{ ok, data }` envelopes and ApiError codes;

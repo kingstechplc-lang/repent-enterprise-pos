@@ -4,7 +4,7 @@
 // tills (registers) and historical sales attribution — to the target shop and
 // deactivates the source. The merge refuses to run while register sessions are
 // still open on the source's tills.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

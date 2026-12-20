@@ -1,7 +1,7 @@
 # E-COMMERCE — STAGE 1 FOUNDATION
 
 **Project:** Integrated E-Commerce Platform (extension of the operational POS)
-**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGTECH PLC
+**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGSTECH PLC
 **Program:** `docs/ECOMMERCE-STAGE0-AUDIT.md` roadmap, Stage 1 of 10
 **Status:** Foundation delivered. Owner decision required before the shop is publicly enabled (see §6).
 
@@ -72,7 +72,7 @@ Server-rendered from the catalog service (`force-dynamic` — live data, never p
 - **Enabled + nothing published:** "No products published yet — items will appear here as they are published from the POS."
 - **Enabled + published products:** brand header, published-category chips, catalogue grid — name, brand, category, **server-computed GHS price**, `In stock` / `Out of stock` badge, product image (or letter placeholder).
 
-The shop layout is its own surface: own scroll container on desktop (the POS root layout's `lg:overflow-hidden` body rule cannot clip it), sticky header, **sticky KINGTECH credit footer** on every state, `noindex` until Stage 2 turns SEO on deliberately, and its own manifest (`shop-manifest.webmanifest`, scope `/shop`). Cart, accounts, PDP and checkout are Stages 2–4 — the skeleton proves the full chain (publish → public API → server-rendered page) end to end.
+The shop layout is its own surface: own scroll container on desktop (the POS root layout's `lg:overflow-hidden` body rule cannot clip it), sticky header, **sticky KINGSTECH credit footer** on every state, `noindex` until Stage 2 turns SEO on deliberately, and its own manifest (`shop-manifest.webmanifest`, scope `/shop`). Cart, accounts, PDP and checkout are Stages 2–4 — the skeleton proves the full chain (publish → public API → server-rendered page) end to end.
 
 ## 6. Operational status — HONEST
 
@@ -98,4 +98,4 @@ The shop layout is its own surface: own scroll container on desktop (the POS roo
 
 Public storefront pages (home sections, category browse, product detail pages, search/filters), the **publishing admin UI** in the POS (catalog table with publish toggles/slug/SEO editors), the product image pipeline wiring (multi-image via the Stage 1 storage providers), and SEO (per-host metadata, OG, sitemap, robots, structured data — flipping `noindex` on). Then Stages 3–4 bring the cart, customer accounts, checkout and orders.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

@@ -1,6 +1,6 @@
 # E-commerce Stage 7 — Advanced (coupons, homepage content, reviews, online returns, analytics)
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 The Stage 0 audit roadmap's Stage 7 umbrella, delivered with the same invariants
 as every stage before: **server-authoritative money (integer pesewas),

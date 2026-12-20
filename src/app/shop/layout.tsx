@@ -1,8 +1,8 @@
 // Repent Enterprise — public online-shop layout (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Owns the shop surface's chrome contract: sticky brand header + the fixed
-// KINGTECH credit footer (sticky to the bottom of the viewport on short
+// KINGSTECH credit footer (sticky to the bottom of the viewport on short
 // pages, pushed down naturally on long ones). The wrapper is the shop's own
 // scroll container on desktop so the POS root layout's `lg:overflow-hidden`
 // body rule cannot clip it; mobile keeps natural document scrolling.
@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description: org
       ? `Shop products online from ${org.name}${org.address ? ` (${org.address})` : ''}. Browse our catalogue${org.phone ? ` and order by phone on ${org.phone}` : ' online'}.`
-      : 'Shop products from Repent Enterprise online. Developed and Powered by KINGTECH PLC.',
+      : 'Shop products from Repent Enterprise online. Developed and Powered by KINGSTECH PLC.',
     applicationName: `${orgName} Online Shop`,
     manifest: '/shop-manifest.webmanifest',
     robots: { index: indexable, follow: true },

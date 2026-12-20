@@ -1,5 +1,5 @@
 // Repent Enterprise — suppliers: paginated list with trade totals, create supplier.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

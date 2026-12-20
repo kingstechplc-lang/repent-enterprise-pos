@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront customer accounts (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // ORG-SCOPED, POS-SEPARATE accounts for the public storefront:
 //   - Identity: email (lowercased, unique per org) + password (the same scrypt

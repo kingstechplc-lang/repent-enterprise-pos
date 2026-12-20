@@ -2,7 +2,7 @@
   "name": "repent-device-bridge",
   "version": "1.0.0",
   "private": true,
-  "description": "Repent Enterprise local device bridge — forwards raw ESC/POS bytes from the browser to thermal printers (network TCP 9100). Developed and Powered by KINGTECH PLC.",
+  "description": "Repent Enterprise local device bridge — forwards raw ESC/POS bytes from the browser to thermal printers (network TCP 9100). Developed and Powered by KINGSTECH PLC.",
   "scripts": {
     "dev": "bun --hot index.ts",
     "start": "bun index.ts"

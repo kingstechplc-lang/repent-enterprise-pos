@@ -1,5 +1,5 @@
 // Repent Enterprise — Paystack server-side REST client (GHS card & mobile money).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // SECURITY: this module is server-only. The SECRET key and the WEBHOOK secret
 // never reach the frontend; only the config route exposes a boolean `configured`
@@ -82,7 +82,7 @@ async function paystackCall(
   init: { method: 'GET' | 'POST'; body?: Record<string, any> },
 ): Promise<PaystackCall> {
   const secret = paystackSecret();
-  if (!secret) throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'The Paystack payment gateway is not configured on this deployment. Ask KINGTECH PLC to set PAYSTACK_SECRET_KEY.');
+  if (!secret) throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'The Paystack payment gateway is not configured on this deployment. Ask KINGSTECH PLC to set PAYSTACK_SECRET_KEY.');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {

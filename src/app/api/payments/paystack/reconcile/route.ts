@@ -2,7 +2,7 @@
 // Verifies every live gateway attempt against Paystack (delayed or missing
 // webhooks are recovered here) and expires attempts past their TTL. Safe to
 // run any number of times — the state machine is exactly-once.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { syncGatewayPayment, GATEWAY_PENDING_STATUSES } from '@/lib/payments/gateway';

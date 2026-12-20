@@ -1,5 +1,5 @@
 // Repent Enterprise — admin order-parcel API (e-commerce Task 54).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET  /api/ecommerce/parcels — the Online Shop → Parcels queue.
 //      Permission: ecommerce.orders.view (packaging is order fulfilment —

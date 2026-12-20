@@ -1,5 +1,5 @@
 // Repent Enterprise — sitemap.xml (e-commerce Stage 2 SEO).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Honest policy (mirrors robots.ts and the /shop layout):
 //   - Empty sitemap until the shop is enabled AND SHOP_HOST is configured —

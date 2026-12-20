@@ -1,7 +1,7 @@
 // Repent Enterprise — AI Creative Studio: text-to-image generation (server-side
 // z-ai-web-dev-sdk) with a shared org gallery (latest 40 kept, metadata-only
 // listing; the binary is served by /api/ai/image/[id]).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

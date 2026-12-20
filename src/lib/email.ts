@@ -1,5 +1,5 @@
 // Repent Enterprise — SMTP email delivery (nodemailer).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // HONEST BOUNDARY: email works ONLY when the SMTP_* environment variables are
 // configured. With no credentials, every send returns NOT_CONFIGURED — the
@@ -102,7 +102,7 @@ export async function sendEmail(opts: {
   }
 }
 
-/** Renders a simple branded email envelope (KINGTECH credit, org colors kept neutral). */
+/** Renders a simple branded email envelope (KINGSTECH credit, org colors kept neutral). */
 export function emailEnvelope(orgName: string, title: string, bodyHtml: string): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<!DOCTYPE html>
@@ -119,7 +119,7 @@ export function emailEnvelope(orgName: string, title: string, bodyHtml: string):
           <div style="font-size:14px;color:#33415c;line-height:1.6;">${bodyHtml}</div>
         </td></tr>
         <tr><td style="padding:14px 24px;background:#f8f9fb;font-size:11px;color:#7c8698;font-family:Arial,Helvetica,sans-serif;">
-          Sent automatically by ${esc(orgName)} &middot; Developed and Powered by <span style="color:#b3942a;font-weight:600;">KINGTECH PLC</span>
+          Sent automatically by ${esc(orgName)} &middot; Developed and Powered by <span style="color:#b3942a;font-weight:600;">KINGSTECH PLC</span>
         </td></tr>
       </table>
     </td></tr>

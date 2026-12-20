@@ -1,6 +1,6 @@
 // Repent Enterprise — outreach trip running expenses (fuel, transport, tolls,
 // meals, airtime…). Recorded on the road; deducted from trip revenue for the
-// true net. Developed and Powered by KINGTECH PLC.
+// true net. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

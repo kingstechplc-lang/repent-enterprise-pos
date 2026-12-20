@@ -3,7 +3,7 @@
 **Scope:** order parcel management with barcode/QR shipping labels, instant account
 receipts for online orders, a "Recently viewed" rail, a "Top picks" rail, and product
 rating aggregates surfaced storefront-wide.
-Developed and Powered by KINGTECH PLC.
+Developed and Powered by KINGSTECH PLC.
 
 ---
 
@@ -56,7 +56,7 @@ asynchronously; the moment checkout lands, the receipt renders.
 - **Customer:** `/shop/account/o/{number}/receipt` — scoped to the signed-in
   customer's OWN orders (others' numbers 404, no enumeration oracle). Full A4
   receipt: org header, order number/date, customer, fulfilment, items table,
-  coupon/delivery/total, payment state, parcel code, KINGTECH credit.
+  coupon/delivery/total, payment state, parcel code, KINGSTECH credit.
   The container carries `id="report-print"` (the app-wide A4 report print
   target), so the **Print receipt** button is a plain `window.print()` and the
   browser's own Print menu (Ctrl+P) works even WITHOUT JavaScript — the global

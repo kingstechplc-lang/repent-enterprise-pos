@@ -3,7 +3,7 @@
 // phone number the administrator chooses. The result is an honest end-to-end
 // report — SENT / FAILED / NOT_CONFIGURED / INVALID_PHONE — nothing is ever
 // pretended to be sent.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

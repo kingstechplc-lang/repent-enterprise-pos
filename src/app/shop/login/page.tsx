@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront sign-in page (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Org-scoped customer accounts: email + password → 30-day session cookie.
 // Works with JavaScript off (the plain form posts urlencoded; the API answers

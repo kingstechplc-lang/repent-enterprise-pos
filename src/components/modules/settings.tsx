@@ -2,7 +2,7 @@
 // Repent Enterprise — organization settings: profile & receipt, tax categories
 // (with Ghana VAT advisory warning), payment methods, loyalty, offline policy
 // and wholesale controls. Each section saves independently and is audited.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, errorMessage } from '@/lib/api-client';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
@@ -112,7 +112,7 @@ function OrganizationCard({ org, saving, onSave }: {
 }) {
   const [name, setName] = useState(org.name);
   const [taxInclusive, setTaxInclusive] = useState(org.taxInclusive);
-  // Custom message only — the KINGTECH credit line is permanent (printed from
+  // Custom message only — the KINGSTECH credit line is permanent (printed from
   // code) and must never live in the editable field again. Stripping it here
   // also heals early installs that seeded it inside this value.
   const [receiptFooter, setReceiptFooter] = useState(customFooterLines(org.receiptFooter).join('\n'));

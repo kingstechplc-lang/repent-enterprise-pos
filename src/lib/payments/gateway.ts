@@ -1,6 +1,6 @@
 // Repent Enterprise — Paystack gateway core: trusted sale preparation, the
 // verified payment state machine, and atomic sale completion.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Stage 5: the SAME state machine now also settles ONLINE-SHOP orders
 // (GatewayPayment.shopOrderId) — finalizeShopOrderPayment is the sibling of

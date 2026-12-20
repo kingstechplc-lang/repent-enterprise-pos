@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront search results (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // /shop/search?q=… — server-rendered search over PUBLISHED products only
 // (name/brand contains, case-insensitive — the same contract as the public

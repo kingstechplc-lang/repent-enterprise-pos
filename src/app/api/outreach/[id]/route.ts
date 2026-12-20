@@ -1,5 +1,5 @@
 // Repent Enterprise — outreach trip detail: view, edit (while PLANNED), cancel.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

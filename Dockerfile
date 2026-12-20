@@ -2,7 +2,7 @@
 # Repent Enterprise — POS & Retail Management System
 # Docker image for the LOCAL BRANCH DEPLOYMENT (APP_MODE=local, local
 # PostgreSQL, server-to-server sync with the cloud hub).
-# Developed and Powered by KINGTECH PLC.
+# Developed and Powered by KINGSTECH PLC.
 #
 # Debian-based (oven/bun:1), NOT alpine: sharp, exceljs and the Prisma engine
 # binaries are built for glibc; a musl (alpine) base would break them.

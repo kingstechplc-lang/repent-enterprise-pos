@@ -1,6 +1,6 @@
 // Repent Enterprise — AI image binary endpoint: serves a generated image as
 // PNG bytes (cacheable, org-scoped) and supports gallery deletion.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { NextResponse } from 'next/server';
 import { route, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

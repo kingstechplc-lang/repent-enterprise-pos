@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront registration page (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Creates an org-scoped account (email identity + scrypt password) and signs
 // the customer in immediately. Past GUEST orders placed with the same email

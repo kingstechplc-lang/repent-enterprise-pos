@@ -1,5 +1,5 @@
 'use client';
-// Repent Enterprise — typed frontend API client. Developed and Powered by KINGTECH PLC.
+// Repent Enterprise — typed frontend API client. Developed and Powered by KINGSTECH PLC.
 
 export class ApiClientError extends Error {
   code: string;

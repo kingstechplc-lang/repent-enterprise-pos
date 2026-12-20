@@ -1,6 +1,6 @@
 // Repent Enterprise — wholesale customer accounts: directory with price list,
 // sales rep, credit limit and outstanding balance + account creation.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

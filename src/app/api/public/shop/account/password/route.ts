@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC account password change API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Signed-in password change: verifies the CURRENT password, sets the new scrypt
 // hash and revokes every session of the account (the same trust rule as a

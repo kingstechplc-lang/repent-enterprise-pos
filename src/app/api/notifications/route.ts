@@ -3,7 +3,7 @@
 // settings-manage capability and are dispatched through notify() so the
 // admin-configured methods (In-app / Email per event) apply. No delete —
 // history is retained.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';

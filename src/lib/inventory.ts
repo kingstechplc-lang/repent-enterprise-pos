@@ -1,5 +1,5 @@
 // Repent Enterprise — inventory ledger service. Every stock change flows through
-// applyStockMovement inside a DB transaction. Developed and Powered by KINGTECH PLC.
+// applyStockMovement inside a DB transaction. Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { ApiError } from '@/lib/api';
 

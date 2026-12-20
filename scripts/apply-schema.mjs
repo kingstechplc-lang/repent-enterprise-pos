@@ -1,5 +1,5 @@
 // Repent Enterprise — build-time schema application (cloud hub only).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Why: the cloud hub's database (Neon) must gain new tables/columns BEFORE the
 // new code starts serving requests, otherwise every Prisma query that selects

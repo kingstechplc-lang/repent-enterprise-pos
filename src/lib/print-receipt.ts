@@ -16,7 +16,7 @@
  *
  * Used by POS checkout, the sale-complete dialog, Sales History reprints,
  * refund and returns receipts. printSheet handles A4 sheets (outreach
- * packing manifest). Developed and Powered by KINGTECH PLC.
+ * packing manifest). Developed and Powered by KINGSTECH PLC.
  */
 import { loadPrinterConfig } from '@/lib/peripherals/printer';
 

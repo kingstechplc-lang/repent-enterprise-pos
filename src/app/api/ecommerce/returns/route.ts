@@ -1,5 +1,5 @@
 // Repent Enterprise — admin RETURNS API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // GET (ecommerce.orders.view) /api/ecommerce/returns?status=OPEN — the
 //   customer return-request queue. Resolution actions (orders.manage) live

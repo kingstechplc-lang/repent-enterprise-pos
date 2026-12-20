@@ -1,5 +1,5 @@
 // Repent Enterprise — online product gallery management (e-commerce Stage 2).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 //   GET    (ecommerce.catalog.view) — the product's gallery + cover flag.
 //   PATCH  (products.update)        — reorder the gallery ({order:[assetId…]})

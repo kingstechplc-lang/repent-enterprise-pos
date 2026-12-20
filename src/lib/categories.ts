@@ -3,7 +3,7 @@
 // category covers that category AND ALL of its descendants (subtree). Products
 // are typically filed under leaf categories, so exact-id matching silently
 // hides them — always match through the closure.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 
 export type CategoryEdge = { id: string; parentId: string | null };
 

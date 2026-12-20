@@ -1,5 +1,5 @@
 // Repent Enterprise — Paystack webhook: signed, idempotent, verified.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // SECURITY & CORRECTNESS (binding):
 //  - The RAW request body is HMAC-SHA512'd with the webhook secret (dedicated

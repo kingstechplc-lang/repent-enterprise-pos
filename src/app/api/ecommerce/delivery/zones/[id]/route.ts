@@ -1,5 +1,5 @@
 // Repent Enterprise — admin DELIVERY ZONE item API (e-commerce Stage 6).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // PATCH  (ecommerce.catalog.manage) — partial update (name, fee, ETA text,
 //        areas hint, active toggle, sort order). Same bounds as creation.

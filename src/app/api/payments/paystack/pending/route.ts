@@ -1,6 +1,6 @@
 // Repent Enterprise — pending gateway sales for the POS "resume" tray: unpaid
 // PENDING_PAYMENT sales at this cashier's branch with their latest attempt.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 import { momoProviderLabel } from '@/lib/payments/gateway';

@@ -2,7 +2,7 @@
 // A storefront is a physical SHOP within a branch (e.g. Tepa Provisions Shop).
 // Shop-bound staff only ever see their own shop here; branch managers see their
 // branch's shops; super admins see (and manage) every shop.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

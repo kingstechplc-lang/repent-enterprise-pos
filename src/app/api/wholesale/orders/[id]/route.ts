@@ -2,7 +2,7 @@
 // Lifecycle: DRAFT → QUOTED → SUBMITTED → APPROVED → PICKING → PACKED → DISPATCHED
 // → DELIVERED → INVOICED → COMPLETED (+ REJECTED / CANCELLED).
 // Stock is deducted ONLY at dispatch (SALE movements, refType 'WholesaleOrder').
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

@@ -1,6 +1,6 @@
 // Repent Enterprise — pricing service: wholesale tiers, quantity breaks, promotions.
 // The SERVER always resolves authoritative prices; client-displayed prices are
-// re-validated at checkout. Developed and Powered by KINGTECH PLC.
+// re-validated at checkout. Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 
 type Tx = Prisma.TransactionClient;

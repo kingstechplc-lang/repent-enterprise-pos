@@ -1,7 +1,7 @@
 # REPENT ENTERPRISE — E-Commerce Platform — STAGE 0 AUDIT REPORT
 
 **Project:** Integrated E-Commerce Platform (extension of the operational POS)
-**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGTECH PLC
+**Business:** REPENT ENTERPRISE · **Technology Partner:** KINGSTECH PLC
 **Branch:** `feature/repent-enterprise-ecommerce` (recovery point = `main` @ `29f4365`)
 **Audit date:** 2026-12-17 (Africa/Accra)
 **Status:** STAGE 0 ONLY — audit complete, awaiting owner approval. No e-commerce code has been written.
@@ -43,7 +43,7 @@
 - **Offline/replication:** POS offline cash sales queue in IndexedDB with idempotent backoff sync; a full server-to-server replication layer (`src/lib/sync/*`, Postgres triggers + outbox) supports branch-laptop deployments (`APP_MODE=local`).
 - **Realtime:** none (polling + `navigator.onLine`). No websockets anywhere.
 - **PWA:** `public/sw.js` (`re-pos-v3`) caches the POS shell for `/`, network-first for navigations, never caches `/api/*`; registered production-only by the POS app shell. `public/manifest.webmanifest` scopes the entire origin as “Repent POS”.
-- **Printing:** `src/lib/print-receipt.ts` (thermal 58/80 mm + generic A4 `printSheet`), `src/lib/peripherals/{printer,escpos}.ts` (browser/WebUSB/device-bridge ESC/POS), central receipt queue (`ReceiptQueueItem`) for printer-less shops. Receipts were conformed in Task 39 (branch header, SKU lines, bold TOTAL, cash tendered + bold CHANGE, KINGTECH credit).
+- **Printing:** `src/lib/print-receipt.ts` (thermal 58/80 mm + generic A4 `printSheet`), `src/lib/peripherals/{printer,escpos}.ts` (browser/WebUSB/device-bridge ESC/POS), central receipt queue (`ReceiptQueueItem`) for printer-less shops. Receipts were conformed in Task 39 (branch header, SKU lines, bold TOTAL, cash tendered + bold CHANGE, KINGSTECH credit).
 
 ## 3. Existing product and inventory architecture
 
@@ -74,7 +74,7 @@
 
 ## 7. Current deployment and routing configuration
 
-- Vercel project `repent-enterprise-pos` (team KINGTECH PLC): production deploys automatically from `main`; **no `vercel.json`**, **no middleware**, no rewrites/headers/images config; `output: standalone`. Local sandbox uses a Caddy gateway (`:81 → :3000`, `XTransformPort` mechanism) — deployment-independent.
+- Vercel project `repent-enterprise-pos` (team KINGSTECH PLC): production deploys automatically from `main`; **no `vercel.json`**, **no middleware**, no rewrites/headers/images config; `output: standalone`. Local sandbox uses a Caddy gateway (`:81 → :3000`, `XTransformPort` mechanism) — deployment-independent.
 - Env contract (names only): `DATABASE_URL`, `DIRECT_URL`, `PAYSTACK_SECRET_KEY`, `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, SMS/WhatsApp/SMTP/AI vars, sync vars — all documented in `.env.example`; secrets never in DB or repo.
 - `public/robots.txt` allows all crawlers; **no sitemap**; layout metadata has no Open Graph/canonical/metadataBase. SEO foundation for a public storefront is therefore a Stage 2 build item.
 - Docs: `docs/` (12 files) + `worklog.md` through Task 40. Two minor doc drifts found: `docs/INTEGRATIONS.md` still lists retired `PAYMENT_GATEWAY_*` vars; docker-compose healthcheck points at an auth-protected endpoint. Opportunistic fixes, no impact.
@@ -256,4 +256,4 @@ Stages run on `feature/repent-enterprise-ecommerce`; `main` production stays unt
 
 **Awaiting owner approval to begin Stage 1. No implementation has started.**
 
-*Developed & Powered by KINGTECH PLC*
+*Developed & Powered by KINGSTECH PLC*

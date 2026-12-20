@@ -1,5 +1,5 @@
 // Repent Enterprise — Device Bridge.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // A tiny local service that runs ON THE TILL (laptop/desktop) and forwards
 // raw ESC/POS bytes from the browser to thermal printers over the network

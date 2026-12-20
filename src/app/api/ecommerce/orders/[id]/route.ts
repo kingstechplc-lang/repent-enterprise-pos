@@ -1,5 +1,5 @@
 // Repent Enterprise — admin online-order detail + status transition API
-// (e-commerce Stage 3). Developed and Powered by KINGTECH PLC.
+// (e-commerce Stage 3). Developed and Powered by KINGSTECH PLC.
 //
 // GET    /api/ecommerce/orders/{id} — full detail: items (snapshots), customer
 //         contact, fulfilment, events timeline. Permission: ecommerce.orders.view.

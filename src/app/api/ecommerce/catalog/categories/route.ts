@@ -1,6 +1,6 @@
 // Repent Enterprise — admin category list with publish state
 // (ecommerce.catalog.view). Groundwork for the Stage 2 publishing UI.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { listAdminCategories } from '@/lib/ecommerce/catalog';
 

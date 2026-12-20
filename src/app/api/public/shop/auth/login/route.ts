@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC customer login API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Signs a storefront customer into an org-scoped session cookie (shop_session):
 //   - JSON (JS on): { ok, data: { customer } } + Set-Cookie.

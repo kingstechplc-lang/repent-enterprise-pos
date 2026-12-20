@@ -3,7 +3,7 @@
 // unit, server-computed price (integer pesewas), description, image URL,
 // featured flag, category names and an availability BOOLEAN — never costs,
 // suppliers, reorder levels or stock quantities.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate } from '@/lib/api';
 import { getShopConfig, listPublicProducts, resolvePublicOrg } from '@/lib/ecommerce/catalog';

@@ -3,7 +3,7 @@
 // attempt with reference, method, amount, status, verification source, refund
 // state and reconciliation counters; manual re-verification, refunds (provider-
 // confirmed only) and the pending-payment reconciliation sweep.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost, apiPatch, errorMessage, qs } from '@/lib/api-client';
 import { formatMoney } from '@/lib/money';

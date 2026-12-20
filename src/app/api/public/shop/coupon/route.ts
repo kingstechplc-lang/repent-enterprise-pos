@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC coupon check API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // POST /api/public/shop/coupon { code } — the checkout "Apply code" preview.
 // The discount is validated against the SERVER-computed items total of the

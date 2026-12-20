@@ -2,7 +2,7 @@
 // Branch laptops authenticate to the cloud with a device id + key pair issued
 // by an administrator (Administration → Offline & Sync → Devices). Only the
 // SHA-256 hash of the key is stored; comparison is constant-time.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import crypto from 'crypto';
 import { db } from '@/lib/db';
 

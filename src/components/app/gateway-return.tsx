@@ -3,7 +3,7 @@
 // back from Paystack's secure page (?payref=REFERENCE), the result is verified
 // SERVER-SIDE (the status endpoint re-checks with Paystack before anything is
 // shown) and the completed sale's receipt is offered for printing.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, errorMessage } from '@/lib/api-client';

@@ -1,5 +1,5 @@
 // Repent Enterprise — batch & expiry management list. Auto-marks expired batches
-// before querying. Developed and Powered by KINGTECH PLC.
+// before querying. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

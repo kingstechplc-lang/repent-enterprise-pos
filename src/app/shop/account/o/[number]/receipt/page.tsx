@@ -1,5 +1,5 @@
 // Repent Enterprise — customer order RECEIPT page (e-commerce Task 54).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // A signed-in customer's OWN order receipt — available INSTANTLY after
 // checkout (the very next request renders it; there is nothing to "send" or

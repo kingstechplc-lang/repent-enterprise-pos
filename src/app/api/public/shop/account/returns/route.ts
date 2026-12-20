@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC return-request API (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // POST /api/public/shop/account/returns — a signed-in customer requests a
 // return on their OWN COMPLETED order (order number + the items coming back,

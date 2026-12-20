@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC customer logout API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Revokes the storefront session server-side (row marked revokedAt) and clears
 // the cookie. Works from a plain form (303 PRG to the shop home) or JSON.

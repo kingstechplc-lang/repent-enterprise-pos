@@ -2,7 +2,7 @@
 // Repent Enterprise — Products & Categories module (catalog management).
 // Two tabs: Products (list, create/edit, variants, detail with stock + movements)
 // and Categories (two-level tree with create/edit/deactivate guards).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api-client';
 import { CURRENCY_SYMBOL, formatMoney, parseMoney } from '@/lib/money';

@@ -2,7 +2,7 @@
 
 **Scope (audit roadmap Stage 4, delivered):** customer accounts (register/login/recovery), saved delivery addresses, customer order history (self-service), and the checkout hardening the Stage 3 doc promised — server-priced placement now RESERVES real stock and records the COD (cash-on-delivery / pay-on-pickup) contract. Paystack online payments are Stage 5 (`docs/PAYSTACK_INTEGRATION.md`); delivery zones/rates remain Stage 6.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## 1. What was delivered
 
@@ -86,4 +86,4 @@
 
 Paystack payments (GHS/MoMo contract in `docs/PAYSTACK_INTEGRATION.md`): online payment at checkout, payment-status-driven fulfilment, gateway webhooks and reconciliation. Stage 6 brings delivery zones/rates. Owner actions carried: connect the shop domain (`SHOP_HOST`) to arm SEO; set org phone/address in Settings; `SMTP_*` for account emails (recovery + Stage 5 receipts).
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

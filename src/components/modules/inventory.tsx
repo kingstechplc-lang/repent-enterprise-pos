@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — Inventory & Stock module: live stock balances (per
 // location or grouped by product with valuation), adjustments, write-offs and
-// the full movement ledger. Developed and Powered by KINGTECH PLC.
+// the full movement ledger. Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

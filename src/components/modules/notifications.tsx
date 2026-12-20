@@ -4,7 +4,7 @@
 // the admin Delivery Methods card (per-event In-app / Email toggles, SMTP
 // status, recipients and a live test delivery). Announcements can be posted by
 // settings managers. History is retained (no delete).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

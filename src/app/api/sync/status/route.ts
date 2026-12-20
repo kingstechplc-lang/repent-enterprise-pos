@@ -3,7 +3,7 @@
 // installs the replication state: bootstrap progress, pending outbox, deferred
 // and dead-lettered counts, last sync times. No business data is exposed — the
 // login screen uses this to show "syncing from HQ" before first login works.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { ok, fail } from '@/lib/api';
 import { getSyncStatus } from '@/lib/sync/engine';
 

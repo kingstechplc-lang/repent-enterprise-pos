@@ -4,7 +4,7 @@
 //   { cursor, limit }                      → foreign changes since cursor
 // The cursor/max-seq pair is read inside one REPEATABLE READ transaction so a
 // device can never skip a change that commits mid-pull.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ok, fail } from '@/lib/api';

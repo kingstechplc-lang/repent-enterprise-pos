@@ -3,7 +3,7 @@
 // change can never block the pipeline. Ledger-derived columns (stock balances,
 // batch quantities, loyalty points) are re-derived after each batch so
 // concurrent writes from different branches converge on the truth.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { isReplicated, LEDGER_DERIVED } from './registry';

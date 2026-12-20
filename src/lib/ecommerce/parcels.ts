@@ -1,5 +1,5 @@
 // Repent Enterprise — order parcels & packaging labels (e-commerce Task 54).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The packaging workflow for online orders: staff create exactly ONE parcel
 // per order when they pack the goods, print a label (CODE128 barcode + QR,

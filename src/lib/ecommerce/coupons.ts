@@ -1,5 +1,5 @@
 // Repent Enterprise — coupon codes (e-commerce Stage 7, advanced).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // WHAT THIS MODULE OWNS:
 //   - Coupon normalization + honest validation (window, minimum items total,

@@ -3,7 +3,7 @@
 // scope) and role permission management. Passwords are set/hashed server-side;
 // org-wide accounts and SUPER_ADMIN grants are super-admin-only and the UI
 // reflects that honestly.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

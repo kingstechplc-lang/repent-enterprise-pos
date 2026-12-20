@@ -1,6 +1,6 @@
 # Paystack Payment Gateway Integration — REPENT ENTERPRISE
 
-**Repent Enterprise POS & Retail Management System — Developed and Powered by KINGTECH PLC.**
+**Repent Enterprise POS & Retail Management System — Developed and Powered by KINGSTECH PLC.**
 
 This document is the operational guide for the Paystack integration that powers
 online card and Mobile Money collection at the POS (GHS):
@@ -293,4 +293,4 @@ operational.
 ---
 
 *REPENT ENTERPRISE — POS & Retail Management System · Developed and Powered by
-KINGTECH PLC.*
+KINGSTECH PLC.*

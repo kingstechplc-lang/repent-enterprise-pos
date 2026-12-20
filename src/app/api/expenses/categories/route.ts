@@ -1,7 +1,7 @@
 // Repent Enterprise — expense categories with linked expense accounts.
 // A category with a linked account posts its payment journal against that
 // account; categories without one post to 6900 (Other Expenses).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

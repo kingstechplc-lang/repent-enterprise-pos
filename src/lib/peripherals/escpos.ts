@@ -1,5 +1,5 @@
 // Repent Enterprise — ESC/POS thermal printer command builder.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Pure TypeScript, no DOM and no dependencies: runs in the browser (WebUSB /
 // device-bridge transports) and on any Node/Bun host. Produces raw byte

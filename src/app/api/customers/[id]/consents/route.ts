@@ -1,6 +1,6 @@
 // Repent Enterprise — customer consent ledger (JOURNEY | MARKETING | REMINDERS).
 // Journey enrollment happens ONLY through explicit consent — never automatic.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

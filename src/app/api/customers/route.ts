@@ -1,6 +1,6 @@
 // Repent Enterprise — customers: paginated directory with loyalty + lifetime
 // spend aggregates, and customer creation with duplicate-phone protection.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';

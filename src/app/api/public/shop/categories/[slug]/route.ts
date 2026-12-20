@@ -2,7 +2,7 @@
 // Published, active, slug-bearing categories only — 404 for anything else
 // (no existence oracle for hidden categories). Returns navigation-safe
 // fields only: name, slug, parent, sort order.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, ApiError } from '@/lib/api';
 import { getPublicCategoryBySlug, getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 

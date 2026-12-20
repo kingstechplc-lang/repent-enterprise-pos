@@ -1,6 +1,6 @@
 // Repent Enterprise — notification dispatcher: per-event delivery methods
 // (in-app + SMTP email), admin-configurable (Administration → Notifications →
-// Delivery Methods). Developed and Powered by KINGTECH PLC.
+// Delivery Methods). Developed and Powered by KINGSTECH PLC.
 //
 // DESIGN
 // - Event registry: NOTIFICATION_EVENTS lists every dispatchable business
@@ -186,7 +186,7 @@ export async function notify(opts: {
         const result = await sendEmail({
           to: cfg.emailRecipients,
           subject: `${opts.title} — ${org?.name ?? 'Repent Enterprise'}`,
-          text: `${opts.title}\n\n${opts.body}\n\n— Sent automatically by ${org?.name ?? 'Repent Enterprise'} POS (Developed and Powered by KINGTECH PLC)`,
+          text: `${opts.title}\n\n${opts.body}\n\n— Sent automatically by ${org?.name ?? 'Repent Enterprise'} POS (Developed and Powered by KINGSTECH PLC)`,
           html: emailEnvelope(
             org?.name ?? 'Repent Enterprise',
             opts.title,

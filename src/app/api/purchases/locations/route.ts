@@ -1,5 +1,5 @@
 // Repent Enterprise — active stock locations for PO destination / receiving selects.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 

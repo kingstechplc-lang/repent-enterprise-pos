@@ -1,6 +1,6 @@
 // Repent Enterprise — outreach supply service: trip list + creation.
 // Field sales & delivery operations: load stock at the branch, go out to the
-// people, sell/deliver, reconcile on return. Developed and Powered by KINGTECH PLC.
+// people, sell/deliver, reconcile on return. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, requireBranch, resolveBranchScope, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

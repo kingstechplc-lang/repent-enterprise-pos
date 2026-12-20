@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront homepage content management (Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The owner edits the shop homepage copy from Online Shop → Homepage: hero
 // title + text, an announcement strip and the featured-section title. Stored

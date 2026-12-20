@@ -2,7 +2,7 @@
 
 **Scope (audit roadmap Stage 3, delivered):** customer cart (guest, persisted per visitor), order-intent capture (call-to-order becomes order-ahead), and the admin order queue. Customer accounts, online checkout and payments remain Stage 4–5 (`docs/PAYSTACK_INTEGRATION.md`); delivery zones/rates remain Stage 6.
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*
 
 ## 1. What was delivered
 
@@ -77,4 +77,4 @@ Errors: `400 VALIDATION_ERROR / CART_EMPTY / CART_FULL / INVALID_STATUS / NO_CHA
 
 Customer accounts (register/login/recovery) + addresses + order history, server-priced checkout with reservations and COD, then Stage 5 Paystack payments (GHS/MoMo contract in `docs/PAYSTACK_INTEGRATION.md`).
 
-*Developed and Powered by KINGTECH PLC*
+*Developed and Powered by KINGSTECH PLC*

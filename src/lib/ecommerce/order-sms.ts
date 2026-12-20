@@ -1,5 +1,5 @@
 // Repent Enterprise — customer order lifecycle SMS (Task 48, owner request).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // "Customer can get notified with their order and delivery details on SMS;
 //  admin can set/manage this feature."

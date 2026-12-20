@@ -2,7 +2,7 @@
 // submit / approve / reject / dispatch / receive / complete_exception / cancel.
 // All stock changes go through applyStockMovement inside one transaction;
 // dispatch allocates batch-tracked stock FEFO, receive re-creates the same
-// batch numbers at the destination. Developed and Powered by KINGTECH PLC.
+// batch numbers at the destination. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

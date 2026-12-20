@@ -1,7 +1,7 @@
 // Repent Enterprise — update a storefront (shop): identity, categories, status.
 // Deactivation is refused while active staff are still assigned to the shop
 // (merge or reassign them first) and while register sessions are open.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit } from '@/lib/api';

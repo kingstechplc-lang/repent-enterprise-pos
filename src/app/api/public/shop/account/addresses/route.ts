@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC saved-address API (e-commerce Stage 4, session).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Saved delivery addresses for signed-in customers — one form-friendly endpoint
 // with explicit actions (mirrors the cart API discipline):

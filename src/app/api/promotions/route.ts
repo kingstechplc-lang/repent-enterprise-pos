@@ -1,7 +1,7 @@
 // Repent Enterprise — promotions: list with scope labels + creation.
 // Value semantics: PERCENT = basis points (500 = 5%, max 10000 = 100%),
 // FIXED = minor units (pesewas) off the qualifying line/order.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';

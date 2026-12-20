@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — storefront client islands (e-commerce Stages 2–4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // ONE of the two client-side JavaScript files in the public storefront (the
 // other — the Stage 8+ Jumia-level experience islands — is shop/client-ui.tsx).

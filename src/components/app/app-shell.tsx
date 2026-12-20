@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — application shell: sidebar, header, module router, footer.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useApp, can } from './store';
@@ -351,7 +351,7 @@ export function AppShell() {
             <div className="h-1 bg-gradient-to-r from-gold-500 via-gold-400 to-transparent" aria-hidden />
             <SidebarNav />
             <div className="px-3 pt-2 pb-4">
-              <p className="text-[10px] text-navy-300/60 leading-relaxed">Developed and Powered by<br /><span className="text-gold-400/80 font-medium">KINGTECH PLC</span></p>
+              <p className="text-[10px] text-navy-300/60 leading-relaxed">Developed and Powered by<br /><span className="text-gold-400/80 font-medium">KINGSTECH PLC</span></p>
             </div>
           </div>
         </aside>
@@ -380,7 +380,7 @@ export function AppShell() {
       <footer className="mt-auto shrink-0 border-t border-navy-900 bg-navy-950">
         <div className="px-4 py-3 text-center text-xs text-navy-200">
           {org?.name ?? 'Repent Enterprise'} — POS &amp; Retail Management System · Developed and Powered by{' '}
-          <span className="font-semibold text-gold-400">KINGTECH PLC</span>
+          <span className="font-semibold text-gold-400">KINGSTECH PLC</span>
         </div>
       </footer>
     </div>

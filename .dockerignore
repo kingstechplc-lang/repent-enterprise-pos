@@ -1,6 +1,6 @@
 # ============================================================================
 # Repent Enterprise — what stays OUT of the Docker build context.
-# Developed and Powered by KINGTECH PLC.
+# Developed and Powered by KINGSTECH PLC.
 #
 # The build (see Dockerfile) needs only: package.json, bun.lock,
 # prisma/schema.prisma, src/, public/, next.config.ts, tsconfig.json,

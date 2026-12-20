@@ -1,5 +1,5 @@
 // Repent Enterprise — online-shop analytics (e-commerce Stage 7).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The roadmap's "analytics/reports extension": a read-only, server-computed
 // overview of the online-shop channel for the admin Overview tab. Same money

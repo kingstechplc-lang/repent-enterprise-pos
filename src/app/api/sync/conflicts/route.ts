@@ -2,7 +2,7 @@
 // Conflicts arise when an offline cash sale cannot be applied server-side
 // (typically oversell against stock that moved while the device was offline).
 // The payload is preserved verbatim for review; resolution is audited.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { Prisma } from '@prisma/client';
 import { route, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

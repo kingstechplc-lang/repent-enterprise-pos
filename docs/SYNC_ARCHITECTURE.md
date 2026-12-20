@@ -1,6 +1,6 @@
 # Sync Architecture — Server-to-Server Replication
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 This document describes **how a branch laptop keeps a full, working copy of the
 business database and syncs it with the cloud hub** — the design, the
@@ -225,4 +225,4 @@ Full two-node simulation — hub (port 3001, `clouddb`) + branch laptop (port
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

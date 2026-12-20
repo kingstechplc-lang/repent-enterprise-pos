@@ -1,5 +1,5 @@
 // Repent Enterprise — outreach trip reconciliation: count the cash, book the
-// variance, close the trip. Developed and Powered by KINGTECH PLC.
+// variance, close the trip. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

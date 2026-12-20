@@ -4,7 +4,7 @@
 // mode, change log for devices). Trigger-capture is used instead of Prisma
 // extensions because it is atomic with the business write — a rolled-back
 // transaction can never leave a phantom change behind.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { db } from '@/lib/db';
 import { REPLICATED_MODELS } from './registry';
 

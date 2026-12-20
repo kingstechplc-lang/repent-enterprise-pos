@@ -1,6 +1,6 @@
 # User Guide
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 A practical guide for Repent Enterprise staff. The app opens at `/` — the sidebar on the left (or the ☰ menu on a phone) lists only the modules your role can use.
 
@@ -100,4 +100,4 @@ Permissions are fine-grained (75 in the catalog); the table shows the highlights
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

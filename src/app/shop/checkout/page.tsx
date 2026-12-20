@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront checkout page (e-commerce Stages 3–5).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // The Stage 4 conversion: server-priced + RESERVED placement with the honest
 // COD contract (pay on pickup / cash on delivery). Stage 5 adds ONLINE

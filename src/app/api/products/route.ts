@@ -1,6 +1,6 @@
 // Repent Enterprise — products: paginated org catalog list (search, category subtree
 // filter, active filter, live stock totals with low-stock indicator) + product creation.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';

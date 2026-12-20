@@ -1,5 +1,5 @@
 // Repent Enterprise — outreach trip return: unsold stock comes back to the
-// branch; damaged/lost goods are written off. Developed and Powered by KINGTECH PLC.
+// branch; damaged/lost goods are written off. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';

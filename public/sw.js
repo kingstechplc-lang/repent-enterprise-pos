@@ -1,5 +1,5 @@
 // Repent Enterprise — service worker.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // OFFLINE STRATEGY (documented in docs/OFFLINE-SYNC.md):
 // - App shell (HTML) + immutable static assets: cached for offline startup.
@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
               '<h1 style="color:#059669">Repent Enterprise</h1>' +
               '<p>The online shop needs an internet connection.</p>' +
               '<p>Please reconnect and try again — your POS keeps working offline on its own screen.</p>' +
-              '<p style="color:#64748b;font-size:.85rem">Developed and Powered by KINGTECH PLC</p></body>',
+              '<p style="color:#64748b;font-size:.85rem">Developed and Powered by KINGSTECH PLC</p></body>',
               { headers: { 'Content-Type': 'text/html' } }
             );
           }
@@ -126,7 +126,7 @@ self.addEventListener('fetch', (event) => {
             '<h1 style="color:#059669">Repent Enterprise</h1>' +
             '<p>The app shell has not been cached on this device yet.</p>' +
             '<p>Connect to the internet once and reload — after that, the terminal keeps working offline and queues sales for sync.</p>' +
-            '<p style="color:#64748b;font-size:.85rem">Developed and Powered by KINGTECH PLC</p></body>',
+            '<p style="color:#64748b;font-size:.85rem">Developed and Powered by KINGSTECH PLC</p></body>',
             { headers: { 'Content-Type': 'text/html' } }
           );
         }

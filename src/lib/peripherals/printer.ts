@@ -1,6 +1,6 @@
 // Repent Enterprise — peripheral transport layer: how raw print jobs reach a
 // physical thermal printer from any deployment.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Three transports, covering local AND cloud deployments:
 //   1. browser  — the system print dialog (works on every device and OS; the

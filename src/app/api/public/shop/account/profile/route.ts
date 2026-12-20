@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC account profile API (e-commerce Stage 4, session).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Signed-in storefront customers update their display name / phone (the
 // checkout prefill source). Email is the identity and never changes here.

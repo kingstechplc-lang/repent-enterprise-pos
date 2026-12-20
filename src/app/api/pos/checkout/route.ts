@@ -1,7 +1,7 @@
 // Repent Enterprise — POS checkout. Atomic, idempotent (clientRef), server-priced.
 // Persists sale + lines + payments + stock movements + journals + loyalty in ONE
 // database transaction. A retried request NEVER duplicates a sale.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { after } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit, requireBranch } from '@/lib/api';

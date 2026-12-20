@@ -1,7 +1,7 @@
 // Repent Enterprise — staff users: directory + account creation.
 // passwordHash is never returned. Org-wide accounts (branchId null) and the
 // SUPER_ADMIN role can only be assigned by a super administrator.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';

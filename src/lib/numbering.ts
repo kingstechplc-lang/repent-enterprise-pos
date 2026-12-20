@@ -1,4 +1,4 @@
-// Repent Enterprise — atomic document numbering. Developed and Powered by KINGTECH PLC.
+// Repent Enterprise — atomic document numbering. Developed and Powered by KINGSTECH PLC.
 //
 // OFFLINE-SAFE NUMBERING: on a branch laptop (APP_MODE=local with a device
 // code tag) every counter is namespaced to that device and the generated code

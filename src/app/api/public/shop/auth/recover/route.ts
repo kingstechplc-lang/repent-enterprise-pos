@@ -1,5 +1,5 @@
 // Repent Enterprise — PUBLIC password-recovery request API (e-commerce Stage 4).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // HONEST about every outcome (the email boundary is never faked):
 //   - SMTP configured + account exists: a single-use 30-minute reset token is

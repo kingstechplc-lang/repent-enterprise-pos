@@ -1,7 +1,7 @@
 // Repent Enterprise — bundles: kit products assembled at sale time.
 // Bundles without own stock deplete their components' stock when sold
 // (hasOwnStock is deliberately unsupported at this stage — honest 400).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';

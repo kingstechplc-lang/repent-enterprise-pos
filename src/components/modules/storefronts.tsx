@@ -4,7 +4,7 @@
 // Tepa Baby & Mothercare). Every shop owns its catalog (categories), its stock
 // locations (stocking INTO the shop), its tills and its staff. Shop-bound
 // cashiers only ever see their own shop; super admins monitor and manage them all.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api-client';
 import { useApp, can } from '../app/store';

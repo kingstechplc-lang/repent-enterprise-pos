@@ -3,7 +3,7 @@
 // Cost prices are NOT exposed. Shop-bound cashiers (or managers viewing a shop)
 // get: the shop's category catalog, stock from the shop's locations + the
 // branch-shared floor, and the shop's tills only.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { resolveStorefront } from '@/lib/storefront';

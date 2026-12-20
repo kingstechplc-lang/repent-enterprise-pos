@@ -1,7 +1,7 @@
 // Repent Enterprise — Paystack configuration status (safe for the frontend).
 // Reports whether the gateway is configured and the MoMo networks to offer.
 // NEVER exposes the secret key or webhook secret.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { paystackConfigured, MOMO_PROVIDERS, type MomoProvider } from '@/lib/paystack';
 

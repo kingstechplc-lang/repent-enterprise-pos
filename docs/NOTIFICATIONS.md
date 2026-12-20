@@ -1,6 +1,6 @@
 # Notifications — Delivery Methods (In-app + Email/SMTP)
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 ## 1. What was delivered (Stage 1)
 
@@ -68,7 +68,7 @@ All method changes and email attempts are recorded in the **Audit Log** (`notifi
 - **No fake success.** Without SMTP variables, email attempts return `NOT_CONFIGURED` and nothing is sent. Notification rows record the real per-row email outcome (`emailStatus`: `SENT | FAILED | NOT_CONFIGURED | NO_RECIPIENTS`) with the SMTP error when it fails.
 - **In-app off + Email off** for announcements is rejected with a clear error instead of silently vanishing.
 - Email failures **never break the business flow** — a sale, adjustment or write-off completes regardless (the dispatcher catches its own errors).
-- Emails carry the KINGTECH PLC credit; the From address defaults to `SMTP_USER` unless `SMTP_FROM` is set.
+- Emails carry the KINGSTECH PLC credit; the From address defaults to `SMTP_USER` unless `SMTP_FROM` is set.
 
 ## 6. Where emails come from / rate considerations
 
@@ -116,4 +116,4 @@ a test-send with honest outcomes.
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

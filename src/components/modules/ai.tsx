@@ -3,7 +3,7 @@
 // A business copilot chat grounded in LIVE data (sales, inventory, customers —
 // computed server-side per message) with persisted conversations, plus a
 // text-to-image studio for promo art with a shared org gallery.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { apiGet, apiPost, apiPatch, apiDelete, errorMessage } from '@/lib/api-client';

@@ -2,7 +2,7 @@
 // The amount comes from the trusted sale record (never the browser). Mobile
 // Money goes through Paystack's charge API (approval prompt on the customer's
 // phone); card/bank go through hosted checkout (redirect).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { route, validate, ApiError, audit, requireBranch } from '@/lib/api';
 import { db } from '@/lib/db';
@@ -23,7 +23,7 @@ const schema = z.object({
 export const POST = route({ permission: 'sales.create' }, async (ctx) => {
   const input = validate(schema, ctx.body);
   if (!paystackConfigured() || !paystackSecret()) {
-    throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'The Paystack payment gateway is not configured on this deployment. Ask KINGTECH PLC to configure PAYSTACK_SECRET_KEY, then complete Paystack onboarding in docs/PAYSTACK_INTEGRATION.md.');
+    throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'The Paystack payment gateway is not configured on this deployment. Ask KINGSTECH PLC to configure PAYSTACK_SECRET_KEY, then complete Paystack onboarding in docs/PAYSTACK_INTEGRATION.md.');
   }
   const orgId = ctx.user.orgId!;
 

@@ -1,5 +1,5 @@
 // Repent Enterprise — robots.txt (e-commerce Stage 2 SEO).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // HONEST policy, mirrored by the /shop layout metadata (the two must agree):
 //   - Search indexing is allowed ONLY when the shop is enabled AND a real

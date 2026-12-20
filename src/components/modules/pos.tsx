@@ -1,7 +1,7 @@
 'use client';
 // Repent Enterprise — POS terminal: fast checkout, split payments, receipts,
 // parked sales, register management, offline cash sales.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, errorMessage } from '@/lib/api-client';

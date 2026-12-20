@@ -1,7 +1,7 @@
 // Repent Enterprise — image storage status: the admin-facing report of every
 // provider (configuration, required variables, cost notes), the ACTIVE
 // provider and honest usage numbers from the ImageAsset ledger.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 import { allProviders, getActiveProviderKey, providerStatus, IMAGE_UPLOAD_LIMITS } from '@/lib/images';

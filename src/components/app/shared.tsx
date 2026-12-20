@@ -1,6 +1,6 @@
 'use client';
 // Repent Enterprise — shared UI primitives for all modules.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatMoney, parseMoney } from '@/lib/money';
 import { STATUS_COLORS } from '@/lib/types';

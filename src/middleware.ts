@@ -1,5 +1,5 @@
 // Repent Enterprise — hostname routing middleware (e-commerce Stage 1).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // One application, one deployment, hostname-separated experiences
 // (docs/ECOMMERCE-STAGE0-AUDIT.md §8–§9, docs/ECOMMERCE-STAGE1-FOUNDATION.md):

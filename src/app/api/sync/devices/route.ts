@@ -1,7 +1,7 @@
 // Repent Enterprise — sync device registry (hub side, administrator).
 // Devices are created here; the device key is returned ONCE and must be copied
 // into the branch laptop's environment. Revoking = deactivating or deleting.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '@/lib/db';

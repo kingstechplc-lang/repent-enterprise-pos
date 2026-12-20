@@ -1,5 +1,5 @@
 // Repent Enterprise — storefront cart page (e-commerce Stage 3).
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 //
 // Server-rendered straight from the cookie-scoped cart (httpOnly token →
 // server-side re-join against the live published catalog; the browser never

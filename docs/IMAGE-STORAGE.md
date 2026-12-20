@@ -1,6 +1,6 @@
 # Image Storage — Providers & Costs
 
-Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.
+Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.
 
 ## 1. What was delivered (Stage 1)
 
@@ -64,4 +64,4 @@ Set them in **Vercel → Project → Settings → Environment Variables** and re
 
 ---
 
-*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGTECH PLC.*
+*Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*

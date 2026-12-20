@@ -1,6 +1,6 @@
 // Repent Enterprise — tax categories (read-only listing for form selects).
 // Full tax configuration is managed by the Settings module.
-// Developed and Powered by KINGTECH PLC.
+// Developed and Powered by KINGSTECH PLC.
 import { route } from '@/lib/api';
 import { db } from '@/lib/db';
 

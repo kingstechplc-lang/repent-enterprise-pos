@@ -1,5 +1,5 @@
 // Repent Enterprise — pluggable SMS gateway (customer order updates + staff
-// transaction alerts). Developed and Powered by KINGTECH PLC.
+// transaction alerts). Developed and Powered by KINGSTECH PLC.
 //
 // DESIGN (mirrors the honest SMTP/Paystack adapter boundaries):
 //   - Configured ONLY when SMS_API_KEY + SMS_SENDER_ID are both set — until
