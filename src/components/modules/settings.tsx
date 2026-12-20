@@ -690,9 +690,9 @@ function ImageStorageCard({ saving, onSave }: {
       </CardHeader>
       <CardContent className="space-y-4">
         {loadError ? (
-          <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-            <p className="text-xs text-amber-900">Could not load image storage status: {loadError}</p>
-            <Button size="sm" variant="outline" onClick={() => void load()}>Retry</Button>
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <p className="min-w-0 flex-1 break-words text-xs text-amber-900">Could not load image storage status: {loadError}</p>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => void load()}>Retry</Button>
           </div>
         ) : !status ? (
           <p className="text-sm text-muted-foreground">Loading storage status…</p>
@@ -728,15 +728,20 @@ function ImageStorageCard({ saving, onSave }: {
                     </p>
                     {p.configured
                       ? <Badge2 tone="green">CONFIGURED</Badge2>
-                      : <Badge2 tone="amber">NOT_CONFIGURED{p.missingVars.length > 0 ? ` — ${p.missingVars.join(', ')}` : ''}</Badge2>}
+                      : <Badge2 tone="amber">NOT_CONFIGURED</Badge2>}
                   </div>
+                  {!p.configured && p.missingVars.length > 0 && (
+                    <p className="text-xs text-amber-800 mt-1.5 leading-relaxed">
+                      Missing: <span className="font-mono break-words">{p.missingVars.join(', ')}</span>
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">{p.costNote}</p>
                 </div>
               ))}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2.5">
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground min-w-0">
                 <p className="font-medium text-foreground">Usage</p>
                 <p>
                   {status.usage.totalAssets} stored image{status.usage.totalAssets === 1 ? '' : 's'} · {humanBytes(status.usage.totalBytes)} recorded ·
