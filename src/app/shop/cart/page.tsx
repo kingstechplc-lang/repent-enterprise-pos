@@ -70,9 +70,13 @@ export default async function ShopCartPage() {
             description="Browse our catalogue and add something you like — items added here are kept for you on this device."
           />
         ) : (
-          <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
+          <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem]">
             {/* Lines */}
-            <section aria-label="Cart items" className="space-y-4">
+            {/* Task 56 — min-w-0 on the grid items: without it the item's
+                auto min-width holds the track open at the (nowrap) full
+                text width of the truncate name — caught live at 390px with a
+                bundle line (the implicit auto track sized to max-content). */}
+            <section aria-label="Cart items" className="min-w-0 space-y-4">
               {cart.lines.map((line) => (
                 <article
                   key={line.slug || line.name}
@@ -155,7 +159,7 @@ export default async function ShopCartPage() {
             </section>
 
             {/* Summary */}
-            <aside aria-label="Order summary" className="lg:sticky lg:top-28 lg:self-start">
+            <aside aria-label="Order summary" className="min-w-0 lg:sticky lg:top-28 lg:self-start">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
                 <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Summary</h2>
                 <dl className="mt-3 space-y-2 text-sm">
