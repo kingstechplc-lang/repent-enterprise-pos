@@ -2057,6 +2057,17 @@ model ShopOrder {
   // the ITEMS total only and can never exceed it.
   couponCode       String? // uppercase code snapshot (null = no coupon applied)
   discountAmount   Int       @default(0) // pesewas discount snapshot (0 = none)
+  // Task 57 — PRODUCTS PROMOTIONS (online shop): the owner's storewide
+  // promotions (Marketing → Promotions, scope ALL/CATEGORY/PRODUCT, minQty,
+  // live window) are honored at ONLINE checkout exactly like POS does — the
+  // best promo per product line wins, snapshotted at placement so later
+  // promo edits/deletes never rewrite an order's history. Flash-sale prices
+  // already carry their discount, so flashed lines are excluded (the flash
+  // price wins — no stacking, the Task 56 honesty rule). promotionDiscount is
+  // off the ITEMS lines only, can never exceed them, and travels separately
+  // from coupon discounts.
+  promotionDiscount Int       @default(0) // pesewas — sum of applied storewide promo line discounts
+  promotionsApplied String? // JSON snapshot [{name, line, discount}] for receipts + admin
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

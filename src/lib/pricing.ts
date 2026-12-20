@@ -29,6 +29,7 @@ export async function resolveWholesaleUnitPrice(
 export interface PromotionLike {
   id: string;
   name: string;
+  description?: string | null; // the Promotion model carries marketing copy (Task 57 storefront)
   type: string; // PERCENT | FIXED
   value: number; // PERCENT: basis points | FIXED: minor units
   scope: string; // ALL | CATEGORY | PRODUCT

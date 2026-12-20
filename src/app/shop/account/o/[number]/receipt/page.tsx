@@ -19,6 +19,7 @@ import { getShopConfig, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { formatMoney } from '@/lib/money';
 import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { shopOrderTotal } from '@/lib/ecommerce/payments';
+import { parsePromotionsApplied } from '@/lib/ecommerce/promotions';
 import { BRAND_CREDIT } from '@/lib/branding';
 import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../../_lib';
 import { PrintReceiptButton } from '../../../../client-islands';
@@ -161,6 +162,16 @@ export default async function CustomerReceiptPage({
                   <span className="text-slate-500">Items total</span>
                   <span className="tabular-nums">{formatMoney(order.itemsTotal, symbol)}</span>
                 </div>
+                {/* Task 57 — snapshotted storewide-promotion savings. */}
+                {order.promotionDiscount > 0 ? (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Promotions{(() => {
+                      const names = [...new Set(parsePromotionsApplied(order.promotionsApplied).map((p) => p.name))];
+                      return names.length > 0 ? ` — ${names.join(', ')}` : '';
+                    })()}</span>
+                    <span className="tabular-nums text-emerald-700">−{formatMoney(order.promotionDiscount, symbol)}</span>
+                  </div>
+                ) : null}
                 {order.discountAmount > 0 ? (
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Coupon{order.couponCode ? ` — ${order.couponCode}` : ''}</span>

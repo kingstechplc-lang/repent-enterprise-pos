@@ -16,6 +16,7 @@ import { getShopCustomerOrder, shopCustomerFromCookies } from '@/lib/ecommerce/c
 import { getReturnRequestForOrder } from '@/lib/ecommerce/returns';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
 import { findAccountShopOrderForPayment, getPublicPaymentState, shopOrderTotal } from '@/lib/ecommerce/payments';
+import { parsePromotionsApplied } from '@/lib/ecommerce/promotions';
 import { ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../../../_lib';
 import { ReturnRequestForm, ShopPaymentPanel, type ShopPaymentState } from '../../../client-islands';
 
@@ -159,13 +160,25 @@ export default async function CustomerOrderPage({
                 <span>Items total</span>
                 <span className="tabular-nums text-emerald-700">{formatMoney(order.itemsTotal, symbol)}</span>
               </div>
+              {/* Task 57 — snapshotted storewide-promotion savings on this
+                  order (names from the same snapshot; totals derive from
+                  shopOrderTotal exactly like every other money surface). */}
+              {order.promotionDiscount > 0 ? (
+                <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
+                  <span>Promotions{(() => {
+                    const names = [...new Set(parsePromotionsApplied(order.promotionsApplied).map((p) => p.name))];
+                    return names.length > 0 ? ` — ${names.join(', ')}` : '';
+                  })()}</span>
+                  <span className="tabular-nums text-emerald-700">−{formatMoney(order.promotionDiscount, symbol)}</span>
+                </div>
+              ) : null}
               {order.discountAmount > 0 ? (
                 <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
                   <span>Coupon{order.couponCode ? ` — ${order.couponCode}` : ''}</span>
                   <span className="tabular-nums text-emerald-700">−{formatMoney(order.discountAmount, symbol)}</span>
                 </div>
               ) : null}
-              {order.deliveryFee > 0 || order.discountAmount > 0 ? (
+              {order.deliveryFee > 0 || order.discountAmount > 0 || order.promotionDiscount > 0 ? (
                 <>
                   {order.deliveryFee > 0 ? (
                     <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">

@@ -25,6 +25,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   BarChart3, Play, CalendarRange, Download, ChevronDown, FileSpreadsheet, FileText, Printer, Braces,
   Lightbulb, Receipt, Package, Boxes, Users, Wallet, TrendingUp, Tags, ShoppingCart, Repeat2, Landmark,
+  LineChart, BarChartHorizontal, PieChart as PieChartIcon, Activity, Store, Globe, Layers, ShoppingBag,
 } from 'lucide-react';
 
 type Column = { key: string; label: string; kind: string; summarize?: boolean };
@@ -35,17 +36,18 @@ type ReportData = {
   meta: Record<string, any>;
 };
 type Row = Record<string, string | number | null>;
+type Channel = 'all' | 'online' | 'physical';
 
-const REPORTS: { key: string; label: string; dates: boolean; days?: number; description: string }[] = [
-  { key: 'sales_summary', label: 'Sales Summary', dates: true, description: 'Daily transactions, gross sales, discounts, returns, net and tax.' },
-  { key: 'sales_by_product', label: 'Sales by Product', dates: true, description: 'Top products by quantity and revenue in the period.' },
-  { key: 'sales_by_category', label: 'Sales by Category', dates: true, description: 'Revenue split across the category tree.' },
-  { key: 'sales_by_cashier', label: 'Sales by Cashier', dates: true, description: 'Transactions and revenue per staff member.' },
-  { key: 'sales_by_payment', label: 'Payments Mix', dates: true, description: 'Totals per payment method with pending verification counts.' },
+const REPORTS: { key: string; label: string; dates: boolean; days?: number; channel?: boolean; description: string }[] = [
+  { key: 'sales_summary', label: 'Sales Summary', dates: true, channel: true, description: 'Daily transactions, gross sales, discounts, returns, net and tax — per channel.' },
+  { key: 'sales_by_product', label: 'Sales by Product', dates: true, channel: true, description: 'Top products by quantity and revenue in the period — per channel.' },
+  { key: 'sales_by_category', label: 'Sales by Category', dates: true, channel: true, description: 'Revenue split across the category tree — per channel.' },
+  { key: 'sales_by_cashier', label: 'Sales by Cashier', dates: true, description: 'Transactions and revenue per staff member (in-store).' },
+  { key: 'sales_by_payment', label: 'Payments Mix', dates: true, channel: true, description: 'Totals per payment method with pending verification counts.' },
   { key: 'inventory_valuation', label: 'Inventory Valuation', dates: false, description: 'Stock on hand valued at cost, top 100 by value.' },
   { key: 'expiring', label: 'Expiring Stock', dates: false, days: 30, description: 'Batches expiring within N days, valued at cost.' },
   { key: 'slow_moving', label: 'Slow Moving', dates: false, days: 60, description: 'Products in stock with zero sales in N days.' },
-  { key: 'customer_analytics', label: 'Customer Analytics', dates: true, description: 'Repeat and new customers, average spend, top customers.' },
+  { key: 'customer_analytics', label: 'Customer Analytics', dates: true, channel: true, description: 'Repeat and new customers, average spend, top customers.' },
 ];
 
 const PALETTE = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--color-navy-400)', 'var(--color-gold-300)'];
@@ -127,6 +129,244 @@ function TrendChart({ rows, ccy }: { rows: Row[]; ccy: string }) {
         <Bar yAxisId="tx" dataKey="transactions" fill="var(--color-transactions)" radius={[3, 3, 0, 0]} maxBarSize={18} opacity={0.75} />
       </ComposedChart>
     </ChartContainer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 58 — chart building blocks: the ONLINE trend, the CHANNEL-combined
+// trend, generic VERTICAL BARS, a genuine HISTOGRAM (frequency of rows per
+// value bucket), and the channel-split / fulfilment donuts.
+// ---------------------------------------------------------------------------
+
+const onlineTrendConfig = {
+  net: { label: 'Net payable', color: 'var(--chart-1)' },
+  gross: { label: 'Items value', color: 'var(--chart-5)' },
+  orders: { label: 'Orders', color: 'var(--chart-3)' },
+} satisfies ChartConfig;
+
+function OnlineTrendChart({ rows, ccy }: { rows: Row[]; ccy: string }) {
+  const data = useMemo(() => rows.map((r) => ({
+    day: new Date(String(r.date)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+    net: maj(r.net as number),
+    gross: maj(r.gross as number),
+    orders: Number(r.orders ?? 0),
+  })), [rows]);
+  return (
+    <ChartContainer config={onlineTrendConfig} className="h-72 w-full">
+      <ComposedChart data={data} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+        <defs>
+          <linearGradient id="fillOnlNet" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="var(--color-net)" stopOpacity={0.45} />
+            <stop offset="95%" stopColor="var(--color-net)" stopOpacity={0.04} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" />
+        <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+        <YAxis yAxisId="money" tickLine={false} axisLine={false} width={52} tickFormatter={axisMoney} />
+        <YAxis yAxisId="tx" orientation="right" tickLine={false} axisLine={false} width={34} />
+        <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (
+          <div className="flex w-full items-center justify-between gap-4">
+            <span className="text-muted-foreground">{onlineTrendConfig[name as keyof typeof onlineTrendConfig]?.label ?? name}</span>
+            <span className="text-foreground font-mono font-medium tabular-nums">
+              {name === 'orders' ? fmtInt(Number(value)) : `${ccy} ${fmtMaj(Number(value))}`}
+            </span>
+          </div>
+        )} />} />
+        <Area yAxisId="money" dataKey="gross" type="monotone" stroke="var(--color-gross)" strokeWidth={1.5} fillOpacity={0} />
+        <Area yAxisId="money" dataKey="net" type="monotone" stroke="var(--color-net)" strokeWidth={2} fill="url(#fillOnlNet)" />
+        <Bar yAxisId="tx" dataKey="orders" fill="var(--color-orders)" radius={[3, 3, 0, 0]} maxBarSize={18} opacity={0.75} />
+      </ComposedChart>
+    </ChartContainer>
+  );
+}
+
+const channelTrendConfig = {
+  inStoreNet: { label: 'In-store net', color: 'var(--chart-2)' },
+  onlineNet: { label: 'Online net', color: 'var(--chart-1)' },
+  net: { label: 'Combined net', color: 'var(--chart-4)' },
+} satisfies ChartConfig;
+
+function ChannelTrendChart({ rows, ccy }: { rows: Row[]; ccy: string }) {
+  const data = useMemo(() => rows.map((r) => ({
+    day: new Date(String(r.date)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+    inStoreNet: maj(r.inStoreNet as number),
+    onlineNet: maj(r.onlineNet as number),
+    net: maj(r.net as number),
+  })), [rows]);
+  return (
+    <ChartContainer config={channelTrendConfig} className="h-72 w-full">
+      <ComposedChart data={data} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+        <defs>
+          <linearGradient id="fillPhysNet" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="var(--color-inStoreNet)" stopOpacity={0.4} />
+            <stop offset="95%" stopColor="var(--color-inStoreNet)" stopOpacity={0.03} />
+          </linearGradient>
+          <linearGradient id="fillOnlNet2" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="var(--color-onlineNet)" stopOpacity={0.45} />
+            <stop offset="95%" stopColor="var(--color-onlineNet)" stopOpacity={0.04} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" />
+        <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+        <YAxis tickLine={false} axisLine={false} width={52} tickFormatter={axisMoney} />
+        <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (
+          <div className="flex w-full items-center justify-between gap-4">
+            <span className="text-muted-foreground">{channelTrendConfig[name as keyof typeof channelTrendConfig]?.label ?? name}</span>
+            <span className="text-foreground font-mono font-medium tabular-nums">{ccy} {fmtMaj(Number(value))}</span>
+          </div>
+        )} />} />
+        <Area dataKey="inStoreNet" type="monotone" stroke="var(--color-inStoreNet)" strokeWidth={1.5} fill="url(#fillPhysNet)" />
+        <Area dataKey="onlineNet" type="monotone" stroke="var(--color-onlineNet)" strokeWidth={2} fill="url(#fillOnlNet2)" />
+        <Area dataKey="net" type="monotone" stroke="var(--color-net)" strokeWidth={1.5} fillOpacity={0} strokeDasharray="4 3" />
+      </ComposedChart>
+    </ChartContainer>
+  );
+}
+
+/** Compact split donut: two named shares with counts (channel split, fulfilment). */
+function SplitDonut({ items, ccy, valueLabel, compactLabel }: {
+  items: { name: string; value: number; sub?: string }[]; ccy: string; valueLabel: string; compactLabel: string;
+}) {
+  const data = items.map((i) => ({ ...i, major: maj(i.value) }));
+  const total = data.reduce((s, d) => s + d.major, 0);
+  return (
+    <div className="flex items-center gap-4">
+      <ChartContainer config={{ value: { label: valueLabel } }} className="h-32 w-32 shrink-0">
+        <PieChart>
+          <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (
+            <div className="flex w-full items-center justify-between gap-4">
+              <span className="text-muted-foreground">{String(name)}</span>
+              <span className="text-foreground font-mono font-medium tabular-nums">{ccy} {fmtMaj(Number(value))} · {pct(Number(value), total)}</span>
+            </div>
+          )} />} />
+          <Pie data={data} dataKey="major" nameKey="name" innerRadius={30} outerRadius={54} paddingAngle={2} strokeWidth={2}>
+            {data.map((d, i) => <Cell key={d.name} fill={PALETTE[i % PALETTE.length]} />)}
+          </Pie>
+        </PieChart>
+      </ChartContainer>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{compactLabel}</p>
+        {data.map((d, i) => (
+          <div key={d.name} className="flex items-center gap-2 text-sm">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: PALETTE[i % PALETTE.length] }} aria-hidden />
+            <span className="truncate">{d.name}{d.sub ? <span className="text-muted-foreground"> · {d.sub}</span> : null}</span>
+            <span className="ml-auto shrink-0 font-medium tabular-nums">{pct(d.major, total)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Generic VERTICAL bar chart over { name, value } items. */
+function VBarsChart({ items, colorVar, label, ccy, kind = 'money' }: {
+  items: { name: string; value: number }[]; colorVar: string; label: string; ccy: string; kind?: 'money' | 'qty';
+}) {
+  const config = { value: { label, color: colorVar } } satisfies ChartConfig;
+  const data = useMemo(() => items.map((i) => ({ name: trunc(i.name, 14), full: i.name, value: kind === 'money' ? maj(i.value) : i.value })), [items, kind]);
+  return (
+    <ChartContainer config={config} className="h-[340px] w-full">
+      <BarChart data={data} margin={{ top: 8, right: 8, left: 4, bottom: 46 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" />
+        <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} interval={0} angle={-32} textAnchor="end" height={58} tickFormatter={(v: string) => trunc(v, 14)} />
+        <YAxis tickLine={false} axisLine={false} width={52} tickFormatter={kind === 'money' ? axisMoney : fmtInt} />
+        <ChartTooltip content={<ChartTooltipContent formatter={(value, _name, item) => (
+          <div className="flex w-full items-center justify-between gap-4">
+            <span className="text-muted-foreground">{item?.payload?.full ?? _name}</span>
+            <span className="text-foreground font-mono font-medium tabular-nums">
+              {kind === 'money' ? `${ccy} ${fmtMaj(Number(value))}` : fmtInt(Number(value))}
+            </span>
+          </div>
+        )} />} />
+        <Bar dataKey="value" fill={colorVar} radius={[4, 4, 0, 0]} maxBarSize={48} />
+      </BarChart>
+    </ChartContainer>
+  );
+}
+
+/** Genuine HISTOGRAM: rows binned by their value, bars = row counts per bin. */
+function HistogramChart({ items, ccy, label, kind = 'money' }: {
+  items: { name: string; value: number }[]; ccy: string; label: string; kind?: 'money' | 'qty';
+}) {
+  const fmtMaj2 = (n: number) => (kind === 'money'
+    ? (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(Math.round(n)))
+    : fmtInt(n));
+  const data = useMemo(() => {
+    const vals = items.map((i) => (kind === 'money' ? maj(i.value) : i.value)).filter((v) => Number.isFinite(v));
+    if (vals.length === 0) return [] as { from: number; to: number; count: number }[];
+    const max = Math.max(...vals);
+    const binCount = Math.min(8, Math.max(3, Math.ceil(Math.sqrt(vals.length))));
+    const size = max > 0 ? max / binCount : 1;
+    const bins = Array.from({ length: binCount }, (_, i) => ({ from: i * size, to: (i + 1) * size, count: 0 }));
+    for (const v of vals) {
+      let idx = Math.min(binCount - 1, Math.floor(v / (size || 1)));
+      if (v === max) idx = binCount - 1;
+      bins[idx].count += 1;
+    }
+    return bins;
+  }, [items, kind]);
+  const chartData = data.map((b) => ({ ...b, range: `${kind === 'money' ? `${ccy} ` : ''}${fmtMaj2(b.from)}–${fmtMaj2(b.to)}` }));
+  const config = { count: { label: 'Rows in bucket', color: 'var(--chart-5)' } } satisfies ChartConfig;
+  if (data.length === 0) return <p className="text-sm text-muted-foreground py-10 text-center">No values to bin.</p>;
+  return (
+    <div>
+      <ChartContainer config={config} className="h-64 w-full">
+        <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="range" tickLine={false} axisLine={false} tickMargin={8} interval={0} />
+          <YAxis tickLine={false} axisLine={false} width={34} allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent formatter={(value, _name, item) => (
+            <div className="flex w-full items-center justify-between gap-4">
+              <span className="text-muted-foreground">{label} {item?.payload?.range}</span>
+              <span className="text-foreground font-mono font-medium tabular-nums">{fmtInt(Number(value))} row{Number(value) === 1 ? '' : 's'}</span>
+            </div>
+          )} />} />
+          <Bar dataKey="count" fill="var(--chart-5)" radius={[4, 4, 0, 0]} maxBarSize={56} />
+        </BarChart>
+      </ChartContainer>
+      <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+        Distribution: how many {label.toLowerCase()} fall into each value bucket.
+      </p>
+    </div>
+  );
+}
+
+/** The chart-format segmented control (Task 58): trend / bars / vertical / histogram / donut. */
+type ChartFormat = 'trend' | 'bars' | 'hbars' | 'vbars' | 'histogram' | 'donut' | 'buckets';
+
+const FORMAT_META: Record<ChartFormat, { label: string; icon: React.ReactNode }> = {
+  trend: { label: 'Trend', icon: <LineChart className="h-4 w-4" /> },
+  bars: { label: 'Bars', icon: <BarChart3 className="h-4 w-4" /> },
+  hbars: { label: 'Ranked bars', icon: <BarChartHorizontal className="h-4 w-4" /> },
+  vbars: { label: 'Vertical bars', icon: <BarChart3 className="h-4 w-4" /> },
+  histogram: { label: 'Histogram', icon: <Activity className="h-4 w-4" /> },
+  donut: { label: 'Pie / donut', icon: <PieChartIcon className="h-4 w-4" /> },
+  buckets: { label: 'Buckets', icon: <BarChart3 className="h-4 w-4" /> },
+};
+
+function ChartFormatPicker({ formats, value, onChange }: { formats: ChartFormat[]; value: ChartFormat; onChange: (f: ChartFormat) => void }) {
+  return (
+    <div role="group" aria-label="Chart format" className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5">
+      {formats.map((f) => {
+        const active = value === f;
+        return (
+          <button
+            key={f}
+            type="button"
+            onClick={() => onChange(f)}
+            title={`${FORMAT_META[f].label} chart`}
+            aria-pressed={active}
+            aria-label={`${FORMAT_META[f].label} chart`}
+            className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition ${
+              active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {FORMAT_META[f].icon}
+            <span className="hidden sm:inline">{FORMAT_META[f].label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -227,8 +467,31 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
   const t = data.totals ?? {};
   const rows = data.rows;
   const n = (k: string) => Number(t[k] ?? 0);
+  const ch = (data.meta?.channel ?? 'physical') as Channel;
   switch (data.type) {
     case 'sales_summary': {
+      if (ch === 'online') {
+        const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
+        const f = (data.meta?.fulfilment ?? {}) as Record<string, number>;
+        return [
+          { title: 'Net Payable', value: <Money minor={n('net')} />, sub: `${fmtInt(n('orders'))} orders placed`, tone: 'green', icon: <ShoppingBag className="h-4 w-4" /> },
+          { title: 'Orders', value: fmtInt(n('orders')), sub: `${fmtInt(f.PICKUP ?? 0)} pickup · ${fmtInt(f.DELIVERY ?? 0)} delivery`, tone: 'navy', icon: <ShoppingCart className="h-4 w-4" /> },
+          { title: 'Avg Order', value: <Money minor={n('orders') > 0 ? Math.round(n('net') / n('orders')) : 0} />, tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
+          { title: 'Best Day', value: <Money minor={Number(best?.net ?? 0)} />, sub: best?.date ? String(best.date).slice(0, 10) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
+          { title: 'Savings Given', value: <Money minor={n('discounts') + n('promoSavings')} />, sub: `coupons ${formatMoney(n('discounts'))} · promos ${formatMoney(n('promoSavings'))}`, tone: 'rose', icon: <Tags className="h-4 w-4" /> },
+        ];
+      }
+      if (ch === 'all') {
+        const c = (data.meta?.channels ?? {}) as { physical?: { net: number; transactions: number }; online?: { net: number; orders: number } };
+        const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
+        return [
+          { title: 'Combined Net', value: <Money minor={n('net')} />, sub: `in-store + online`, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
+          { title: 'In-store Net', value: <Money minor={n('inStoreNet')} />, sub: `${fmtInt(c.physical?.transactions ?? n('inStoreTx'))} transactions`, tone: 'navy', icon: <Store className="h-4 w-4" /> },
+          { title: 'Online Net', value: <Money minor={n('onlineNet')} />, sub: `${fmtInt(c.online?.orders ?? n('onlineOrders'))} orders`, tone: 'sky', icon: <ShoppingBag className="h-4 w-4" /> },
+          { title: 'Discounts Given', value: <Money minor={n('discounts')} />, sub: 'both channels', tone: 'gold', icon: <Tags className="h-4 w-4" /> },
+          { title: 'Best Day', value: <Money minor={Number(best?.net ?? 0)} />, sub: best?.date ? String(best.date).slice(0, 10) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
+        ];
+      }
       const tx = n('transactions');
       const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
       return [
@@ -241,21 +504,35 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
     }
     case 'sales_by_product': {
       const top = rows[0];
-      return [
+      const base = [
         { title: 'Products Sold', value: fmtInt(Number(data.meta?.total ?? rows.length)), sub: 'distinct SKUs', tone: 'navy', icon: <Package className="h-4 w-4" /> },
-        { title: 'Units Sold', value: fmtInt(n('qtySold')), sub: `+${fmtInt(n('returnsQty'))} returned`, tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
+        { title: 'Units Sold', value: fmtInt(n('qtySold')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
         { title: 'Product Revenue', value: <Money minor={n('revenue')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-        ...(top ? [{ title: 'Top Product', value: <span className="text-base">{trunc(String(top.name), 20)}</span>, sub: `${ccy} ${fmtMaj(maj(top.revenue as number))} · ${fmtInt(Number(top.qtySold ?? 0))} units`, tone: 'sky', icon: <Package className="h-4 w-4" /> }] : []),
       ];
+      if (ch === 'all') {
+        base.push({ title: 'In-store Revenue', value: <Money minor={n('inStoreRevenue')} />, tone: 'sky', icon: <Store className="h-4 w-4" /> } as any);
+        base.push({ title: 'Online Revenue', value: <Money minor={n('onlineRevenue')} />, tone: 'teal', icon: <ShoppingBag className="h-4 w-4" /> } as any);
+      }
+      if (top && base.length < 5) {
+        base.push({ title: 'Top Product', value: <span className="text-base">{trunc(String(top.name), 20)}</span>, sub: `${ccy} ${fmtMaj(maj(top.revenue as number))} · ${fmtInt(Number(top.qtySold ?? 0))} units`, tone: 'sky', icon: <Package className="h-4 w-4" /> } as any);
+      }
+      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
     }
     case 'sales_by_category': {
       const top = rows[0];
-      return [
+      const base = [
         { title: 'Categories', value: fmtInt(rows.length), sub: 'with sales', tone: 'navy', icon: <Tags className="h-4 w-4" /> },
         { title: 'Units Sold', value: fmtInt(n('qty')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
         { title: 'Revenue', value: <Money minor={n('revenue')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-        ...(top ? [{ title: 'Top Category', value: <span className="text-base">{trunc(String(top.category), 18)}</span>, sub: `${pct(maj(top.revenue as number), maj(n('revenue')))} of revenue`, tone: 'sky', icon: <Tags className="h-4 w-4" /> }] : []),
       ];
+      if (ch === 'all') {
+        base.push({ title: 'In-store Revenue', value: <Money minor={n('inStoreRevenue')} />, tone: 'sky', icon: <Store className="h-4 w-4" /> } as any);
+        base.push({ title: 'Online Revenue', value: <Money minor={n('onlineRevenue')} />, tone: 'teal', icon: <ShoppingBag className="h-4 w-4" /> } as any);
+      }
+      if (top && base.length < 5) {
+        base.push({ title: 'Top Category', value: <span className="text-base">{trunc(String(top.category), 18)}</span>, sub: `${pct(maj(top.revenue as number), maj(n('revenue')))} of revenue`, tone: 'sky', icon: <Tags className="h-4 w-4" /> } as any);
+      }
+      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
     }
     case 'sales_by_cashier': {
       const tx = n('transactions');
@@ -270,12 +547,18 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
     }
     case 'sales_by_payment': {
       const top = rows[0];
-      return [
-        { title: 'Payment Methods', value: fmtInt(rows.length), sub: 'used in period', tone: 'navy', icon: <Wallet className="h-4 w-4" /> },
-        { title: 'Payments', value: fmtInt(n('transactions')), tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
-        { title: 'Amount Taken', value: <Money minor={n('amount')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-        ...(top ? [{ title: 'Top Method', value: <span className="text-base">{String(top.method)}</span>, sub: `${pct(maj(top.amount as number), maj(n('amount')))} of takings`, tone: 'sky', icon: <Wallet className="h-4 w-4" /> }] : []),
+      const base = [
+        { title: ch === 'online' ? 'Payment Choices' : 'Payment Methods', value: fmtInt(rows.length), sub: 'used in period', tone: 'navy', icon: <Wallet className="h-4 w-4" /> },
+        { title: ch === 'online' ? 'Orders' : 'Payments', value: fmtInt(n('transactions')), tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
+        { title: ch === 'online' ? 'Payable Amount' : 'Amount Taken', value: <Money minor={n('amount')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
       ];
+      if (ch === 'online') {
+        base.push({ title: 'Not yet Paid', value: fmtInt(n('pendingVerification')), sub: `paid ${fmtInt(n('paid'))}`, tone: 'rose', icon: <Wallet className="h-4 w-4" /> } as any);
+      }
+      if (top && base.length < 5) {
+        base.push({ title: 'Top Method', value: <span className="text-base">{String(top.method)}</span>, sub: `${pct(maj(top.amount as number), maj(n('amount')))} of takings`, tone: 'sky', icon: <Wallet className="h-4 w-4" /> } as any);
+      }
+      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
     }
     case 'inventory_valuation': {
       const top = rows[0];
@@ -307,6 +590,18 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
       ];
     }
     case 'customer_analytics': {
+      // ALL channels: the summary splits per channel — show the comparison.
+      if (ch === 'all') {
+        const s = (data.meta?.summary ?? {}) as Record<string, Record<string, number>>;
+        const p = s.physical ?? {}, o = s.online ?? {};
+        return [
+          { title: 'In-store Buyers', value: fmtInt(p.customersWithPurchases ?? 0), sub: `${ccy} ${fmtMaj(maj(p.totalSpend ?? 0))} total`, tone: 'navy', icon: <Store className="h-4 w-4" /> },
+          { title: 'Online Buyers', value: fmtInt(o.customersWithPurchases ?? 0), sub: `${ccy} ${fmtMaj(maj(o.totalSpend ?? 0))} total`, tone: 'sky', icon: <ShoppingBag className="h-4 w-4" /> },
+          { title: 'Repeat (both)', value: fmtInt((p.repeatCustomers ?? 0) + (o.repeatCustomers ?? 0)), sub: `in-store ${fmtInt(p.repeatCustomers ?? 0)} · online ${fmtInt(o.repeatCustomers ?? 0)}`, tone: 'green', icon: <Repeat2 className="h-4 w-4" /> },
+          { title: 'New Customers', value: fmtInt((p.newCustomers ?? 0) + (o.newCustomers ?? 0)), sub: 'both registers', tone: 'gold', icon: <Users className="h-4 w-4" /> },
+          { title: 'Avg Spend (in-store / online)', value: <span className="text-base">{ccy} {fmtMaj(maj(p.avgSpendPerCustomer ?? 0))} / {fmtMaj(maj(o.avgSpendPerCustomer ?? 0))}</span>, tone: 'teal', icon: <Wallet className="h-4 w-4" /> },
+        ];
+      }
       const s = (data.meta?.summary ?? {}) as Record<string, number>;
       return [
         { title: 'Buying Customers', value: fmtInt(s.customersWithPurchases ?? 0), tone: 'navy', icon: <Users className="h-4 w-4" /> },
@@ -324,8 +619,35 @@ function reportInsights(data: ReportData, ccy: string): string[] {
   const t = data.totals ?? {};
   const rows = data.rows;
   const n = (k: string) => Number(t[k] ?? 0);
+  const ch = (data.meta?.channel ?? 'physical') as Channel;
   switch (data.type) {
     case 'sales_summary': {
+      if (ch === 'online') {
+        const dayCount = rows.length || 1;
+        const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
+        const out = [
+          `Average ${ccy} ${fmtMaj(maj(n('net')) / dayCount)} net payable per trading day`,
+        ];
+        if (best?.date) out.push(`Best day ${String(best.date).slice(0, 10)} — ${ccy} ${fmtMaj(maj(best.net as number))}`);
+        const savings = n('discounts') + n('promoSavings');
+        if (savings > 0) out.push(`Coupons + promotions saved customers ${formatMoney(savings)}`);
+        if (n('deliveryFees') > 0) out.push(`Delivery fees collected: ${formatMoney(n('deliveryFees'))}`);
+        return out;
+      }
+      if (ch === 'all') {
+        const c = (data.meta?.channels ?? {}) as { physical?: { net: number; transactions: number }; online?: { net: number; orders: number } };
+        const physNet = c.physical?.net ?? n('inStoreNet');
+        const onlNet = c.online?.net ?? n('onlineNet');
+        const out: string[] = [];
+        const combined = physNet + onlNet;
+        if (combined > 0) out.push(`Online shop earns ${pct(onlNet, combined)} of combined net revenue`);
+        out.push(`In-store ${ccy} ${fmtMaj(maj(physNet))} vs online ${ccy} ${fmtMaj(maj(onlNet))} net`);
+        const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
+        if (best?.date) out.push(`Best combined day ${String(best.date).slice(0, 10)} — ${ccy} ${fmtMaj(maj(best.net as number))}`);
+        const onlineDays = rows.filter((r) => Number(r.onlineOrders ?? 0) > 0).length;
+        if (onlineDays > 0) out.push(`${onlineDays} of ${rows.length} trading days took online orders`);
+        return out;
+      }
       const days = rows.length || 1;
       const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
       const busiest = rows.reduce((a, b) => (Number(b.transactions ?? 0) > Number(a.transactions ?? 0) ? b : a), rows[0] ?? {});
@@ -404,31 +726,148 @@ function reportInsights(data: ReportData, ccy: string): string[] {
   }
 }
 
-/** The chart section for the current report type. */
-function ReportCharts({ data, ccy }: { data: ReportData; ccy: string }) {
-  const rows = data.rows;
+/** Formats offered per report type (Task 58 — user-switchable chart views).
+ *  The active format falls back to the first available when the report or
+ *  channel changes (ReportCharts guards with formats.includes). */
+function chartFormats(data: ReportData): ChartFormat[] {
   switch (data.type) {
-    case 'sales_summary':
-      return <TrendChart rows={rows} ccy={ccy} />;
-    case 'sales_by_product':
-      return <RankingBarChart items={rows.slice(0, 10).map((r) => ({ name: String(r.name), value: Number(r.revenue ?? 0) }))} colorVar="var(--chart-1)" label="Revenue" ccy={ccy} />;
-    case 'sales_by_category':
-      return <ShareDonut items={rows.slice(0, 6).map((r) => ({ name: String(r.category), value: Number(r.revenue ?? 0) }))} ccy={ccy} valueLabel="Revenue" />;
-    case 'sales_by_cashier':
-      return <RankingBarChart items={rows.slice(0, 10).map((r) => ({ name: String(r.cashier), value: Number(r.revenue ?? 0) }))} colorVar="var(--chart-2)" label="Revenue" ccy={ccy} />;
-    case 'sales_by_payment':
-      return <ShareDonut items={rows.map((r) => ({ name: String(r.method), value: Number(r.amount ?? 0) }))} ccy={ccy} valueLabel="Amount" />;
-    case 'inventory_valuation':
-      return <RankingBarChart items={rows.slice(0, 10).map((r) => ({ name: String(r.name), value: Number(r.value ?? 0) }))} colorVar="var(--chart-1)" label="Stock value (cost)" ccy={ccy} />;
-    case 'expiring':
-      return <ExpiryBucketChart rows={rows} ccy={ccy} />;
-    case 'slow_moving':
-      return <RankingBarChart items={rows.slice(0, 10).map((r) => ({ name: String(r.name), value: Number(r.onHand ?? 0) }))} colorVar="var(--chart-2)" label="Units on hand" ccy={ccy} kind="qty" />;
-    case 'customer_analytics':
-      return <RankingBarChart items={rows.slice(0, 10).map((r) => ({ name: String(r.name), value: Number(r.spend ?? 0) }))} colorVar="var(--chart-3)" label="Total spend" ccy={ccy} />;
-    default:
-      return null;
+    case 'sales_summary': return ['trend', 'bars', 'histogram'];
+    case 'sales_by_payment': return ['donut', 'hbars', 'vbars', 'histogram'];
+    case 'expiring': return ['buckets', 'donut'];
+    default: return ['hbars', 'vbars', 'donut', 'histogram'];
   }
+}
+
+/** The chart section for the current report type + channel + chosen format. */
+function ReportCharts({ data, ccy, format, onFormatChange }: { data: ReportData; ccy: string; format: ChartFormat; onFormatChange: (f: ChartFormat) => void }) {
+  const rows = data.rows;
+  const ch = (data.meta?.channel ?? 'physical') as Channel;
+  const formats = chartFormats(data);
+  const active = formats.includes(format) ? format : formats[0];
+
+  const picker = (
+    <ChartFormatPicker formats={formats} value={active} onChange={onFormatChange} />
+  );
+
+  // ---- Summary variants -----------------------------------------------------
+  if (data.type === 'sales_summary') {
+    const splitChannels = (data.meta?.channels ?? {}) as { physical?: { net: number; transactions: number }; online?: { net: number; orders: number } };
+    return (
+      <div>
+        {ch === 'all' ? (
+          <div className="mb-5 grid gap-4 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
+            <SplitDonut
+              items={[
+                { name: 'In-store (POS)', value: splitChannels.physical?.net ?? 0, sub: `${fmtInt(splitChannels.physical?.transactions ?? 0)} tx` },
+                { name: 'Online shop', value: splitChannels.online?.net ?? 0, sub: `${fmtInt(splitChannels.online?.orders ?? 0)} orders` },
+              ]}
+              ccy={ccy}
+              valueLabel="Net revenue"
+              compactLabel="Channel split — net revenue"
+            />
+            <FulfilmentMini meta={data.meta} ccy={ccy} />
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {ch === 'online' ? 'Online orders + payable per day' : ch === 'all' ? 'Net per day by channel' : 'Sales trend'}
+          </p>
+          {picker}
+        </div>
+        {active === 'trend' ? (
+          ch === 'online' ? <OnlineTrendChart rows={rows} ccy={ccy} /> : ch === 'all' ? <ChannelTrendChart rows={rows} ccy={ccy} /> : <TrendChart rows={rows} ccy={ccy} />
+        ) : active === 'bars' ? (
+          <VBarsChart
+            items={rows.map((r) => ({ name: String(r.date).slice(5), value: Number(r.net ?? 0) }))}
+            colorVar={ch === 'online' ? 'var(--chart-1)' : 'var(--chart-2)'}
+            label={ch === 'all' ? 'Combined net' : 'Net'}
+            ccy={ccy}
+          />
+        ) : (
+          <HistogramChart items={rows.map((r) => ({ name: String(r.date), value: Number(r.net ?? 0) }))} ccy={ccy} label={ch === 'all' ? 'Combined net' : 'Net payable'} />
+        )}
+      </div>
+    );
+  }
+
+  // ---- Ranking-style reports -------------------------------------------------
+  const rankingKey = (r: Row): { name: string; value: number } => {
+    switch (data.type) {
+      case 'sales_by_product': return { name: String(r.name), value: Number(r.revenue ?? 0) };
+      case 'sales_by_category': return { name: String(r.category), value: Number(r.revenue ?? 0) };
+      case 'sales_by_cashier': return { name: String(r.cashier), value: Number(r.revenue ?? 0) };
+      case 'inventory_valuation': return { name: String(r.name), value: Number(r.value ?? 0) };
+      case 'slow_moving': return { name: String(r.name), value: Number(r.onHand ?? 0) };
+      case 'customer_analytics': return { name: String(r.name), value: Number(r.spend ?? 0) };
+      case 'sales_by_payment': return {
+        name: r.channel ? `${String(r.method)} (${String(r.channel)})` : String(r.method),
+        value: Number(r.amount ?? 0),
+      };
+      default: return { name: String(r.name ?? '—'), value: 0 };
+    }
+  };
+  const kind = data.type === 'slow_moving' ? 'qty' as const : 'money' as const;
+  const items = rows.slice(0, 10).map(rankingKey);
+
+  const headerLabel =
+    data.type === 'sales_by_product' ? 'Top 10 products by revenue' :
+    data.type === 'sales_by_category' ? 'Revenue share by category' :
+    data.type === 'sales_by_cashier' ? 'Revenue by cashier' :
+    data.type === 'sales_by_payment' ? 'Takings by payment method' :
+    data.type === 'inventory_valuation' ? 'Top 10 products by stock value' :
+    data.type === 'slow_moving' ? 'Top 10 slow movers by units held' :
+    data.type === 'customer_analytics' ? 'Top 10 customers by spend' : 'Chart';
+
+  return (
+    <div>
+      {data.type === 'sales_by_payment' && ch === 'online' ? (
+        <div className="mb-5">
+          <FulfilmentMini meta={data.meta} ccy={ccy} />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{headerLabel}</p>
+        {picker}
+      </div>
+      {data.type === 'expiring' && active === 'buckets' ? (
+        <ExpiryBucketChart rows={rows} ccy={ccy} />
+      ) : active === 'hbars' ? (
+        <RankingBarChart items={items} colorVar={data.type === 'sales_by_cashier' ? 'var(--chart-2)' : data.type === 'customer_analytics' ? 'var(--chart-3)' : 'var(--chart-1)'} label={data.type === 'slow_moving' ? 'Units on hand' : data.type === 'sales_by_payment' ? 'Amount' : data.type === 'inventory_valuation' ? 'Stock value (cost)' : 'Revenue'} ccy={ccy} kind={kind} />
+      ) : active === 'vbars' ? (
+        <VBarsChart items={items} colorVar="var(--chart-1)" label={data.type === 'slow_moving' ? 'Units on hand' : data.type === 'sales_by_payment' ? 'Amount' : 'Revenue'} ccy={ccy} kind={kind} />
+      ) : active === 'donut' ? (
+        <ShareDonut items={items.slice(0, 6)} ccy={ccy} valueLabel={data.type === 'sales_by_payment' ? 'Amount' : data.type === 'slow_moving' ? 'Units' : 'Revenue'} />
+      ) : (
+        <HistogramChart items={items} ccy={ccy} label={data.type === 'slow_moving' ? 'Units on hand' : data.type === 'sales_by_payment' ? 'Amount' : 'Revenue'} kind={kind} />
+      )}
+    </div>
+  );
+}
+
+/** The online channel's fulfilment split (PICKUP vs DELIVERY) — small card. */
+function FulfilmentMini({ meta, ccy }: { meta: Record<string, any>; ccy: string }) {
+  const f = (meta?.fulfilment ?? {}) as Record<string, number>;
+  const pickup = f.PICKUP ?? 0;
+  const delivery = f.DELIVERY ?? 0;
+  if (pickup + delivery === 0) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-xl border bg-muted/20 p-3">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Online fulfilment split</p>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--chart-1)]" aria-hidden />
+          <span className="truncate">Pickup in shop</span>
+          <span className="ml-auto shrink-0 font-medium tabular-nums">{fmtInt(pickup)} · {pct(pickup, pickup + delivery)}</span>
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--chart-3)]" aria-hidden />
+          <span className="truncate">Delivery</span>
+          <span className="ml-auto shrink-0 font-medium tabular-nums">{fmtInt(delivery)} · {pct(delivery, pickup + delivery)}</span>
+        </div>
+        <p className="text-[11px] text-muted-foreground">Cancelled orders are never counted ({ccy} figures in the table above).</p>
+      </div>
+    </div>
+  );
 }
 
 // ============================== Branded PDF export ==============================
@@ -524,11 +963,13 @@ export default function ReportsModule() {
   const ccy = org?.currencySymbol ?? 'GH₵';
 
   const [report, setReport] = useState('sales_summary');
+  const [channel, setChannel] = useState<Channel>('all');
   const [from, setFrom] = useState(isoDaysAgo(29));
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
   const [branchId, setBranchId] = useState('all');
   const [days, setDays] = useState(30);
   const [page, setPage] = useState(1);
+  const [chartFormat, setChartFormat] = useState<ChartFormat>('trend');
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -536,7 +977,7 @@ export default function ReportsModule() {
 
   const def = useMemo(() => REPORTS.find((r) => r.key === report)!, [report]);
 
-  useEffect(() => { setPage(1); }, [report, from, to, branchId, days]);
+  useEffect(() => { setPage(1); }, [report, from, to, branchId, days, channel]);
 
   const run = async (p = 1) => {
     setLoading(true);
@@ -547,6 +988,7 @@ export default function ReportsModule() {
         ...(def.dates ? { from, to } : {}),
         ...(def.days ? { days } : {}),
         ...(branchId !== 'all' ? { branchId } : {}),
+        ...(def.channel ? { channel } : {}),
         page: p, pageSize: 50,
       })}`);
       setData(d);
@@ -562,7 +1004,7 @@ export default function ReportsModule() {
   useEffect(() => { void run(1); }, [report]);
 
   const rangeLabel = def.dates
-    ? `${from} to ${to}${branchId !== 'all' ? ` · ${branches.find((b) => b.id === branchId)?.name ?? ''}` : ' · All branches'}`
+    ? `${from} to ${to}${branchId !== 'all' ? ` · ${branches.find((b) => b.id === branchId)?.name ?? ''}` : ' · All branches'}${def.channel && channel !== 'all' ? (channel === 'online' ? ' · Online shop' : ' · In-store') : ''}`
     : def.days
       ? `Window: ${days} days · Generated ${new Date().toLocaleDateString('en-GB')}`
       : `As at ${new Date().toLocaleDateString('en-GB')}`;
@@ -575,6 +1017,7 @@ export default function ReportsModule() {
       params.set('branchId', branchId);
       params.set('branchName', branches.find((b) => b.id === branchId)?.name ?? '');
     }
+    if (def.channel && channel !== 'all') params.set('channel', channel);
     return `/api/reports/export?${params.toString()}`;
   };
   const download = (format: string) => { window.location.href = exportUrl(format); };
@@ -590,13 +1033,13 @@ export default function ReportsModule() {
     <div>
       <PageHeader
         title="Reports & Analytics"
-        description="Live figures computed from your sales, inventory and customer records."
+        description="Live figures computed from your sales, orders, inventory and customer records — in-store and online."
       />
 
       {/* Controls */}
       <Card className="mb-4">
         <CardContent className="p-4 space-y-3">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-5">
             <div className="md:col-span-1">
               <Label htmlFor="report-type" className="text-xs">Report</Label>
               <Select value={report} onValueChange={setReport}>
@@ -634,6 +1077,22 @@ export default function ReportsModule() {
                   onChange={(e) => setDays(Math.min(365, Math.max(1, parseInt(e.target.value, 10) || 1)))}
                   className="bg-background mt-1.5" />
                 <p className="text-xs text-muted-foreground mt-1.5">Look-ahead (expiring) or look-back (slow moving) window.</p>
+              </div>
+            ) : <div className="hidden md:block" />}
+
+            {/* Task 58 — the CHANNEL filter: online shop vs physical shops. */}
+            {def.channel ? (
+              <div>
+                <Label htmlFor="channel-filter" className="text-xs flex items-center gap-1"><Layers className="h-3.5 w-3.5" />Channel</Label>
+                <Select value={channel} onValueChange={(v: Channel) => setChannel(v)}>
+                  <SelectTrigger id="channel-filter" className="bg-background mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all"><span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" />All channels</span></SelectItem>
+                    <SelectItem value="physical"><span className="inline-flex items-center gap-1.5"><Store className="h-3.5 w-3.5" />In-store (POS)</span></SelectItem>
+                    <SelectItem value="online"><span className="inline-flex items-center gap-1.5"><ShoppingBag className="h-3.5 w-3.5" />Online shop</span></SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1.5">Split online shop performance from the physical shops.</p>
               </div>
             ) : <div className="hidden md:block" />}
 
@@ -692,11 +1151,12 @@ export default function ReportsModule() {
             </div>
           </div>
           {!user?.branchId && !multiBranch && (
-            <p className="text-xs text-muted-foreground">Reports cover all branches of your organization.</p>
+            <p className="text-xs text-muted-foreground">Reports cover all branches of your organization. Online orders count toward their pickup shop; delivery orders span branches and appear in the all-branches view.</p>
           )}
           {user?.branchId && (
             <p className="text-xs text-muted-foreground">
               Reports are scoped to your branch ({branches.find((b) => b.id === user.branchId)?.name ?? 'branch'}).
+              Online orders picked up at your branch are included; delivery orders span branches and appear in the all-branches view.
             </p>
           )}
         </CardContent>
@@ -710,8 +1170,15 @@ export default function ReportsModule() {
       {data && !loading && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold flex items-center gap-2">
+            <h2 className="text-sm font-semibold flex flex-wrap items-center gap-2">
               <BarChart3 className="h-4 w-4" />{data.title}
+              {def.channel && data.meta?.channel === 'online' ? (
+                <Badge2 tone="sky"><ShoppingBag className="mr-1 inline h-3 w-3" />Online shop</Badge2>
+              ) : def.channel && data.meta?.channel === 'physical' ? (
+                <Badge2 tone="slate"><Store className="mr-1 inline h-3 w-3" />In-store</Badge2>
+              ) : def.channel ? (
+                <Badge2 tone="navy"><Layers className="mr-1 inline h-3 w-3" />In-store + online</Badge2>
+              ) : null}
               <Badge2 tone="slate">{data.rows.length} row{data.rows.length === 1 ? '' : 's'}</Badge2>
               {data.type === 'inventory_valuation' && typeof data.meta.grandTotalValue === 'number' && (
                 <Badge2 tone="green">all {data.meta.grandTotalUnits?.toLocaleString?.('en-GH') ?? data.meta.grandTotalUnits} units · <Money minor={data.meta.grandTotalValue} /></Badge2>
@@ -739,21 +1206,12 @@ export default function ReportsModule() {
                 </div>
               )}
 
-              {/* Chart card */}
+              {/* Chart card — Task 58: the user can switch between chart
+                  formats (trend / bars / vertical / histogram / donut); the
+                  channel split + fulfilment donuts ride along per channel. */}
               <Card>
                 <CardContent className="p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                    {data.type === 'sales_summary' && 'Sales trend'}
-                    {data.type === 'sales_by_product' && 'Top 10 products by revenue'}
-                    {data.type === 'sales_by_category' && 'Revenue share by category'}
-                    {data.type === 'sales_by_cashier' && 'Revenue by cashier'}
-                    {data.type === 'sales_by_payment' && 'Takings by payment method'}
-                    {data.type === 'inventory_valuation' && 'Top 10 products by stock value'}
-                    {data.type === 'expiring' && 'Value at risk by expiry window'}
-                    {data.type === 'slow_moving' && 'Top 10 slow movers by units held'}
-                    {data.type === 'customer_analytics' && 'Top 10 customers by spend'}
-                  </p>
-                  <ReportCharts data={data} ccy={ccy} />
+                  <ReportCharts data={data} ccy={ccy} format={chartFormat} onFormatChange={setChartFormat} />
                 </CardContent>
               </Card>
 

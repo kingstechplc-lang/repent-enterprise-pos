@@ -41,6 +41,7 @@ import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/or
 import { claimCouponRedemption, validateCouponForOrder } from '@/lib/ecommerce/coupons';
 import { voidParcelsForOrder } from '@/lib/ecommerce/parcels';
 import { flashPriceMap } from '@/lib/ecommerce/catalog';
+import { applicablePromotions, loadStorewidePromotionEngine, parsePromotionsApplied, promotionLineDiscount } from '@/lib/ecommerce/promotions';
 import { bundleCartSlug, evaluateBundleLine } from '@/lib/ecommerce/bundles';
 
 export const SHOP_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'] as const;
@@ -130,6 +131,9 @@ export type PlacedOrder = {
   deliveryZoneName: string | null;
   couponCode: string | null;
   discountAmount: number;
+  // Task 57 — storewide promotion savings (snapshotted at placement):
+  promotionDiscount: number;
+  promotions: { name: string; line: string; discount: number }[];
   branchName: string | null;
   paymentMethod: 'COD' | 'PAYSTACK';
   /** RAW payment token (PAYSTACK only) — returned ONCE for the thank-you URL (?pt=); only its sha256 is stored. */
@@ -413,6 +417,7 @@ export async function placeOrderFromCart(
           retailPrice: true,
           isActive: true,
           trackStock: true,
+          categoryId: true, // Task 57 — promotion scope matching (subtree-aware)
           ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
         },
       },
@@ -457,6 +462,8 @@ export async function placeOrderFromCart(
     quantity: number;
     lineTotal: number;
     trackStock?: boolean; // product lines
+    categoryId?: string | null; // Task 57 — promotion scope matching
+    flashed?: boolean; // Task 57 — flash-priced lines are excluded from promotions
     components?: { id: string; name: string; qty: number; trackStock: boolean }[]; // bundle lines
   }[] = [];
 
@@ -511,7 +518,8 @@ export async function placeOrderFromCart(
     // beats the regular effective price is what the customer pays.
     const regular = s!.onlinePriceOverride ?? p.retailPrice;
     const f = flash.get(p.id);
-    const unitPrice = f && f.salePrice < regular ? f.salePrice : regular;
+    const flashed = !!(f && f.salePrice < regular);
+    const unitPrice = flashed ? f!.salePrice : regular;
     lines.push({
       kind: 'product',
       productId: p.id,
@@ -522,6 +530,8 @@ export async function placeOrderFromCart(
       quantity: r.quantity,
       lineTotal: unitPrice * r.quantity,
       trackStock: p.trackStock,
+      categoryId: p.categoryId, // Task 57 — promotion scope
+      flashed, // Task 57 — flashed lines are excluded from promotions
     });
   }
 
@@ -534,6 +544,33 @@ export async function placeOrderFromCart(
 
   const itemsTotal = lines.reduce((n, l) => n + l.lineTotal, 0);
   const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
+
+  // Task 57 — PRODUCTS PROMOTIONS: the owner's storewide promotions apply at
+  // ONLINE checkout with the SAME best-promo-per-line math POS uses (minQty
+  // honored, CATEGORY scope subtree-aware). Flash-priced lines are excluded
+  // (the flash price already carries the discount — no stacking); bundle
+  // lines are excluded (bundles are already deals). The result is
+  // SNAPSHOTTED on the order (promotionDiscount + promotionsApplied JSON)
+  // exactly like line prices, zone rates and coupon discounts — later promo
+  // edits/deletes never rewrite a placed order's history.
+  const promoEngine = await loadStorewidePromotionEngine(orgId);
+  const appliedPromotions: { name: string; line: string; discount: number }[] = [];
+  if (promoEngine.promos.length > 0) {
+    for (const l of lines) {
+      if (l.kind !== 'product' || l.flashed || !l.productId) continue;
+      const applicable = applicablePromotions(promoEngine, { id: l.productId, categoryId: l.categoryId });
+      if (applicable.length === 0) continue;
+      const best = promotionLineDiscount(applicable, l.quantity, l.unitPrice);
+      if (best && best.discount > 0) {
+        appliedPromotions.push({ name: best.name, line: l.name, discount: best.discount });
+      }
+    }
+  }
+  // Defensive clamp: promo savings can never exceed the items they sit on.
+  const promotionDiscount = Math.min(
+    itemsTotal,
+    appliedPromotions.reduce((n, p) => n + p.discount, 0)
+  );
 
   // Stage 7 — COUPONS. The optional code is validated against the freshly
   // computed ITEMS total here (fast, honest fail before the transaction);
@@ -580,6 +617,8 @@ export async function placeOrderFromCart(
         deliveryFee: zone?.fee ?? 0,
         couponCode: couponPreview?.code ?? null,
         discountAmount: couponPreview?.discount ?? 0,
+        promotionDiscount, // Task 57 — snapshotted storewide promo savings
+        promotionsApplied: appliedPromotions.length > 0 ? JSON.stringify(appliedPromotions) : null,
         paymentMethod,
         paymentStatus: 'UNPAID',
         paymentToken: payment?.tokenHash ?? null,
@@ -691,6 +730,8 @@ export async function placeOrderFromCart(
       deliveryFee: zone?.fee ?? undefined,
       couponCode: couponPreview?.code ?? undefined,
       discountAmount: couponPreview?.discount ?? undefined,
+      promotionDiscount: promotionDiscount > 0 ? promotionDiscount : undefined,
+      promotions: appliedPromotions.length > 0 ? appliedPromotions.map((p) => p.name) : undefined,
       paymentMethod,
     },
   });
@@ -706,6 +747,8 @@ export async function placeOrderFromCart(
     deliveryZoneName: zone?.name ?? null,
     couponCode: couponPreview?.code ?? null,
     discountAmount: couponPreview?.discount ?? 0,
+    promotionDiscount,
+    promotions: appliedPromotions,
     branchName: branch?.name ?? null,
     paymentMethod,
     paymentToken: payment?.raw ?? null,
@@ -760,6 +803,7 @@ export async function listShopOrders(
         deliveryZoneName: true,
         discountAmount: true,
         couponCode: true,
+        promotionDiscount: true, // Task 57 — storewide promo savings snapshot
         createdAt: true,
         customerId: true,
         paymentMethod: true,
@@ -804,6 +848,8 @@ export async function getShopOrder(orgId: string, id: string) {
       deliveryZoneName: true,
       discountAmount: true,
       couponCode: true,
+      promotionDiscount: true, // Task 57 — storewide promo savings snapshot
+      promotionsApplied: true,
       cancelReason: true,
       paymentMethod: true,
       paymentStatus: true,

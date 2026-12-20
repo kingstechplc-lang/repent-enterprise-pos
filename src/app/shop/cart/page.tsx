@@ -124,6 +124,18 @@ export default async function ShopCartPage() {
                         <p className="text-xs text-slate-500">
                           {formatMoney(line.unitPrice, symbol)} per {line.unit || 'unit'}
                         </p>
+                        {/* Task 57 — live promotion chip: the server-computed
+                            saving on this line, or the honest "add N more"
+                            hint when the promo's minQty is not yet met. */}
+                        {line.available && line.promoDiscount != null && line.promoDiscount > 0 && line.promoName ? (
+                          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                            🏷️ {line.promoName} — saves {formatMoney(line.promoDiscount, symbol)}
+                          </p>
+                        ) : line.available && line.promoName && line.promoMinQty ? (
+                          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2.5 py-1 text-[11px] font-semibold text-gold-800 ring-1 ring-gold-200">
+                            🏷️ Add {line.promoMinQty - line.quantity} more for {line.promoName}
+                          </p>
+                        ) : null}
                       </div>
                       {line.available ? (
                         <p className="whitespace-nowrap text-sm font-bold tabular-nums text-emerald-700">
@@ -169,11 +181,24 @@ export default async function ShopCartPage() {
                     </dt>
                     <dd className="font-semibold tabular-nums text-[#0F1D3A]">{formatMoney(cart.itemsTotal, symbol)}</dd>
                   </div>
+                  {/* Task 57 — live storewide-promotion savings (server-computed;
+                      placement re-validates and snapshots them on the order). */}
+                  {cart.promotions.map((p) => (
+                    <div key={p.name} className="flex items-center justify-between">
+                      <dt className="min-w-0 truncate text-emerald-700">🏷️ {p.name}</dt>
+                      <dd className="font-semibold tabular-nums text-emerald-700">−{formatMoney(p.discount, symbol)}</dd>
+                    </div>
+                  ))}
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <dt>Delivery</dt>
                     <dd className="font-medium">{deliveryLabel}</dd>
                   </div>
                 </dl>
+                {cart.promotionDiscount > 0 ? (
+                  <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
+                    You save {formatMoney(cart.promotionDiscount, symbol)} in promotions at checkout — applied automatically.
+                  </p>
+                ) : null}
                 {cart.unavailableCount > 0 ? (
                   <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                     {cart.unavailableCount} item{cart.unavailableCount === 1 ? '' : 's'} in your cart cannot be ordered

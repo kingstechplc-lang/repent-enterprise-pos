@@ -71,20 +71,34 @@ type OrderForSms = {
   branchName: string | null;
   couponCode: string | null;
   discountAmount: number;
+  promotionDiscount: number; // Task 57 — storewide promo savings snapshot
+  promotionsApplied: string | null; // Task 57 — JSON snapshot for the promo names
 };
 
 function buildMessage(orgName: string, kind: CustomerSmsEvent, o: OrderForSms, symbol: string): string {
   // Stage 6/7: every amount a customer sees is the PAYABLE total — items
-  // plus the snapshotted delivery-fee, minus the snapshotted coupon discount.
+  // plus the snapshotted delivery-fee, minus the snapshotted coupon discount
+  // and the Task 57 storewide-promotion savings (shopOrderTotal's math).
   const fee = Math.max(0, Math.round(o.deliveryFee || 0));
   const discount = Math.max(0, Math.round(o.discountAmount || 0));
-  const total = `${symbol} ${((o.itemsTotal + fee - discount) / 100).toFixed(2)}`;
+  const promo = Math.max(0, Math.round(o.promotionDiscount || 0));
+  const total = `${symbol} ${((o.itemsTotal + fee - discount - promo) / 100).toFixed(2)}`;
   const feeNote = fee > 0 ? ` (incl. ${symbol} ${(fee / 100).toFixed(2)} delivery)` : '';
   const discountNote = o.couponCode && discount > 0 ? ` Coupon ${o.couponCode} saved you ${symbol} ${(discount / 100).toFixed(2)}.` : '';
+  const promoNames = (() => {
+    try {
+      const parsed = o.promotionsApplied ? JSON.parse(o.promotionsApplied) : [];
+      if (!Array.isArray(parsed)) return [];
+      return [...new Set(parsed.filter((p) => p && typeof p.name === 'string').map((p) => p.name))];
+    } catch {
+      return [];
+    }
+  })();
+  const promoNote = promo > 0 ? ` Promotions (${promoNames.join(', ') || 'storewide offers'}) saved you ${symbol} ${(promo / 100).toFixed(2)}.` : '';
   const n = o.number;
   switch (kind) {
     case 'PLACED':
-      return `${orgName}: Order ${n} received — ${total}${feeNote}.${discountNote} We will call you shortly to confirm. Thank you!`;
+      return `${orgName}: Order ${n} received — ${total}${feeNote}.${discountNote}${promoNote} We will call you shortly to confirm. Thank you!`;
     case 'CONFIRMED':
       return o.fulfilment === 'DELIVERY'
         ? `${orgName}: Order ${n} (${total}) is confirmed for delivery${o.deliveryZoneName ? ` to ${o.deliveryZoneName}` : ''}. We will call you to arrange delivery to your address.`
@@ -117,6 +131,7 @@ export async function sendOrderSmsByOrderId(orgId: string, orderId: string, kind
           number: true, customerPhone: true, fulfilment: true, address: true,
           itemsTotal: true, deliveryFee: true, deliveryZoneName: true, cancelReason: true,
           couponCode: true, discountAmount: true,
+          promotionDiscount: true, promotionsApplied: true,
           branch: { select: { name: true } },
         },
       }),
@@ -139,6 +154,8 @@ export async function sendOrderSmsByOrderId(orgId: string, orderId: string, kind
         branchName: row.branch?.name ?? null,
         couponCode: row.couponCode,
         discountAmount: row.discountAmount,
+        promotionDiscount: row.promotionDiscount,
+        promotionsApplied: row.promotionsApplied,
       },
       org?.currencySymbol || 'GH₵',
     );

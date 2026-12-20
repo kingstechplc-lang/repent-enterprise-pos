@@ -45,6 +45,10 @@ export type CartLineLite = {
   quantity: number;
   lineTotal: number;
   available: boolean;
+  // Task 57 — live storewide-promotion preview (product lines only):
+  promoDiscount?: number; // pesewas saved on this line (minQty met)
+  promoName?: string | null; // the winning promotion's name (or the hinted one)
+  promoMinQty?: number | null; // set when the promo needs MORE qty to unlock
 };
 
 export function ProductGallery({ images, name }: { images: string[]; name: string }) {
@@ -136,6 +140,9 @@ export type CartSummary = {
   itemCount: number;
   itemsTotal: number;
   unavailableCount: number;
+  // Task 57 — applied storewide promotion savings (aggregated per promo):
+  promotionDiscount: number;
+  promotions: { name: string; discount: number }[];
 };
 
 /** Dispatched by every successful cart mutation (add/update/remove) so the
@@ -358,6 +365,8 @@ export function PlaceOrderForm({
   symbol,
   itemsTotalLabel,
   itemsTotalMinor,
+  promotions,
+  promotionDiscount,
   account,
   branches,
   zones,
@@ -369,6 +378,10 @@ export function PlaceOrderForm({
   symbol: string;
   itemsTotalLabel: string;
   itemsTotalMinor: number;
+  /** Task 57 — live storewide-promotion savings on the cart (server-computed;
+   *  placement re-validates and snapshots them on the order). */
+  promotions: { name: string; discount: number }[];
+  promotionDiscount: number;
   account: { name: string; email: string; phone: string | null } | null;
   branches: CheckoutBranch[];
   zones: CheckoutZone[];
@@ -481,14 +494,16 @@ export function PlaceOrderForm({
 
   // Stage 6: the live delivery-fee preview (convenience only — the server
   // re-validates the zone and snapshots its rate at placement). Stage 7:
-  // the applied coupon preview folds into the same live total.
+  // the applied coupon preview folds into the same live total. Task 57: the
+  // storewide-promotion savings fold in too (server-recomputed at placement).
   const selectedZone =
     fulfilment === 'DELIVERY' && zones.length > 0 ? zones.find((z) => z.id === zoneId) ?? null : null;
   const totalMinor = Math.max(
     0,
-    itemsTotalMinor + (selectedZone?.fee ?? 0) - (appliedCoupon?.discount ?? 0)
+    itemsTotalMinor + (selectedZone?.fee ?? 0) - (appliedCoupon?.discount ?? 0) - promotionDiscount
   );
-  const totalLabel = selectedZone || appliedCoupon ? formatMoney(totalMinor, symbol) : itemsTotalLabel;
+  const totalLabel =
+    selectedZone || appliedCoupon || promotionDiscount > 0 ? formatMoney(totalMinor, symbol) : itemsTotalLabel;
 
   return (
     <form
@@ -866,6 +881,14 @@ export function PlaceOrderForm({
           <span className="text-slate-300">Items total ({symbol})</span>
           <span className="font-bold tabular-nums">{itemsTotalLabel}</span>
         </div>
+        {/* Task 57 — the live storewide-promotion savings folded into the
+            payable preview (server-computed; placement snapshots them). */}
+        {promotions.map((p) => (
+          <div key={p.name} className="flex items-center justify-between text-sm">
+            <span className="min-w-0 truncate text-emerald-400">🏷️ {p.name}</span>
+            <span className="shrink-0 font-bold tabular-nums text-emerald-400">−{formatMoney(p.discount, symbol)}</span>
+          </div>
+        ))}
         {selectedZone ? (
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-300">Delivery — {selectedZone.name}</span>
@@ -878,7 +901,7 @@ export function PlaceOrderForm({
             <span className="font-bold tabular-nums text-emerald-400">−{formatMoney(appliedCoupon.discount, symbol)}</span>
           </div>
         ) : null}
-        {selectedZone || appliedCoupon ? (
+        {selectedZone || appliedCoupon || promotionDiscount > 0 ? (
           <div className="flex items-center justify-between border-t border-white/15 pt-2 text-sm font-bold">
             <span>Total ({symbol})</span>
             <span className="tabular-nums text-emerald-400">{totalLabel}</span>

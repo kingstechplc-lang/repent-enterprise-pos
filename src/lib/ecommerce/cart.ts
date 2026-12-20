@@ -23,12 +23,20 @@
 //   - Product line prices are flash-aware: a LIVE sale price (that genuinely
 //     beats the regular effective price) prices the line — recomputed on every
 //     read, snapshotted at placement like every other storefront price.
+// Task 57 — PRODUCTS PROMOTIONS: the owner's storewide promotions (Marketing →
+//   Promotions) are previewed live on product lines — the BEST promo per line
+//   wins with minQty honored, exactly the math POS checkout uses (and exactly
+//   what placement snapshots). Flash-priced lines are excluded (the flash
+//   price already carries the discount — no stacking) and so are bundle
+//   lines (bundles are already deals). Lines below a promo's minQty carry a
+//   hint (name + needed qty) so the UI can say "add 1 more to unlock …".
 import { randomBytes } from 'crypto';
 import { cookies } from 'next/headers';
 import type { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 import { flashPriceMap } from './catalog';
+import { applicablePromotions, loadStorewidePromotionEngine, promotionLineDiscount } from './promotions';
 import { bundleCartSlug, bundleSlugFromCartSlug, evaluateBundleLine, isBundleCartSlug, bundleStockFlags } from './bundles';
 
 export const CART_COOKIE = 'shop_cart';
@@ -75,6 +83,10 @@ export type CartLine = {
   quantity: number;
   lineTotal: number; // unitPrice * quantity
   available: boolean; // still published + active + in stock (bundles: ALL components)
+  // Task 57 — live promotion preview (product lines only):
+  promoDiscount?: number; // pesewas the customer saves on this line (minQty met)
+  promoName?: string | null; // the winning promotion's name
+  promoMinQty?: number | null; // an APPLICABLE promo whose minQty is NOT yet met (hint)
 };
 
 export type PublicCart = {
@@ -82,9 +94,12 @@ export type PublicCart = {
   itemCount: number; // sum of quantities
   itemsTotal: number; // integer pesewas — ONLY still-purchasable lines
   unavailableCount: number; // lines flagged available:false
+  // Task 57 — storewide promotion savings preview (aggregated by promo name):
+  promotionDiscount: number; // pesewas — sum of applied line promo discounts
+  promotions: { name: string; discount: number }[];
 };
 
-const EMPTY_CART: PublicCart = { lines: [], itemCount: 0, itemsTotal: 0, unavailableCount: 0 };
+const EMPTY_CART: PublicCart = { lines: [], itemCount: 0, itemsTotal: 0, unavailableCount: 0, promotionDiscount: 0, promotions: [] };
 
 /** Find the live cart row for a token (org-checked), or null. */
 async function findCart(orgId: string, token: string) {
@@ -115,6 +130,7 @@ async function projectCart(orgId: string, cartId: string): Promise<PublicCart> {
           imageUrl: true,
           isActive: true,
           trackStock: true,
+          categoryId: true, // Task 57 — promotion scope matching (subtree-aware)
           ecommerceSettings: { select: { published: true, slug: true, onlinePriceOverride: true } },
         },
       },
@@ -154,6 +170,9 @@ async function projectCart(orgId: string, cartId: string): Promise<PublicCart> {
   ];
   const stock = await bundleStockFlags(allProductIds);
   const flash = await flashPriceMap(orgId, rows.filter((r) => r.product).map((r) => r.product!.id));
+  // Task 57 — one engine load covers every line (storewide live promos +
+  // category closures). Cheap: one promos read + one categories read.
+  const promoEngine = await loadStorewidePromotionEngine(orgId);
 
   const lines: CartLine[] = [];
   for (const r of rows) {
@@ -216,7 +235,42 @@ async function projectCart(orgId: string, cartId: string): Promise<PublicCart> {
     // the regular effective price wins (same rule as the catalogue).
     const regular = settings.onlinePriceOverride ?? p.retailPrice;
     const f = flash.get(p.id);
-    const unitPrice = f && f.salePrice < regular ? f.salePrice : regular;
+    const flashed = !!(f && f.salePrice < regular);
+    const unitPrice = flashed ? f!.salePrice : regular;
+    // Task 57 — live promotion preview (product lines only): the best
+    // storewide promo for this line, minQty honored, EXACTLY the math
+    // placement snapshots. Flash-priced lines are excluded (no stacking).
+    let promoDiscount: number | undefined;
+    let promoName: string | null | undefined;
+    let promoMinQty: number | null | undefined;
+    if (promoEngine.promos.length > 0 && !flashed) {
+      const applicable = applicablePromotions(promoEngine, { id: p.id, categoryId: p.categoryId });
+      if (applicable.length > 0) {
+        const best = promotionLineDiscount(applicable, r.quantity, unitPrice);
+        if (best && best.discount > 0) {
+          promoDiscount = best.discount;
+          promoName = best.name;
+        } else {
+          // No promo applied at this qty — but if one WOULD apply at a higher
+          // qty, hint the customer with the cheapest unlock (best potential).
+          let hint: { name: string; minQty: number; potential: number } | null = null;
+          for (const pr of applicable) {
+            if (r.quantity >= (pr.minQty ?? 1)) continue;
+            const potential =
+              pr.type === 'PERCENT'
+                ? Math.round((unitPrice * pr.minQty * pr.value) / 10000)
+                : pr.value * pr.minQty;
+            if (potential > 0 && (!hint || potential > hint.potential)) {
+              hint = { name: pr.name, minQty: pr.minQty, potential };
+            }
+          }
+          if (hint) {
+            promoName = hint.name;
+            promoMinQty = hint.minQty;
+          }
+        }
+      }
+    }
     lines.push({
       kind: 'product',
       slug: settings.slug,
@@ -228,15 +282,26 @@ async function projectCart(orgId: string, cartId: string): Promise<PublicCart> {
       quantity: r.quantity,
       lineTotal: unitPrice * r.quantity,
       available: inStock,
+      ...(promoDiscount !== undefined ? { promoDiscount, promoName } : promoName !== undefined ? { promoName, promoMinQty } : {}),
     });
   }
 
   const purchasable = lines.filter((l) => l.available);
+  // Task 57 — aggregate the applied promotion savings per promo name for the
+  // cart + checkout summaries (the discount itself lives on each line).
+  const promoTotals = new Map<string, number>();
+  for (const l of purchasable) {
+    if (l.promoDiscount && l.promoDiscount > 0 && l.promoName) {
+      promoTotals.set(l.promoName, (promoTotals.get(l.promoName) ?? 0) + l.promoDiscount);
+    }
+  }
   return {
     lines,
     itemCount: purchasable.reduce((n, l) => n + l.quantity, 0),
     itemsTotal: purchasable.reduce((n, l) => n + l.lineTotal, 0),
     unavailableCount: lines.length - purchasable.length,
+    promotionDiscount: [...promoTotals.values()].reduce((n, d) => n + d, 0),
+    promotions: [...promoTotals.entries()].map(([name, discount]) => ({ name, discount })),
   };
 }
 

@@ -24,6 +24,7 @@ import {
   shopSeoBase,
 } from '@/lib/ecommerce/catalog';
 import { productReviewsForSlug } from '@/lib/ecommerce/reviews';
+import { promotionsForProductBySlug, promotionMinQtyText, promotionValueText } from '@/lib/ecommerce/promotions';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { formatMoney } from '@/lib/money';
 import {
@@ -102,6 +103,14 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
   // is not — then there is no browse link, just the plain name.
   const productCategory = product.categoryId ? categories.find((c) => c.id === product.categoryId) ?? null : null;
   const cartCount = await shopCartCount(org.id);
+
+  // Task 57 — the live storewide promotions applying to THIS product (the
+  // same engine checkout uses — the badge is never aspirational). A flashed
+  // product shows its flash chip instead: the sale price already carries the
+  // discount and promotions never stack on it.
+  const productPromotions = !product.flashEndsAt
+    ? (await promotionsForProductBySlug(org.id, slug).catch(() => [])) ?? []
+    : [];
 
   // Stage 7 — REVIEWS (admin master switch, OFF by default). Signed-in state
   // feeds the form island; the section renders only when reviews are on.
@@ -184,6 +193,23 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
               <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
                 ⚡ {product.flashSaleName || 'Flash Sale'} ends in <FlashCountdown endsAt={product.flashEndsAt} />
               </p>
+            ) : null}
+
+            {/* Task 57 — live promotion badges: the real offers covering this
+                product right now (storewide only), with their true value +
+                min-qty rule. Applied automatically at checkout. */}
+            {productPromotions.length > 0 ? (
+              <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                {productPromotions.map((p) => (
+                  <li
+                    key={p.id}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200"
+                  >
+                    🏷️ {p.name} — {promotionValueText(p, symbol)} off
+                    {p.minQty > 1 ? ` ${promotionMinQtyText(p.minQty)}` : ''}
+                  </li>
+                ))}
+              </ul>
             ) : null}
 
             {/* Stage 3 conversion: add-to-cart (order-intent path). */}

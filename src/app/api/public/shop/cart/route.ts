@@ -66,7 +66,7 @@ export const GET = route({ public: true }, async (ctx) => {
   }
   const { org, enabled } = await cartContext();
   if (!enabled) {
-    return jsonOk({ cart: { lines: [], itemCount: 0, itemsTotal: 0, unavailableCount: 0 } satisfies PublicCart });
+    return jsonOk({ cart: { lines: [], itemCount: 0, itemsTotal: 0, unavailableCount: 0, promotionDiscount: 0, promotions: [] } satisfies PublicCart });
   }
   const token = cartTokenFromRequest(ctx.req);
   return jsonOk({ cart: await getCartByToken(org.id, token) });

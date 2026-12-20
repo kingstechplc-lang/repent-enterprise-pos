@@ -15,7 +15,7 @@
 import { db } from '@/lib/db';
 import { shopOrderTotal } from '@/lib/ecommerce/payments';
 
-const TOTAL_SELECT = { itemsTotal: true, deliveryFee: true, discountAmount: true, status: true } as const;
+const TOTAL_SELECT = { itemsTotal: true, deliveryFee: true, discountAmount: true, promotionDiscount: true, status: true } as const;
 
 export type EcommerceAnalytics = {
   totals: {

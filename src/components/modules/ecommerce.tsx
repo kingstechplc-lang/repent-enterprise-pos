@@ -115,6 +115,7 @@ type ShopOrderRow = {
   deliveryZoneName: string | null;
   discountAmount: number; // Stage 7 coupon snapshot — 0 = none
   couponCode: string | null; // Stage 7 snapshot — the applied code, if any
+  promotionDiscount: number; // Task 57 — storewide promo savings snapshot (0 = none)
   itemCount: number;
   createdAt: string;
   customerId: string | null;
@@ -148,6 +149,8 @@ type ShopOrderDetail = {
   deliveryZoneName: string | null;
   discountAmount: number; // Stage 7 coupon snapshot
   couponCode: string | null; // Stage 7 snapshot
+  promotionDiscount: number; // Task 57 — storewide promo savings snapshot
+  promotionsApplied: string | null; // Task 57 — JSON snapshot [{name, line, discount}]
   itemCount: number;
   cancelReason: string | null;
   paymentMethod: string;
@@ -1295,10 +1298,13 @@ function OrdersPanel({ canManage }: { canManage: boolean }) {
       header: 'Total',
       render: (o) => (
         <span className="inline-flex flex-col items-start">
-          <Money minor={Math.max(0, o.itemsTotal + (o.deliveryFee ?? 0) - (o.discountAmount ?? 0))} />
+          <Money minor={Math.max(0, o.itemsTotal + (o.deliveryFee ?? 0) - (o.discountAmount ?? 0) - (o.promotionDiscount ?? 0))} />
+          {o.promotionDiscount > 0 ? (
+            <span className="text-[10px] font-semibold text-emerald-700">promo −<Money minor={o.promotionDiscount} /></span>
+          ) : null}
           {o.discountAmount > 0 ? (
             <span className="text-[10px] font-semibold text-emerald-700">{o.couponCode} −<Money minor={o.discountAmount} /></span>
-          ) : o.deliveryFee > 0 ? (
+          ) : o.deliveryFee > 0 && o.promotionDiscount === 0 ? (
             <span className="text-[10px] font-semibold text-muted-foreground">incl. delivery</span>
           ) : null}
         </span>
@@ -1512,14 +1518,24 @@ function OrderDetailDialog({
     const o = order;
     const e = escapeHtml;
     const m = (n: number) => formatMoney(n, o.org?.currencySymbol || 'GH₵');
-    const total = Math.max(0, o.itemsTotal + o.deliveryFee - o.discountAmount);
+    const total = Math.max(0, o.itemsTotal + o.deliveryFee - o.discountAmount - (o.promotionDiscount ?? 0));
     const itemRows = o.items.map((it) => `
       <tr><td style="padding:7px 8px;border-bottom:1px solid #e5e7eb">${e(it.name)}</td>
       <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${m(it.unitPrice)}</td>
       <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${it.quantity}</td>
       <td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:600">${m(it.lineTotal)}</td></tr>`).join('');
+    const promoNames = (() => {
+      try {
+        const parsed = o.promotionsApplied ? JSON.parse(o.promotionsApplied) : [];
+        if (!Array.isArray(parsed)) return [];
+        return [...new Set(parsed.filter((p) => p && typeof p.name === 'string').map((p) => p.name))];
+      } catch {
+        return [];
+      }
+    })();
     const totals = [
       ['Items total', m(o.itemsTotal)],
+      ...(o.promotionDiscount > 0 ? [[`Promotions${promoNames.length ? ` — ${e(promoNames.join(', '))}` : ''}`, `&minus;${m(o.promotionDiscount)}`]] : []),
       ...(o.discountAmount > 0 ? [[`Coupon${o.couponCode ? ` — ${e(o.couponCode)}` : ''}`, `&minus;${m(o.discountAmount)}`]] : []),
       ...(o.deliveryFee > 0 ? [[`Delivery${o.deliveryZoneName ? ` — ${e(o.deliveryZoneName)}` : ''}`, m(o.deliveryFee)]] : []),
       ['Total', m(total)],
@@ -1881,6 +1897,22 @@ function OrderDetailDialog({
                     </td>
                     <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-700"><Money minor={order.itemsTotal} /></td>
                   </tr>
+                  {order.promotionDiscount > 0 ? (
+                    <tr className="border-t">
+                      <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Promotions{(() => {
+                          try {
+                            const parsed = order.promotionsApplied ? JSON.parse(order.promotionsApplied) : [];
+                            const names = Array.isArray(parsed) ? [...new Set(parsed.filter((p: any) => p && typeof p.name === 'string').map((p: any) => p.name))] : [];
+                            return names.length ? ` — ${names.join(', ')}` : '';
+                          } catch {
+                            return '';
+                          }
+                        })()}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">−<Money minor={order.promotionDiscount} /></td>
+                    </tr>
+                  ) : null}
                   {order.discountAmount > 0 ? (
                     <tr className="border-t">
                       <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1889,7 +1921,7 @@ function OrderDetailDialog({
                       <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">−<Money minor={order.discountAmount} /></td>
                     </tr>
                   ) : null}
-                  {order.deliveryFee > 0 || order.discountAmount > 0 ? (
+                  {order.deliveryFee > 0 || order.discountAmount > 0 || order.promotionDiscount > 0 ? (
                     <>
                       {order.deliveryFee > 0 ? (
                         <tr className="border-t">

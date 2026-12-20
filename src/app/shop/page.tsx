@@ -28,6 +28,12 @@ import {
   type PublicProductSort,
 } from '@/lib/ecommerce/catalog';
 import { listPublicBundles } from '@/lib/ecommerce/bundles';
+import {
+  listStorefrontPromotions,
+  promotionMinQtyText,
+  promotionValueText,
+  type StorefrontPromotion,
+} from '@/lib/ecommerce/promotions';
 import { getShopHomeContent } from '@/lib/ecommerce/home-content';
 import { formatMoney } from '@/lib/money';
 import { db } from '@/lib/db';
@@ -96,7 +102,7 @@ export default async function ShopHomePage({
   const sort = (SORTS.includes(rawSort as PublicProductSort) ? rawSort : 'featured') as PublicProductSort;
   const page = Math.max(1, Math.min(1000, parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
 
-  const [categories, featured, products, home, zoneFees, topPicks, flash, bundles] = await Promise.all([
+  const [categories, featured, products, home, zoneFees, topPicks, flash, bundles, promotions] = await Promise.all([
     listPublicCategories(org.id),
     listPublicProducts(org.id, { page: 1, pageSize: 8, featured: true, sort: 'featured' }),
     listPublicProducts(org.id, { page, pageSize: PAGE_SIZE, sort }),
@@ -117,6 +123,10 @@ export default async function ShopHomePage({
     // Task 56 — SAVINGS BUNDLES: the published multi-item deals. A broken
     // read hides the rail, never the page.
     listPublicBundles(org.id, { limit: 8 }).catch(() => []),
+    // Task 57 — PRODUCTS PROMOTIONS: the owner's live storewide promotions
+    // (Marketing → Promotions). A broken read hides the section, never the
+    // page. Hidden entirely when there is nothing real + linkable to show.
+    listStorefrontPromotions(org.id, { limit: 6 }).catch(() => [] as StorefrontPromotion[]),
   ]);
 
   const cartCount = await shopCartCount(org.id);
@@ -322,6 +332,103 @@ export default async function ShopHomePage({
                 </FeaturedRail>
               </div>
             </div>
+          </section>
+        ) : null}
+
+        {/* Task 57 — PRODUCTS PROMOTIONS section: the owner's live STOREWIDE
+            promotions (Marketing → Promotions), each linking to the exact
+            product / category it covers. Real offers only — every card carries
+            the promotion's true value (PERCENT % or a fixed GH₵ amount), its
+            min-qty rule and its live end date; nothing expired, nothing
+            branch-specific (the online shop honors storewide promos). The
+            discount is applied automatically at checkout — same math as POS. */}
+        {promotions.length > 0 ? (
+          <section aria-labelledby="promotions-heading" className="mb-10 first:mt-0">
+            <Reveal>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                <div>
+                  <h2 id="promotions-heading" className="text-lg font-extrabold uppercase tracking-wide sm:text-xl">
+                    🏷️ Promotions
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Real offers, applied automatically when you check out{promotions.some((p) => p.minQty > 1) ? ' — quantity offers unlock at the required quantity' : ''}.
+                  </p>
+                </div>
+              </div>
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {promotions.map((p) => {
+                  const href =
+                    p.target.kind === 'product'
+                      ? `${prefix}/p/${p.target.slug}`
+                      : p.target.kind === 'category'
+                        ? `${prefix}/c/${p.target.slug}`
+                        : `${prefix}/#catalogue`;
+                  const minQty = promotionMinQtyText(p.minQty);
+                  const endsAt = p.endsAt
+                    ? new Date(p.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+                    : null;
+                  return (
+                    <li key={p.id} className="min-w-0">
+                      <Link
+                        href={href}
+                        className="group relative flex h-full flex-col gap-2 overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-gold-50 p-4 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-3 top-3 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-extrabold text-white shadow-sm"
+                        >
+                          {promotionValueText(p, symbol)} OFF
+                        </span>
+                        {p.target.kind === 'product' && p.target.imageUrl ? (
+                          <img
+                            src={p.target.imageUrl}
+                            alt=""
+                            loading="lazy"
+                            className="h-16 w-16 rounded-xl border border-slate-200 bg-white object-cover"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-200 text-sm text-gold-900 shadow-sm"
+                          >
+                            %
+                          </span>
+                        )}
+                        <span className="min-w-0 pr-14">
+                          <span className="block truncate text-sm font-extrabold text-[#0F1D3A] group-hover:text-emerald-800">
+                            {p.name}
+                          </span>
+                          <span className="block truncate text-[11px] font-semibold text-emerald-700">
+                            {p.target.kind === 'product' ? `${formatMoney(p.target.price, symbol)}${p.target.unit ? ` / ${p.target.unit}` : ''}` : p.scopeNote}
+                          </span>
+                        </span>
+                        {p.description ? (
+                          <span className="line-clamp-2 text-[11px] leading-relaxed text-slate-500">{p.description}</span>
+                        ) : null}
+                        <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold text-slate-500">
+                          {minQty ? (
+                            <span className="rounded-full bg-white px-2 py-0.5 ring-1 ring-emerald-200">{minQty}</span>
+                          ) : null}
+                          {p.endsAt ? (
+                            <span className="rounded-full bg-white px-2 py-0.5 ring-1 ring-slate-200">
+                              Ends {endsAt}
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-white px-2 py-0.5 ring-1 ring-slate-200">Limited-time offer</span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-emerald-700 opacity-0 transition group-hover:opacity-100">
+                            Shop it
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="h-3 w-3">
+                              <path d="M5 12h14m-6-6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Reveal>
           </section>
         ) : null}
 

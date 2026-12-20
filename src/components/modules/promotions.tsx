@@ -344,7 +344,12 @@ function PromotionsTab() {
         {p.startsAt ? formatDate(p.startsAt, false) : '—'} → {p.endsAt ? formatDate(p.endsAt, false) : 'no end'}
       </span>
     ) },
-    { key: 'branch', header: 'Branch', className: 'hidden lg:table-cell', render: (p) => p.branchName ?? <span className="text-muted-foreground">All branches</span> },
+    { key: 'branch', header: 'Branch', className: 'hidden lg:table-cell', render: (p) => (
+      <span className="flex flex-wrap items-center gap-1 text-sm">
+        {p.branchName ?? <span className="text-muted-foreground">All branches</span>}
+        {!p.branchId ? <Badge2 tone="sky">online shop</Badge2> : null}
+      </span>
+    ) },
     { key: 'status', header: 'Status', render: (p) => (
       <div className="flex items-center gap-1.5 flex-wrap">
         {p.isActive ? <Badge2 tone="green">active</Badge2> : <Badge2 tone="slate">inactive</Badge2>}
@@ -709,6 +714,14 @@ export default function PromotionsModule() {
         title="Promotions & Bundles"
         description="Discounts and product kits applied automatically at the point of sale."
       />
+      {/* Task 57 — the online shop honors these promotions: active STOREWIDE
+          ones (no branch) also show in the shop's Promotions section and apply
+          automatically at online checkout with the same best-per-line math. */}
+      <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-[13px] leading-relaxed text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <span className="font-bold">Online shop:</span> active storewide promotions (no branch selected) also appear
+        in the online shop's <span className="font-semibold">Promotions</span> section and are applied automatically
+        at online checkout — the same best-per-line math as the POS. Branch-specific promotions stay in-store only.
+      </div>
       <Tabs defaultValue="promotions">
         <TabsList className="mb-3">
           <TabsTrigger value="promotions"><Gift className="h-4 w-4 mr-1.5" />Promotions</TabsTrigger>

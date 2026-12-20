@@ -143,6 +143,8 @@ export default async function ShopCheckoutPage({
                 symbol={symbol}
                 itemsTotalLabel={formatMoney(cart.itemsTotal, symbol)}
                 itemsTotalMinor={cart.itemsTotal}
+                promotions={cart.promotions}
+                promotionDiscount={cart.promotionDiscount}
                 account={customer ? { name: customer.name, email: customer.email, phone: customer.phone } : null}
                 branches={branches}
                 zones={zones}
@@ -168,6 +170,9 @@ export default async function ShopCheckoutPage({
                         <span className="block truncate font-medium">{line.name}</span>
                         <span className="block text-xs text-slate-500">
                           {line.available ? `× ${line.quantity}` : 'unavailable'}
+                          {line.available && line.promoDiscount != null && line.promoDiscount > 0 && line.promoName
+                            ? ` · 🏷️ saves ${formatMoney(line.promoDiscount, symbol)}`
+                            : ''}
                         </span>
                       </span>
                       <span className={`whitespace-nowrap tabular-nums ${line.available ? 'font-semibold text-[#0F1D3A]' : 'text-slate-400'}`}>
@@ -180,6 +185,19 @@ export default async function ShopCheckoutPage({
                   <span>Items total</span>
                   <span className="tabular-nums text-emerald-700">{formatMoney(cart.itemsTotal, symbol)}</span>
                 </div>
+                {/* Task 57 — live storewide-promotion savings (the summary
+                    form folds the same figures into the payable total). */}
+                {cart.promotions.map((p) => (
+                  <div key={p.name} className="mt-2 flex items-center justify-between text-sm">
+                    <span className="min-w-0 truncate text-emerald-700">🏷️ {p.name}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-emerald-700">−{formatMoney(p.discount, symbol)}</span>
+                  </div>
+                ))}
+                {cart.promotionDiscount > 0 ? (
+                  <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
+                    Promotions save you {formatMoney(cart.promotionDiscount, symbol)} — applied automatically when you place the order.
+                  </p>
+                ) : null}
                 {cart.unavailableCount > 0 ? (
                   <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                     {cart.unavailableCount} unavailable item{cart.unavailableCount === 1 ? '' : 's'} will not be

@@ -38,10 +38,15 @@ import { paystackConfigured } from '@/lib/paystack';
 // 0 = none; clamped so it can never push a total below zero). Every money
 // surface (Paystack attempt, SMS, notifications, account history, admin
 // queue/detail, analytics) derives from this — never re-add ad-hoc math.
-export function shopOrderTotal(o: { itemsTotal: number; deliveryFee?: number | null; discountAmount?: number | null }): number {
+export function shopOrderTotal(o: { itemsTotal: number; deliveryFee?: number | null; discountAmount?: number | null; promotionDiscount?: number | null }): number {
   return Math.max(
     0,
-    Math.round(o.itemsTotal) + Math.max(0, Math.round(o.deliveryFee ?? 0)) - Math.max(0, Math.round(o.discountAmount ?? 0))
+    Math.round(o.itemsTotal) +
+      Math.max(0, Math.round(o.deliveryFee ?? 0)) -
+      Math.max(0, Math.round(o.discountAmount ?? 0)) -
+      // Task 57 — snapshotted storewide promotion savings (0 on orders
+      // placed before the field existed).
+      Math.max(0, Math.round(o.promotionDiscount ?? 0))
   );
 }
 
@@ -72,6 +77,8 @@ export type PayableShopOrder = {
   itemsTotal: number;
   deliveryFee: number; // Stage 6 snapshot — 0 = no zone rate on this order
   discountAmount: number; // Stage 7 snapshot — 0 = no coupon applied
+  promotionDiscount: number; // Task 57 snapshot — 0 = no storewide promo applied
+  promotionsApplied: string | null; // Task 57 snapshot — JSON [{name, line, discount}]
   couponCode: string | null; // Stage 7 snapshot — the applied code, for the payment panel copy
   branchId: string | null;
   customerEmail: string | null;
@@ -90,6 +97,8 @@ const PAYABLE_SELECT = {
   itemsTotal: true,
   deliveryFee: true,
   discountAmount: true,
+  promotionDiscount: true, // Task 57 — storewide promo savings snapshot
+  promotionsApplied: true,
   couponCode: true,
   branchId: true,
   customerEmail: true,
@@ -176,9 +185,11 @@ export async function getPublicPaymentState(order: PayableShopOrder) {
       itemsTotal: order.itemsTotal,
       deliveryFee: order.deliveryFee,
       discountAmount: order.discountAmount,
+      promotionDiscount: order.promotionDiscount, // Task 57
       couponCode: order.couponCode,
       // Stage 6/7: the payable amount — items plus the snapshotted zone fee
-      // minus the snapshotted coupon discount.
+      // minus the snapshotted coupon discount and the Task 57 promotion
+      // savings (shopOrderTotal).
       total: shopOrderTotal(order),
     },
     attempt: attemptRow

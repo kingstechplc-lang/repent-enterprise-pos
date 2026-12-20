@@ -190,7 +190,7 @@ export async function listReturnRequests(
       skip: (page - 1) * take,
       select: {
         id: true, orderNumber: true, items: true, reason: true, status: true, staffNote: true, createdAt: true,
-        order: { select: { customerName: true, customerPhone: true, customerEmail: true, paymentMethod: true, itemsTotal: true, deliveryFee: true, discountAmount: true } },
+        order: { select: { customerName: true, customerPhone: true, customerEmail: true, paymentMethod: true, itemsTotal: true, deliveryFee: true, discountAmount: true, promotionDiscount: true } },
       },
     }),
     db.shopReturnRequest.count({ where }),

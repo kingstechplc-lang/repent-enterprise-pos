@@ -723,6 +723,15 @@ export function CartButton({
                             <p className="text-[11px] text-slate-500">
                               {formatMoney(line.unitPrice, symbol)} each{line.unit ? ` · per ${line.unit}` : ''}
                             </p>
+                            {line.available && line.promoDiscount != null && line.promoDiscount > 0 && line.promoName ? (
+                              <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                🏷️ {line.promoName} — saves {formatMoney(line.promoDiscount, symbol)}
+                              </p>
+                            ) : line.available && line.promoName && line.promoMinQty ? (
+                              <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-[10px] font-semibold text-gold-800 ring-1 ring-gold-200">
+                                🏷️ Add {line.promoMinQty - line.quantity} more for {line.promoName}
+                              </p>
+                            ) : null}
                             {line.available ? (
                               <div className="mt-2 flex items-center gap-2">
                                 <div className="flex items-center rounded-lg border border-slate-300 bg-white">
@@ -779,6 +788,20 @@ export function CartButton({
                   <span className="font-medium text-slate-600">Items total</span>
                   <span className="text-base font-extrabold text-[#0F1D3A]">{formatMoney(cart.itemsTotal, symbol)}</span>
                 </div>
+                {/* Task 57 — the live storewide-promotion savings on this cart
+                    (server-computed; placement re-validates + snapshots). */}
+                {cart.promotions.map((p) => (
+                  <div key={p.name} className="flex items-center justify-between text-sm">
+                    <span className="min-w-0 truncate font-medium text-emerald-700">🏷️ {p.name}</span>
+                    <span className="shrink-0 font-bold text-emerald-700">−{formatMoney(p.discount, symbol)}</span>
+                  </div>
+                ))}
+                {cart.promotionDiscount > 0 ? (
+                  <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-sm ring-1 ring-emerald-200">
+                    <span className="font-bold text-emerald-800">You save at checkout</span>
+                    <span className="font-extrabold text-emerald-800">{formatMoney(cart.promotionDiscount, symbol)}</span>
+                  </div>
+                ) : null}
                 {cart.unavailableCount > 0 ? (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-medium leading-relaxed text-amber-800 ring-1 ring-amber-200">
                     {cart.unavailableCount} item{cart.unavailableCount === 1 ? '' : 's'} in your cart can’t be ordered right now and are excluded from the total.
