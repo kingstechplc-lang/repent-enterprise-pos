@@ -226,9 +226,11 @@ export function ShopFooter({
             {org.email ? <p className="mt-1 text-xs">{org.email}</p> : null}
           </div>
 
-          {/* Shop column — real published categories with slugs. */}
+          {/* Shop column — real published categories with slugs. Labelled
+              "(footer)" so it never collides with the hero rail's identical
+              category nav above (assistive tech + tests must tell them apart). */}
           {shopLinks.length > 0 ? (
-            <nav aria-label="Shop categories">
+            <nav aria-label="Shop categories (footer)">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-400">Shop</p>
               <ul className="mt-3 space-y-1.5 text-xs">
                 {shopLinks.map((c) => (
