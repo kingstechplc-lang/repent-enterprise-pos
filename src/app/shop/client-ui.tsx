@@ -269,20 +269,22 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                     aria-hidden="true"
                     className={`shrink-0 overflow-hidden ${
                       s.emblem
-                        ? 'h-24 w-24 drop-shadow-2xl sm:h-44 sm:w-44 lg:h-56 lg:w-56'
+                        ? 'rounded-2xl bg-white/95 p-2.5 ring-1 ring-white/25 drop-shadow-2xl'
                         : 'rounded-xl bg-white/10 p-1.5 ring-1 ring-white/20 sm:rounded-2xl sm:p-2 lg:p-3'
-                    } ${s.emblem ? 'animate-float-y' : 'h-24 w-24 sm:h-44 sm:w-44 lg:h-52 lg:w-52'}`}
+                    } ${
+                      s.emblem
+                        ? 'h-24 w-24 animate-float-y sm:h-44 sm:w-44 lg:h-56 lg:w-56'
+                        : 'h-24 w-24 sm:h-44 sm:w-44 lg:h-52 lg:w-52'
+                    }`}
                   >
-                    {s.emblem ? (
-                      <img src={s.imageUrl} alt="" className={`h-full w-full object-contain ${active ? 'animate-kenburns' : ''}`} />
-                    ) : (
-                      <img
-                        src={s.imageUrl}
-                        alt=""
-                        loading="lazy"
-                        className={`h-full w-full rounded-lg bg-white object-contain sm:rounded-xl ${active ? 'animate-kenburns' : ''}`}
-                      />
-                    )}
+                    <img
+                      src={s.imageUrl}
+                      alt=""
+                      loading="lazy"
+                      className={`h-full w-full object-contain ${
+                        s.emblem ? '' : 'bg-white sm:rounded-xl ' + (active ? 'animate-kenburns' : '')
+                      }`}
+                    />
                   </div>
                 ) : null}
               </div>
