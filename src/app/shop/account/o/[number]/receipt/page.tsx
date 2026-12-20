@@ -178,7 +178,11 @@ export default async function CustomerReceiptPage({
                   <span className="tabular-nums text-emerald-700">{formatMoney(shopOrderTotal(order), symbol)}</span>
                 </div>
                 <div className="pt-1.5">
-                  {order.paymentMethod === 'PAYSTACK' ? (
+                  {order.status === 'CANCELLED' ? (
+                    <p className="text-xs font-semibold text-rose-700">
+                      This order was cancelled — nothing is owed and nothing will be delivered.
+                    </p>
+                  ) : order.paymentMethod === 'PAYSTACK' ? (
                     order.paymentStatus === 'PAID' ? (
                       <p className="text-xs font-semibold text-emerald-700">
                         Paid online{order.paidAt ? ` — ${new Date(order.paidAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} · verified
