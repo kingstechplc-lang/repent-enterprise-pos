@@ -1039,7 +1039,7 @@ export default function ReportsModule() {
       {/* Controls */}
       <Card className="mb-4">
         <CardContent className="p-4 space-y-3">
-          <div className="grid gap-3 md:grid-cols-5">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <div className="md:col-span-1">
               <Label htmlFor="report-type" className="text-xs">Report</Label>
               <Select value={report} onValueChange={setReport}>
@@ -1109,7 +1109,7 @@ export default function ReportsModule() {
               </div>
             ) : <div className="hidden md:block" />}
 
-            <div className="flex items-end gap-2">
+            <div className="flex flex-wrap items-end gap-2 min-w-0">
               <Button onClick={() => void run(1)} disabled={loading} className="flex-1">
                 <Play className="h-4 w-4 mr-1" />{loading ? 'Running…' : 'Run report'}
               </Button>
