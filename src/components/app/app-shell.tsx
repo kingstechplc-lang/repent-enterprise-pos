@@ -389,6 +389,9 @@ export function AppShell() {
       {/* Paystack hosted-checkout return dialog (server-verified result) */}
       {hasPayref && <GatewayReturn />}
 
+      {/* Task 65 — self-service password change (account menu) */}
+      <ChangePasswordDialog open={pwDialogOpen} onOpenChange={setPwDialogOpen} />
+
       {/* Footer — pinned to the bottom of the viewport on desktop; natural bottom on mobile */}
       <footer className="mt-auto shrink-0 border-t border-navy-900 bg-navy-950">
         <div className="px-4 py-3 text-center text-xs text-navy-200">
