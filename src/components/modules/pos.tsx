@@ -631,13 +631,23 @@ export default function POSModule() {
     }
   }
 
+  // Task 65 — set when the cashier is offline and chose to sell WITHOUT a
+  // register session (register sessions are server state and cannot be opened
+  // offline); queued cash sales then carry a null register session.
+  const [offlineSellingNoRegister, setOfflineSellingNoRegister] = useState(false);
+
   // ---- Render ----
   if (loading) return <Loading rows={10} />;
   if (error) return <EmptyState title="POS unavailable" description={error} action={<Button onClick={loadBoot}>Retry</Button>} />;
   if (!boot) return null;
 
-  if (!activeRegisterSession) {
-    return <RegisterGate registers={boot.registers} shopName={boot.storefront?.name ?? null} onOpened={async () => { await refreshSession(); await loadBoot(); }} />;
+  if (!activeRegisterSession && !(offlineSellingNoRegister && !online)) {
+    return <RegisterGate
+      registers={boot.registers}
+      shopName={boot.storefront?.name ?? null}
+      onOpened={async () => { await refreshSession(); await loadBoot(); }}
+      onSellOffline={!online ? () => setOfflineSellingNoRegister(true) : undefined}
+    />;
   }
 
   return (
@@ -769,6 +779,14 @@ export default function POSModule() {
             <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
               <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
               Offline catalog{offlineCatalogAt ? ` — snapshot from ${new Date(offlineCatalogAt).toLocaleString()}` : ''}. Cash sales queue and sync when the internet returns; stock levels may be behind.
+            </p>
+          </div>
+        )}
+        {offlineSellingNoRegister && !activeRegisterSession && (
+          <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
+            <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+              <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
+              Selling without a register session (offline) — cash sales record against your name and cannot be attached to a register cash-up.
             </p>
           </div>
         )}
@@ -1024,7 +1042,14 @@ export default function POSModule() {
 }
 
 // ======================= Register gate =======================
-function RegisterGate({ registers, shopName, onOpened }: { registers: { id: string; name: string }[]; shopName: string | null; onOpened: () => Promise<void> }) {
+function RegisterGate({ registers, shopName, onOpened, onSellOffline }: {
+  registers: { id: string; name: string }[]; shopName: string | null;
+  onOpened: () => Promise<void>;
+  /** Task 65 — present only while offline: lets the cashier sell through the
+   *  outage with queued cash sales and NO register session (register sessions
+   * are server state). Honest explanation included. */
+  onSellOffline?: () => void;
+}) {
   const { toast } = useToast();
   const [registerId, setRegisterId] = useState(registers[0]?.id ?? '');
   const [float, setFloat] = useState(0);
@@ -1032,6 +1057,61 @@ function RegisterGate({ registers, shopName, onOpened }: { registers: { id: stri
 
   if (registers.length === 0) {
     return <EmptyState title={`No register for ${shopName ?? 'this branch'}`} description={`A manager first needs to add a till (register) for ${shopName ?? 'this branch'} in Storefronts & Shops before selling can begin.`} />;
+  }
+
+  // Task 65 — the offline branch: opening a register needs the server, but
+  // selling must not stop. Queued cash sales carry no register session and
+  // are recorded against the cashier's name; the day's cash-up happens when
+  // the connection returns.
+  if (onSellOffline) {
+    return (
+      <div className="max-w-md mx-auto mt-10 space-y-4">
+        <Card className="overflow-hidden">
+          <div className="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 border-b border-gold-500/60 px-6 py-4 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-gold-500 flex items-center justify-center shrink-0">
+              <LogIn className="h-5 w-5 text-navy-950" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-white">Open your register</h2>
+              <p className="text-sm text-white/75">Count your opening float and open the register to begin selling.</p>
+            </div>
+          </div>
+          <CardContent className="p-6 space-y-4">
+            <div className="space-y-1.5">
+              <Label>Register</Label>
+              <Select value={registerId} onValueChange={setRegisterId}>
+                <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {registers.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Opening float (cash in drawer)</Label>
+              <MoneyInput value={float} onChange={setFloat} />
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900" role="status">
+              <p className="font-medium flex items-center gap-1.5"><CloudOff className="h-3.5 w-3.5" /> You are offline</p>
+              <p className="mt-1">
+                Opening a register needs the server. You can keep selling now — cash sales queue and sync when the
+                internet returns — and open the register (for the day&apos;s cash-up) once the connection is back.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Button className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={busy || !registerId} onClick={open}>
+                {busy ? 'Opening…' : 'Open register'}
+              </Button>
+              <Button variant="outline" className="w-full" onClick={() => onSellOffline()}>
+                <CloudOff className="mr-1.5 h-4 w-4" /> Sell offline without a register session
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+        <p className="text-xs text-muted-foreground text-center">
+          Offline sales are recorded against your name and cannot be attached to a register cash-up — the honest trade-off of selling through an outage.
+        </p>
+      </div>
+    );
   }
 
   async function open() {
