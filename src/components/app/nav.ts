@@ -74,6 +74,7 @@ export const NAV: NavGroup[] = [
     label: 'Finance',
     items: [
       { key: 'expenses', label: 'Expenses', icon: Wallet, permission: 'expenses.view', group: 'Finance' },
+      { key: 'purchase-credits', label: 'Purchase Credits', icon: HandCoins, permission: 'customers.view', group: 'Finance' }, // Task 61 — physical-shop credit accounts & receivables
       { key: 'accounting', label: 'Accounting', icon: BookOpen, permission: 'accounting.view', group: 'Finance' },
     ],
   },

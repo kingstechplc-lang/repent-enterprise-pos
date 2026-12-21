@@ -19,7 +19,7 @@
 import { formatMoney } from '@/lib/money';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { shopHost } from '@/lib/ecommerce/catalog';
+import { shopHost, getShopConfig, listShopSupportContacts, supportWhatsappMessage } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { shopCustomerUnreadCount } from '@/lib/ecommerce/customer-notifications';
@@ -239,7 +239,7 @@ export async function ShopHeader({
   );
 }
 
-export function ShopFooter({
+export async function ShopFooter({
   org,
   prefix,
   categories,
@@ -249,7 +249,20 @@ export function ShopFooter({
   categories?: ShopCategory[];
 }) {
   const shopLinks = (categories ?? []).filter((c) => c.slug).slice(0, 6);
+  // Task 61 — the admin-managed WhatsApp click-to-chat button: rendered on
+  // EVERY storefront page (this footer closes all of them) only when the
+  // switch is on and a real active contact exists. Zero JS — plain wa.me
+  // links, so the button works even with scripts blocked.
+  const [supportConfig, supportContacts] = await Promise.all([
+    getShopConfig(org.id).catch(() => null),
+    listShopSupportContacts(org.id).catch(() => [] as Awaited<ReturnType<typeof listShopSupportContacts>>),
+  ]);
+  const showWhatsapp = !!supportConfig?.enabled && !!supportConfig?.supportWhatsapp && supportContacts.length > 0;
   return (
+    <>
+    {showWhatsapp ? (
+      <ShopWhatsappButton contacts={supportContacts} defaultMessage={supportConfig?.supportWhatsappMessage ?? ''} />
+    ) : null}
     <footer className="mt-auto bg-[#0F1D3A] text-slate-300">
       <div className="mx-auto w-full max-w-6xl px-4 py-10 text-sm">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -332,6 +345,84 @@ export function ShopFooter({
       {/* iOS safe area: in installed-PWA contexts the home indicator never overlaps the credit. */}
       <div aria-hidden="true" className="h-[env(safe-area-inset-bottom)] bg-[#0F1D3A]" />
     </footer>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 61 — the floating WhatsApp click-to-chat button (admin-managed).
+// Zero JS: a single contact is one plain wa.me link; several contacts open a
+// native <details> menu, each entry its own link. The prefilled message rides
+// the ?text= parameter — the customer lands in WhatsApp with the shop's
+// greeting already typed. Floats above the footer, respects the iOS safe
+// area, and never overlaps content (fixed, bottom-right, aria-labelled).
+// ---------------------------------------------------------------------------
+function ShopWhatsappButton({
+  contacts,
+  defaultMessage,
+}: {
+  contacts: { id: string; label: string; phone: string; message: string | null }[];
+  defaultMessage: string;
+}) {
+  const href = (c: { phone: string; message: string | null }) =>
+    `https://wa.me/${c.phone}?text=${encodeURIComponent(supportWhatsappMessage(c.message, defaultMessage))}`;
+
+  const whatsappGlyph = (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Zm0 18.15c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.26 8.26 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 4.54 0 8.24 3.7 8.24 8.24 0 4.55-3.7 8.24-8.24 8.24Zm4.52-6.16c-.25-.13-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.17.25-.64.8-.78.97-.14.16-.29.18-.54.06-.25-.13-1.05-.39-2-1.23-.73-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.39 1.01 2.56.13.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.6.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.16-.48-.29Z" />
+    </svg>
+  );
+
+  return (
+    <div
+      className="fixed z-50"
+      style={{ right: '1rem', bottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+    >
+      {contacts.length === 1 ? (
+        <a
+          href={href(contacts[0])}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Chat with us on WhatsApp — ${contacts[0].label}`}
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
+        >
+          {whatsappGlyph}
+        </a>
+      ) : (
+        <details className="relative">
+          <summary
+            aria-label="Chat with us on WhatsApp"
+            className="flex h-14 w-14 cursor-pointer list-none items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] [&::-webkit-details-marker]:hidden"
+          >
+            {whatsappGlyph}
+          </summary>
+          <div className="absolute bottom-16 right-0 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+            <p className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Chat with us on WhatsApp
+            </p>
+            <ul>
+              {contacts.map((c) => (
+                <li key={c.id}>
+                  <a
+                    href={href(c)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-emerald-50"
+                  >
+                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366]/15 text-[#1DA851]">
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Z" />
+                      </svg>
+                    </span>
+                    {c.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
+    </div>
   );
 }
 

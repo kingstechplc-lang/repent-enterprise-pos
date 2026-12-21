@@ -64,9 +64,21 @@ export interface ShopConfig {
    *  render ONLY when this is on. OFF by default (the roadmap's "reviews if
    *  enabled"); the admin flips it in Online Shop → Reviews. */
   reviewsEnabled: boolean;
+  /** Task 61 — WhatsApp support master switch: the floating click-to-chat
+   *  button renders on every storefront page only when this is on AND at
+   *  least one active support contact exists. Admin-managed in Online Shop
+   *  → Support. */
+  supportWhatsapp: boolean;
+  /** Task 61 — the prefilled message a customer lands in WhatsApp with
+   *  (blank = the sensible default greeting). Admin-managed, org-scoped. */
+  supportWhatsappMessage: string;
 }
 
-const DEFAULT_SHOP_CONFIG: ShopConfig = { enabled: false, reviewsEnabled: false };
+const DEFAULT_SHOP_CONFIG: ShopConfig = { enabled: false, reviewsEnabled: false, supportWhatsapp: false, supportWhatsappMessage: '' };
+
+/** Task 61 — the honest default greeting when the admin leaves the prefilled
+ *  message blank: the customer opens the chat with a useful first line. */
+export const DEFAULT_WHATSAPP_MESSAGE = 'Hello! I need some help with the online shop.';
 
 export async function getShopConfig(orgId: string): Promise<ShopConfig> {
   const row = await db.setting.findUnique({ where: { orgId_key: { orgId, key: SHOP_SETTING_KEY } } });
@@ -76,6 +88,8 @@ export async function getShopConfig(orgId: string): Promise<ShopConfig> {
     return {
       enabled: typeof v?.enabled === 'boolean' ? v.enabled : false,
       reviewsEnabled: typeof v?.reviewsEnabled === 'boolean' ? v.reviewsEnabled : false,
+      supportWhatsapp: typeof v?.supportWhatsapp === 'boolean' ? v.supportWhatsapp : false,
+      supportWhatsappMessage: typeof v?.supportWhatsappMessage === 'string' ? v.supportWhatsappMessage : '',
     };
   } catch {
     return { ...DEFAULT_SHOP_CONFIG };
@@ -811,4 +825,40 @@ export async function listAdminCategories(orgId: string) {
     slug: c.ecommerceSettings?.slug ?? null,
     suggestedSlug: c.ecommerceSettings?.slug ?? slugify(c.name),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Task 61 — WhatsApp support contacts (admin-managed click-to-chat)
+// ---------------------------------------------------------------------------
+
+/** The public projection of one WhatsApp support contact (storefront-safe). */
+export type ShopSupportContactPublic = {
+  id: string;
+  label: string;
+  /** wa.me number — digits only, international form (e.g. 233240000000). */
+  phone: string;
+  /** optional per-contact prefilled-message override (null = the shop default). */
+  message: string | null;
+};
+
+/** Active support contacts, ordered as the admin arranged them. */
+export async function listShopSupportContacts(orgId: string): Promise<ShopSupportContactPublic[]> {
+  const rows = await db.shopSupportContact.findMany({
+    where: { orgId, isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, label: true, phone: true, message: true },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    label: r.label,
+    phone: r.phone,
+    message: r.message?.trim() ? r.message.trim() : null,
+  }));
+}
+
+/** The prefilled message a customer lands in WhatsApp with (contact override → shop default). */
+export function supportWhatsappMessage(contactMessage: string | null, configMessage: string): string {
+  if (contactMessage && contactMessage.trim()) return contactMessage.trim();
+  if (configMessage && configMessage.trim()) return configMessage.trim();
+  return DEFAULT_WHATSAPP_MESSAGE;
 }

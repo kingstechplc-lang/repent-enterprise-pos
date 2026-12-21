@@ -27,6 +27,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+const inputCls = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+
 const STATUS_BADGE: Record<string, string> = {
   PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
   CONFIRMED: 'bg-sky-50 text-sky-700 border-sky-200',
@@ -44,8 +46,10 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default async function CustomerOrderPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ number: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const org = await resolvePublicOrg();
   if (!org) return <ClosedShop />;
@@ -55,6 +59,9 @@ export default async function CustomerOrderPage({
   if (!config.enabled) return <ComingSoon org={org} prefix={prefix} />;
 
   const { number } = await params;
+  const sp = await searchParams;
+  const bannerSaved = sp.saved === 'cancelled' ? 'cancelled' : null;
+  const bannerErr = typeof sp.err === 'string' ? sp.err.slice(0, 300) : null;
   const customer = await shopCustomerFromCookies(org.id);
   if (!customer) {
     // Signed-out visitors have no order history — sign in first.
@@ -105,6 +112,16 @@ export default async function CustomerOrderPage({
           </div>
         ) : (
           <div className="mt-4 space-y-6">
+            {bannerSaved === 'cancelled' ? (
+              <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+                Your order was cancelled — the items we were holding for you are back on the shelf.
+              </p>
+            ) : null}
+            {bannerErr ? (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                {bannerErr}
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold tabular-nums sm:text-3xl">{order.number}</h1>
@@ -139,6 +156,44 @@ export default async function CustomerOrderPage({
               <p role="note" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                 This order was cancelled: {order.cancelReason}
               </p>
+            ) : null}
+
+            {/* Task 61 — customer self-cancellation: a PENDING order (before
+                our confirmation call) can be cancelled here, zero JS. The
+                honest contract lives in the copy: stock returns to the shelf,
+                a paid or confirmed order needs us instead. */}
+            {order.status === 'PENDING' && order.paymentStatus !== 'PAID' ? (
+              <details className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 shadow-sm">
+                <summary className="cursor-pointer select-none text-sm font-bold text-rose-700">
+                  Cancel this order
+                  <span className="mt-0.5 block text-xs font-normal text-rose-600/80">
+                    You can cancel while it is still pending — after we confirm it by phone, talk to us instead.
+                  </span>
+                </summary>
+                <form method="post" action="/api/public/shop/account/orders" className="mt-3 rounded-lg border border-rose-200 bg-white p-3">
+                  <input type="hidden" name="action" value="cancel" />
+                  <input type="hidden" name="orderNumber" value={order.number} />
+                  <label htmlFor="cancel-reason" className="block text-xs font-semibold text-slate-600">
+                    Why are you cancelling?
+                  </label>
+                  <textarea
+                    id="cancel-reason" name="reason" rows={2} required minLength={3} maxLength={300}
+                    placeholder="e.g. I found it in town — thanks!"
+                    className={inputCls}
+                  />
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                    Cancelling releases the items we were holding for you — they go back on the shelf immediately. Paid
+                    orders and orders already confirmed by our team cannot be cancelled here; WhatsApp or call us and we
+                    will sort it out together.
+                  </p>
+                  <button
+                    type="submit"
+                    className="mt-3 rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-rose-700"
+                  >
+                    Cancel my order
+                  </button>
+                </form>
+              </details>
             ) : null}
 
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

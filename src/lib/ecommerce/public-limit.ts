@@ -19,7 +19,7 @@ import { createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 
-export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth', 'public.shop.payment', 'public.shop.payment-status', 'public.shop.coupon', 'public.shop.review', 'public.shop.return'] as const;
+export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth', 'public.shop.payment', 'public.shop.payment-status', 'public.shop.coupon', 'public.shop.review', 'public.shop.return', 'public.shop.order-cancel'] as const;
 export type PublicActionBucket = (typeof PUBLIC_ACTION_BUCKETS)[number];
 
 const WINDOW_MS = {
@@ -31,6 +31,7 @@ const WINDOW_MS = {
   'public.shop.coupon': 5 * 60_000, // Stage 7 code checking — codes must not be brute-forceable
   'public.shop.review': 10 * 60_000, // Stage 7 review submissions
   'public.shop.return': 10 * 60_000, // Stage 7 return requests
+  'public.shop.order-cancel': 10 * 60_000, // Task 61 customer self-cancellations
 } as const;
 
 const DEFAULT_MAX: Record<PublicActionBucket, number> = {
@@ -42,6 +43,7 @@ const DEFAULT_MAX: Record<PublicActionBucket, number> = {
   'public.shop.coupon': 20,
   'public.shop.review': 10,
   'public.shop.return': 5,
+  'public.shop.order-cancel': 5, // Task 61 — a customer cancels their own orders sparingly
 };
 
 const ENV_NAME: Record<PublicActionBucket, string> = {
@@ -53,6 +55,7 @@ const ENV_NAME: Record<PublicActionBucket, string> = {
   'public.shop.coupon': 'PUBLIC_COUPON_RATE_LIMIT_MAX',
   'public.shop.review': 'PUBLIC_REVIEW_RATE_LIMIT_MAX',
   'public.shop.return': 'PUBLIC_RETURN_RATE_LIMIT_MAX',
+  'public.shop.order-cancel': 'PUBLIC_ORDER_CANCEL_RATE_LIMIT_MAX',
 };
 
 function envMax(name: string, fallback: number): number {

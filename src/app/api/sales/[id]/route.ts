@@ -24,6 +24,7 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
         },
       },
       payments: { orderBy: { amount: 'desc' } },
+      invoice: { select: { number: true, total: true, dueDate: true, status: true } }, // Task 61 — credit receivable on reprints
       lines: { orderBy: { productName: 'asc' } },
       returns: {
         orderBy: { createdAt: 'desc' },
@@ -105,6 +106,9 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
       reference: p.reference,
       status: p.status,
     })),
+    invoice: sale.invoice
+      ? { number: sale.invoice.number, total: sale.invoice.total, dueDate: sale.invoice.dueDate, status: sale.invoice.status }
+      : null,
     returns: sale.returns.map((r) => ({
       id: r.id,
       code: r.code,

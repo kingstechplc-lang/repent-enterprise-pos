@@ -29,6 +29,13 @@ import { ApiError, audit } from '@/lib/api';
 import { hashPassword, verifyPassword } from '@/lib/auth';
 import { sendEmail, smtpConfigured } from '@/lib/email';
 import { countLoginFailures, loginFailKey, LOGINFAIL_MAX, recordLoginFailure } from '@/lib/ecommerce/public-limit';
+// Task 61 — customer self-cancellation reuses the staff cancel pipeline
+// (release + parcel void + lifecycle SMS/bell). No circular import: orders.ts
+// never imports customers.ts.
+import { releaseReservations } from '@/lib/ecommerce/orders';
+import { voidParcelsForOrder } from '@/lib/ecommerce/parcels';
+import { sendOrderSmsByOrderId } from '@/lib/ecommerce/order-sms';
+import { notifyShopOrderCustomer } from '@/lib/ecommerce/customer-notifications';
 
 export const SHOP_SESSION_COOKIE = 'shop_session';
 const SESSION_DAYS = 30;
@@ -81,6 +88,7 @@ export type PublicCustomer = {
   email: string;
   name: string;
   phone: string | null;
+  createdAt: Date; // Task 61 — “member since” on the account page
 };
 
 async function customerByToken(orgId: string, token: string | null): Promise<PublicCustomer | null> {
@@ -91,7 +99,7 @@ async function customerByToken(orgId: string, token: string | null): Promise<Pub
       revokedAt: true,
       expiresAt: true,
       customer: {
-        select: { id: true, orgId: true, email: true, name: true, phone: true, isActive: true },
+        select: { id: true, orgId: true, email: true, name: true, phone: true, isActive: true, createdAt: true },
       },
     },
   });
@@ -99,7 +107,7 @@ async function customerByToken(orgId: string, token: string | null): Promise<Pub
   const c = session.customer;
   // Org scoping is absolute: a cookie minted on another shop is worthless.
   if (c.orgId !== orgId || !c.isActive) return null;
-  return { id: c.id, email: c.email, name: c.name, phone: c.phone };
+  return { id: c.id, email: c.email, name: c.name, phone: c.phone, createdAt: c.createdAt };
 }
 
 /** Session customer for route handlers (org-checked). */
@@ -212,7 +220,7 @@ export async function registerShopCustomer(
 
   const created = await db.shopCustomer.create({
     data: { orgId, email, name, phone, passwordHash: hashPassword(password) },
-    select: { id: true, email: true, name: true, phone: true },
+    select: { id: true, email: true, name: true, phone: true, createdAt: true },
   });
 
   // Stage 8 (audit §17.8): purpose-limited marketing consent — recorded even
@@ -240,7 +248,7 @@ export async function registerShopCustomer(
 
   const token = await mintSession(created.id, ip, userAgent);
   return {
-    customer: { id: created.id, email: created.email, name: created.name, phone: created.phone },
+    customer: { id: created.id, email: created.email, name: created.name, phone: created.phone, createdAt: created.createdAt },
     token,
   };
 }
@@ -290,7 +298,7 @@ export async function loginShopCustomer(
 
   const customer = await db.shopCustomer.findUnique({
     where: { orgId_email: { orgId, email } },
-    select: { id: true, email: true, name: true, phone: true, isActive: true, passwordHash: true },
+    select: { id: true, email: true, name: true, phone: true, isActive: true, passwordHash: true, createdAt: true },
   });
 
   // Same message for unknown email and wrong password — no account oracle.
@@ -304,7 +312,7 @@ export async function loginShopCustomer(
 
   await claimGuestOrders(orgId, email, customer.id);
   const token = await mintSession(customer.id, ip, userAgent);
-  return { customer: { id: customer.id, email: customer.email, name: customer.name, phone: customer.phone }, token };
+  return { customer: { id: customer.id, email: customer.email, name: customer.name, phone: customer.phone, createdAt: customer.createdAt }, token };
 }
 
 // ---------------------------------------------------------------------------
@@ -424,9 +432,9 @@ export async function updateShopCustomerProfile(
   const updated = await db.shopCustomer.update({
     where: { id: customerId },
     data: { name, phone },
-    select: { id: true, email: true, name: true, phone: true },
+    select: { id: true, email: true, name: true, phone: true, createdAt: true },
   });
-  return { id: updated.id, email: updated.email, name: updated.name, phone: updated.phone };
+  return { id: updated.id, email: updated.email, name: updated.name, phone: updated.phone, createdAt: updated.createdAt };
 }
 
 // ---------------------------------------------------------------------------
@@ -579,4 +587,81 @@ export async function getShopCustomerOrder(
   });
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
   return order;
+}
+
+/**
+ * Task 61 — a customer cancels their OWN order. The honest contract:
+ *   - Only PENDING orders (before our team confirms by phone) — once
+ *     confirmed, preparing, ready or completed, the customer talks to us
+ *     instead (WhatsApp the shop line) so goods-in-hand stay coordinated.
+ *   - Never under a live Paystack attempt (the same rule as staff cancels):
+ *     a late verified payment must never land on a cancelled order.
+ *   - The stock the order was holding is released back to the shelf, any
+ *     parcel is voided, and the timeline records the customer's own reason —
+ *     exactly the staff path, with the actor honestly absent (the customer).
+ *   - The CANCELLED lifecycle SMS + in-app notification fire after the
+ *     commit (admin toggles respected), so every surface stays consistent.
+ */
+export async function cancelOwnShopOrder(
+  orgId: string,
+  customerId: string,
+  number: string,
+  reason: string
+): Promise<{ id: string; number: string }> {
+  const own = await db.shopCustomer.findFirst({ where: { id: customerId, orgId }, select: { id: true } });
+  if (!own) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in.');
+  const clean = reason.trim();
+  if (clean.length < 3 || clean.length > 300) {
+    throw new ApiError(400, 'CANCEL_REASON_REQUIRED', 'Tell us why you are cancelling (3–300 characters) — it helps us serve you better.');
+  }
+  if (!/^(?:ORD(?:-[A-Z0-9]{2,8})?-[0-9]{4,10}|[A-Z0-9]{2,8}-ORD[0-9]{4,10}-[0-9]{4})$/.test(number)) {
+    throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
+  }
+
+  const order = await db.shopOrder.findFirst({
+    where: { number, customerId, orgId },
+    select: { id: true, number: true, status: true, paymentMethod: true, paymentStatus: true },
+  });
+  if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found.');
+  if (order.status !== 'PENDING') {
+    throw new ApiError(
+      409,
+      'CANCEL_TOO_LATE',
+      order.status === 'CANCELLED'
+        ? 'This order is already cancelled.'
+        : order.status === 'COMPLETED'
+          ? 'This order is completed — if something is wrong, request a return from the order page instead.'
+          : `Our team has already ${order.status === 'READY' ? 'prepared this order' : 'confirmed this order'} — call or WhatsApp us and we will sort it out together.`
+    );
+  }
+  // Paid orders never self-cancel: refunds are a staff, money-moving action.
+  if (order.paymentStatus === 'PAID') {
+    throw new ApiError(409, 'PAID_NOT_SELF_CANCELLABLE', 'This order is already paid — call or WhatsApp us and we will arrange the refund with you.');
+  }
+  const liveAttempt = await db.gatewayPayment.findFirst({
+    where: { shopOrderId: order.id, status: { in: ['pending', 'processing'] } },
+    select: { reference: true },
+  });
+  if (liveAttempt) {
+    throw new ApiError(409, 'PAYMENT_ATTEMPT_ACTIVE', `A Paystack payment (${liveAttempt.reference}) is still in progress on this order — wait for it to complete or expire, then cancel.`);
+  }
+
+  await db.$transaction(async (tx) => {
+    await tx.shopOrder.update({
+      where: { id: order.id },
+      data: { status: 'CANCELLED', cancelReason: clean },
+    });
+    await releaseReservations(tx, order.id); // the held stock returns to the shelf
+    await voidParcelsForOrder(tx, order.id); // any parcel is voided, row kept as audit
+    await tx.shopOrderEvent.create({
+      data: { orderId: order.id, fromStatus: 'PENDING', toStatus: 'CANCELLED', note: `Cancelled by you: ${clean}`, actorId: null },
+    });
+  });
+
+  // After the commit, exactly like the staff path: the lifecycle SMS (admin
+  // toggles) and the customer's in-app bell. Neither ever throws.
+  await sendOrderSmsByOrderId(orgId, order.id, 'CANCELLED');
+  await notifyShopOrderCustomer(orgId, order.id, 'CANCELLED');
+
+  return { id: order.id, number: order.number };
 }

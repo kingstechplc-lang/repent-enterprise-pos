@@ -246,6 +246,7 @@ export interface ReceiptPrintData {
   storefront?: { name: string } | null;
   user: { name: string };
   customer?: { name: string } | null;
+  invoice?: { number: string; total: number; dueDate?: string | Date | null } | null; // Task 61 — the credit receivable on this sale
   org: { name: string; receiptFooter: string | null; taxInclusive?: boolean };
 }
 
@@ -298,7 +299,7 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
   }
 
   for (const p of sale.payments) {
-    const method = p.method === 'MOMO' ? 'Mobile Money' : p.method[0] + p.method.slice(1).toLowerCase();
+    const method = p.method === 'MOMO' ? 'Mobile Money' : p.method === 'CREDIT' ? `Credit${sale.invoice ? ` (${sale.invoice.number})` : ''}` : p.method[0] + p.method.slice(1).toLowerCase();
     // Cash over-tendered (e.g. GH₵ 400 handed over for a GH₵ 395 sale):
     // print what the customer GAVE, not the allocated total — the CHANGE row
     // below then explains the difference.
@@ -313,6 +314,17 @@ export function buildReceiptBytes(sale: ReceiptPrintData, opts: ReceiptOptions):
     }
   }
   if (sale.changeDue > 0) e.bold(true).row('CHANGE', bare(sale.changeDue), cols).bold(false);
+  // Task 61 — the credit balance owed for this sale (its invoice + due date):
+  // the customer leaves with the goods AND the repayment contract in hand.
+  if (sale.invoice) {
+    e.bold(true).row('BALANCE DUE', bare(sale.invoice.total), cols).bold(false);
+    if (sale.invoice.dueDate) {
+      const due = new Date(sale.invoice.dueDate);
+      if (!Number.isNaN(due.getTime())) {
+        e.row('Repay by', due.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), cols);
+      }
+    }
+  }
   if (sale.pointsEarned > 0) e.row('Loyalty earned', `${sale.pointsEarned} pts`, cols);
 
   e.hr('=', cols);

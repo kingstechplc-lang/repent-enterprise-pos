@@ -13,6 +13,7 @@ import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
 import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
 import { resolveStorefront } from '@/lib/storefront';
 import { categoryClosure } from '@/lib/categories';
+import { verifyCreditApprover, customerOutstanding } from '@/lib/credit';
 import { Prisma } from '@prisma/client';
 
 const schema = z.object({
@@ -36,6 +37,17 @@ const schema = z.object({
   })).min(1, 'At least one payment is required'),
   loyaltyRedeemPoints: z.number().int().min(0).nullish(),
   note: z.string().max(500).nullish(),
+  // Task 61 — purchase credits (physical shops): required whenever a payment
+  // row carries method CREDIT. The APPROVER is an admin (wholesale.credit.manage
+  // or super admin) who unlocks this specific credit sale with their own
+  // credentials at the till; the cashier never holds credit power alone.
+  credit: z
+    .object({
+      approverEmail: z.string().trim().min(3).max(160),
+      approverPassword: z.string().min(1).max(128),
+      note: z.string().trim().max(300).nullish(),
+    })
+    .nullish(),
 });
 
 const MAX_LINE_DISCOUNT_BP = 1500; // 15% without approval permission
@@ -284,7 +296,10 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       }
       paymentRows.push({
         method: pay.method, amount: pay.amount, tendered: pay.tendered ?? null, reference: pay.reference ?? null,
-        status: requiresRef ? 'PENDING_VERIFICATION' : 'CONFIRMED', // verified at reconciliation, never auto-confirmed
+        // Task 61 — the CREDIT row is the approved receivable (an Invoice + a
+        // CreditApproval ledger row), confirmed at approval — never a
+        // pending-verification method like card/momo transfers.
+        status: pay.method === 'CREDIT' ? 'CONFIRMED' : requiresRef ? 'PENDING_VERIFICATION' : 'CONFIRMED',
       });
     }
     if (loyaltyRedeemAmount > 0) {
@@ -296,9 +311,47 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     if (paidTotal !== total) {
       throw new ApiError(400, 'PAYMENT_MISMATCH', `Payments (${paidTotal}) must equal the sale total (${total}).`);
     }
-    if (paymentRows.some((p) => p.method === 'CREDIT')) {
-      throw new ApiError(400, 'CREDIT_NOT_SUPPORTED', 'Store credit sales must go through the wholesale module with an approved credit account.');
+
+    // ---- Task 61 — PURCHASE CREDIT (physical shops) ----
+    // Only admin gives approval on credits: the customer must carry a credit
+    // account an admin set up (creditLimit > 0), the credit portion must fit
+    // the limit AFTER everything already owed, and an admin unlocks THIS sale
+    // with their own credentials — recorded forever on the CreditApproval
+    // ledger with the invoice it raises (same INV- series as wholesale).
+    const creditAmount = paymentRows.filter((p) => p.method === 'CREDIT').reduce((s, p) => s + p.amount, 0);
+    let creditApprover: { id: string; name: string } | null = null;
+    let creditDueDate: Date | null = null;
+    if (creditAmount > 0) {
+      if (offline) {
+        throw new ApiError(400, 'CREDIT_OFFLINE', 'Credit sales need an admin approval online — finish this sale when the terminal is connected, or take payment another way.');
+      }
+      if (!customer) {
+        throw new ApiError(400, 'CREDIT_CUSTOMER_REQUIRED', 'Attach the customer this credit is for before completing the sale.');
+      }
+      if (!input.credit?.approverEmail || !input.credit?.approverPassword) {
+        throw new ApiError(400, 'CREDIT_APPROVAL_REQUIRED', 'An admin must approve this credit sale — enter the approver’s email and password.');
+      }
+      if (customer.creditLimit <= 0) {
+        throw new ApiError(400, 'CREDIT_NOT_APPROVED', `${customer.name} has no credit account. An admin must set one up first (Purchase Credits — admin only).`);
+      }
+      const owed = await customerOutstanding(orgId, customer.id, tx);
+      const available = customer.creditLimit - owed;
+      if (creditAmount > available) {
+        throw new ApiError(
+          400,
+          'CREDIT_LIMIT_EXCEEDED',
+          `This sale exceeds ${customer.name}’s approved credit. Available: GH₵ ${(Math.max(0, available) / 100).toFixed(2)} of a GH₵ ${(customer.creditLimit / 100).toFixed(2)} limit (GH₵ ${(owed / 100).toFixed(2)} already owed). An admin can raise the limit in Purchase Credits.`
+        );
+      }
+      const approver = await verifyCreditApprover(orgId, input.credit.approverEmail, input.credit.approverPassword);
+      creditApprover = { id: approver.id, name: approver.name };
+      const termsDays = customer.creditTermsDays > 0 ? customer.creditTermsDays : 30;
+      creditDueDate = new Date(Date.now() + termsDays * 86_400_000);
     }
+    // The money actually collected at the till — the credit portion is a
+    // receivable, never drawer cash (cash-up already counts CASH/CARD/MOMO/
+    // BANK rows only; paidTotal must stay honest the same way).
+    const collectedTotal = paidTotal - creditAmount;
 
     // ---- Register session ----
     let registerSessionId = input.registerSessionId ?? null;
@@ -322,7 +375,7 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
         customerId: customer?.id ?? null,
         channel: 'RETAIL',
         status: 'COMPLETED',
-        subtotal, discountTotal, taxTotal, total, paidTotal, changeDue, costTotal,
+        subtotal, discountTotal, taxTotal, total, paidTotal: collectedTotal, changeDue, costTotal,
         loyaltyPointsRedeemed: loyaltyRedeemPoints,
         note: input.note ?? null,
         clientRef: input.clientRef ?? null,
@@ -336,6 +389,39 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
       },
       include: { lines: true, payments: true },
     });
+
+    // ---- Task 61 — the credit portion's receivable records ----
+    // One transaction with the sale: the Invoice is the customer's AR
+    // document (same INV- series as wholesale — one receivable subledger),
+    // and the CreditApproval row records the admin who approved THIS credit
+    // sale, for how much, and the due date agreed at the till. The AR journal
+    // side already posted via postSaleJournal (CREDIT → AR); the repayment
+    // clears it later from Purchase Credits.
+    if (creditAmount > 0 && creditApprover && creditDueDate) {
+      const invoiceNumber = await nextCode(tx, orgId, 'invoice', 'INV');
+      const invoice = await tx.invoice.create({
+        data: {
+          orgId, customerId: customer!.id, saleId: sale.id, number: invoiceNumber,
+          status: 'UNPAID', total: creditAmount, amountPaid: 0, dueDate: creditDueDate,
+        },
+      });
+      await tx.creditApproval.create({
+        data: {
+          orgId, customerId: customer!.id, saleId: sale.id, invoiceId: invoice.id,
+          approverId: creditApprover.id, amount: creditAmount, dueDate: creditDueDate,
+          note: input.credit?.note?.trim() || null,
+        },
+      });
+      await tx.notification.create({
+        data: {
+          orgId,
+          title: 'Credit sale approved at the till',
+          body: `${code} — ${customer!.name} took GH₵ ${(creditAmount / 100).toFixed(2)} on credit (approved by ${creditApprover.name}). Invoice ${invoiceNumber} is due ${creditDueDate.toISOString().slice(0, 10)} — track it in Purchase Credits.`,
+          type: 'INFO',
+          event: 'CREDIT_SALE',
+        },
+      });
+    }
 
     // ---- Central receipt printing ----
     // This shop has no thermal printer: the receipt is queued so the main
@@ -461,18 +547,27 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
     const saved = await tx.sale.findUnique({
       where: { id: sale.id },
-      include: { lines: true, payments: true, branch: true, storefront: { select: { name: true, code: true } }, customer: true, user: { select: { name: true } } },
+      include: { lines: true, payments: true, branch: true, storefront: { select: { name: true, code: true } }, customer: true, user: { select: { name: true } }, invoice: { select: { number: true, total: true, dueDate: true } } },
     });
     return {
       replayed: false,
       sale: { ...saved, org: { name: org.name, receiptFooter: org.receiptFooter, currencySymbol: org.currencySymbol, taxInclusive: org.taxInclusive }, pointsEarned },
       queuedForCentralPrinting: centralPrinting,
+      credit: creditAmount > 0 && saved?.invoice
+        ? { invoiceNumber: saved.invoice.number, amount: creditAmount, dueDate: creditDueDate, approverName: creditApprover?.name ?? null }
+        : null,
     };
   }, { timeout: 30000 });
 
   await audit({
     orgId, branchId, userId, action: 'sale.completed', entityType: 'Sale', entityId: result.sale.id,
-    meta: { code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline, storefront: sf?.name ?? null, centralPrinting },
+    meta: {
+      code: result.sale.code, total: result.sale.total, payments: input.payments.length, offline,
+      storefront: sf?.name ?? null, centralPrinting,
+      ...(result.credit
+        ? { creditAmount: result.credit.amount, creditApprover: result.credit.approverName, creditInvoice: result.credit.invoiceNumber }
+        : {}),
+    },
   });
 
   // ---- Post-response: low/out-of-stock alerts through the configured methods

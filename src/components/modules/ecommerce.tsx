@@ -52,7 +52,7 @@ import { browserPrintHtml, usePrinterConfig } from '@/lib/peripherals/printer';
 import { escapeHtml } from '@/lib/peripherals/escape-html';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import {
-  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Layers, Loader2, MapPin, MessageSquare, Package, PackageCheck, Pencil, Phone, Plus, Power, PowerOff, Printer, Star, Tag, Trash2, Truck, Undo2, Upload, X, Zap,
+  ArrowDown, ArrowUp, BarChart3, ClipboardList, ExternalLink, Globe, ImagePlus, Info, Layers, Loader2, MapPin, MessageCircle, MessageSquare, Package, PackageCheck, Pencil, Phone, Plus, Power, PowerOff, Printer, Star, Tag, Trash2, Truck, Undo2, Upload, X, Zap,
 } from 'lucide-react';
 
 // ============================== types ==============================
@@ -366,6 +366,7 @@ export default function EcommerceModule() {
             {canViewCatalog && <TabsTrigger value="coupons"><Tag className="mr-1.5 inline h-4 w-4" />Coupons</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="reviews"><MessageSquare className="mr-1.5 inline h-4 w-4" />Reviews</TabsTrigger>}
             {canViewCatalog && <TabsTrigger value="homepage">Homepage</TabsTrigger>}
+            {canViewCatalog && <TabsTrigger value="support"><MessageCircle className="mr-1.5 inline h-4 w-4" />Support</TabsTrigger>}
           </TabsList>
           {canViewOrders && (
             <TabsContent value="orders" className="mt-4">
@@ -425,6 +426,11 @@ export default function EcommerceModule() {
           {canViewCatalog && (
             <TabsContent value="homepage" className="mt-4">
               <HomepagePanel canManage={canManage} />
+            </TabsContent>
+          )}
+          {canViewCatalog && (
+            <TabsContent value="support" className="mt-4">
+              <SupportPanel canManage={canManage} />
             </TabsContent>
           )}
         </Tabs>
@@ -4361,5 +4367,264 @@ function FlashSaleEditDialog({
         </Field>
       </div>
     </FormDialog>
+  );
+}
+
+// ======================= Task 61 — WhatsApp Support panel =======================
+// The floating click-to-chat button's admin home: master switch, the prefilled
+// message customers land in WhatsApp with, and the contact list (label +
+// international wa.me number + optional per-contact message override).
+type SupportContactDraft = {
+  label: string;
+  phone: string;
+  message: string;
+  isActive: boolean;
+};
+
+type SupportConfig = {
+  enabled: boolean;
+  message: string;
+  defaultMessage: string;
+  contacts: { id: string; label: string; phone: string; message: string | null; isActive: boolean; sortOrder: number }[];
+};
+
+function SupportPanel({ canManage }: { canManage: boolean }) {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [enabled, setEnabled] = useState(false);
+  const [message, setMessage] = useState('');
+  const [defaultMessage, setDefaultMessage] = useState('');
+  const [contacts, setContacts] = useState<SupportContactDraft[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const s = await apiGet<SupportConfig>('/api/ecommerce/support');
+      setEnabled(s.enabled);
+      setMessage(s.message ?? '');
+      setDefaultMessage(s.defaultMessage ?? '');
+      setContacts((s.contacts ?? []).map((c) => ({ label: c.label, phone: c.phone, message: c.message ?? '', isActive: c.isActive })));
+    } catch (e) {
+      toast({ title: 'Could not load support settings', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+  useEffect(() => { void load(); }, [load]);
+
+  const addContact = () => {
+    if (contacts.length >= 10) {
+      toast({ title: 'Ten contacts is the limit', description: 'Remove one to add another — the shop menu stays short and useful.' });
+      return;
+    }
+    setContacts((cs) => [...cs, { label: '', phone: '', message: '', isActive: true }]);
+  };
+
+  const setContact = (i: number, patch: Partial<SupportContactDraft>) =>
+    setContacts((cs) => cs.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
+  const removeContact = (i: number) => setContacts((cs) => cs.filter((_, idx) => idx !== i));
+  const moveContact = (i: number, dir: -1 | 1) =>
+    setContacts((cs) => {
+      const j = i + dir;
+      if (j < 0 || j >= cs.length) return cs;
+      const next = [...cs];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+
+  const save = async () => {
+    // Honest client-side gates first; the server re-validates everything.
+    for (const [i, c] of contacts.entries()) {
+      if (!c.label.trim() || !c.phone.trim()) {
+        toast({ title: 'Contact incomplete', description: `Give contact ${i + 1} a label and a WhatsApp number.`, variant: 'destructive' });
+        return;
+      }
+      if (!/^[0-9]{8,15}$/.test(c.phone.trim())) {
+        toast({
+          title: 'Invalid WhatsApp number',
+          description: `Contact ${i + 1}: use digits only, international form without + (e.g. 233240000000).`,
+          variant: 'destructive',
+        });
+        return;
+      }
+    }
+    if (enabled && !contacts.some((c) => c.isActive)) {
+      toast({
+        title: 'No active contact',
+        description: 'Add at least one active contact before switching the button on — the shop never shows a dead button.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await apiPut<{ message: string }>('/api/ecommerce/support', {
+        enabled,
+        message: message.trim(),
+        contacts: contacts.map((c) => ({
+          label: c.label.trim(),
+          phone: c.phone.trim(),
+          message: c.message.trim() || null,
+          isActive: c.isActive,
+        })),
+      });
+      toast({ title: enabled ? 'WhatsApp support saved' : 'Support saved', description: r.message });
+      void load();
+    } catch (e) {
+      toast({ title: 'Could not save support settings', description: errorMessage(e), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const activeCount = contacts.filter((c) => c.isActive).length;
+  const waHref = (phone: string, msg: string) =>
+    `https://wa.me/${phone || '…'}?text=${encodeURIComponent(msg.trim() || message.trim() || defaultMessage)}`;
+
+  return (
+    <div className="space-y-4">
+      <Card className="shadow-sm">
+        <CardContent className="p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">WhatsApp click-to-chat in the online shop</p>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                A floating WhatsApp button shows on every storefront page. Customers land in a chat with your
+                prefilled message — ask about products, orders, deliveries, anything.
+              </p>
+            </div>
+            {canManage ? (
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={enabled}
+                  onCheckedChange={setEnabled}
+                  disabled={loading}
+                  aria-label="Show the WhatsApp button in the shop"
+                />
+                <span className="text-sm font-medium">{enabled ? 'On' : 'Off'}</span>
+              </div>
+            ) : (
+              <Badge2 tone={enabled ? 'green' : 'slate'}>{enabled ? 'On' : 'Off'}</Badge2>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">Prefilled message customers land with</p>
+            <Textarea
+              rows={2}
+              maxLength={600}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              disabled={!canManage || loading}
+              placeholder={defaultMessage}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Leave blank to use the default: “{defaultMessage}”. Each contact can also override this with its own opening line.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Contacts ({contacts.length})</p>
+              {canManage && (
+                <Button variant="outline" size="sm" onClick={addContact} disabled={loading}>
+                  <Plus className="h-3.5 w-3.5 mr-1" /> Add contact
+                </Button>
+              )}
+            </div>
+            {contacts.length === 0 ? (
+              <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
+                No contacts yet — add the WhatsApp line(s) customers should chat with (e.g. “Sales desk”, “Madam Akos”).
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {contacts.map((c, i) => (
+                  <li key={i} className="rounded-lg border bg-card p-3">
+                    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                      <div>
+                        <label className="text-[11px] font-semibold text-muted-foreground" htmlFor={`sup-label-${i}`}>Label (shown to customers)</label>
+                        <Input
+                          id={`sup-label-${i}`} value={c.label} maxLength={60} disabled={!canManage}
+                          onChange={(e) => setContact(i, { label: e.target.value })}
+                          placeholder="e.g. Sales desk"
+                          className="mt-1"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-muted-foreground" htmlFor={`sup-phone-${i}`}>WhatsApp number (wa.me digits)</label>
+                        <Input
+                          id={`sup-phone-${i}`} value={c.phone} maxLength={15} disabled={!canManage}
+                          onChange={(e) => setContact(i, { phone: e.target.value.replace(/[^0-9]/g, '') })}
+                          placeholder="233240000000" inputMode="numeric" className="mt-1"
+                        />
+                      </div>
+                      <div className="flex items-end gap-1.5 pb-0.5">
+                        {canManage && (
+                          <>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => moveContact(i, -1)} disabled={i === 0} aria-label="Move contact up">
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => moveContact(i, 1)} disabled={i === contacts.length - 1} aria-label="Move contact down">
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-rose-600 hover:bg-rose-50" onClick={() => removeContact(i)} aria-label="Remove contact">
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                      <div>
+                        <label className="text-[11px] font-semibold text-muted-foreground" htmlFor={`sup-msg-${i}`}>Opening line for this contact (optional)</label>
+                        <Input
+                          id={`sup-msg-${i}`} value={c.message} maxLength={600} disabled={!canManage}
+                          onChange={(e) => setContact(i, { message: e.target.value })}
+                          placeholder={`Default: “${message.trim() || defaultMessage}”`}
+                          className="mt-1"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {canManage && (
+                          <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                            <Switch checked={c.isActive} onCheckedChange={(v) => setContact(i, { isActive: v })} aria-label="Contact active" />
+                            Active
+                          </label>
+                        )}
+                        {/^[0-9]{8,15}$/.test(c.phone) ? (
+                          <a
+                            href={waHref(c.phone, c.message)} target="_blank" rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" /> Test link
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            {enabled && activeCount > 0
+              ? `Live now: customers see ${activeCount === 1 ? 'one chat contact' : `a menu of ${activeCount} contacts`} — one tap opens WhatsApp with your message ready to send.`
+              : enabled
+                ? 'On, but no active contact — add one below, or the storefront keeps the button hidden.'
+                : 'Off — the button is hidden in the shop. Flip the switch above (with at least one active contact) to go live.'}
+          </p>
+
+          {canManage && (
+            <div className="flex justify-end">
+              <Button onClick={save} disabled={saving || loading} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+                {saving ? 'Saving…' : 'Save support settings'}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

@@ -226,7 +226,7 @@ async function releaseBalance(
 }
 
 /** Release every held slice of an order (cancel / auto-expiry). Rows die with the hold. */
-async function releaseReservations(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+export async function releaseReservations(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
   const rows = await tx.shopReservation.findMany({
     where: { orderId },
     select: { productId: true, locationId: true, quantity: true },

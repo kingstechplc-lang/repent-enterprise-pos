@@ -23,7 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
   ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
-  Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio,
+  Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio, HandCoins,
 } from 'lucide-react';
 
 type Boot = {
@@ -50,6 +50,14 @@ type CartLine = {
   unitPrice: number; qty: number; discount: number; taxRateBp: number; stock: number; trackStock: boolean;
 };
 
+// Task 61 — an attached customer with their purchase-credit picture (admin
+// limit, what they already owe, the agreed terms). available = limit − owed;
+// a limit of 0 means no credit account: the till never invents credit.
+type PosCustomer = {
+  id: string; name: string; phone: string | null; loyaltyPoints: number;
+  credit: { limit: number; termsDays: number; outstanding: number; available: number };
+};
+
 type ReceiptData = {
   id: string; code: string; createdAt: string; total: number; subtotal: number; discountTotal: number;
   taxTotal: number; changeDue: number; paidTotal: number; note: string | null; pointsEarned: number;
@@ -59,6 +67,7 @@ type ReceiptData = {
   storefront: { name: string; code: string } | null;
   user: { name: string };
   customer: { name: string } | null;
+  invoice: { number: string; total: number; dueDate: string | null } | null; // Task 61 — the credit receivable on this sale
   org: { name: string; receiptFooter: string | null; taxInclusive: boolean };
 };
 
@@ -117,7 +126,7 @@ export default function POSModule() {
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const [customer, setCustomer] = useState<{ id: string; name: string; phone: string | null; loyaltyPoints: number } | null>(null);
+  const [customer, setCustomer] = useState<PosCustomer | null>(null);
   const [custQuery, setCustQuery] = useState('');
   const [custResults, setCustResults] = useState<any[]>([]);
   const [loyaltyRedeem, setLoyaltyRedeem] = useState(0);
@@ -470,7 +479,10 @@ export default function POSModule() {
   }, [online, gatewayCfg?.configured, branchId]);
 
   // ---- Checkout ----
-  async function submitSale(payments: { method: string; amount: number; tendered?: number; reference?: string | null }[]) {
+  async function submitSale(
+    payments: { method: string; amount: number; tendered?: number | null; reference?: string | null }[],
+    credit?: { approverEmail: string; approverPassword: string; note?: string | null } | null
+  ) {
     if (!boot || !branchId) return;
     setSubmitting(true);
     const payload = {
@@ -483,12 +495,21 @@ export default function POSModule() {
       orderDiscount: 0,
       payments,
       loyaltyRedeemPoints: loyaltyRedeem || null,
+      credit: credit ?? null,
     };
     try {
       if (online) {
-        const res = await apiPost<{ replayed: boolean; sale: any; queuedForCentralPrinting?: boolean }>('/api/pos/checkout', payload);
+        const res = await apiPost<{ replayed: boolean; sale: any; queuedForCentralPrinting?: boolean; credit?: { invoiceNumber: string; amount: number; approverName: string | null } | null }>('/api/pos/checkout', payload);
         setReceipt(res.sale);
         setReceiptQueued(!!res.queuedForCentralPrinting);
+        // Task 61 — the honest credit feedback at the till: which invoice was
+        // raised, for how much, and who approved it (their own record).
+        if (res.credit) {
+          toast({
+            title: 'Credit sale recorded',
+            description: `Invoice ${res.credit.invoiceNumber} raised for ${formatMoney(res.credit.amount)}${res.credit.approverName ? ` — approved by ${res.credit.approverName}` : ''}. Track repayments in Purchase Credits.`,
+          });
+        }
         // Peripheral auto-actions (Settings → Devices): raw receipt print and
         // cash-drawer kick for USB/bridge printers; browser method prints the
         // on-screen receipt through the system dialog. Shops on CENTRAL receipt
@@ -729,6 +750,9 @@ export default function POSModule() {
                 <p className="text-xs text-muted-foreground">
                   {customer.phone ?? 'No phone'}
                   {boot.loyalty.enabled && customer.loyaltyPoints > 0 && <> · {customer.loyaltyPoints} pts</>}
+                  {customer.credit.limit > 0 && (
+                    <> · <span className="font-medium text-amber-700">Credit: {formatMoney(customer.credit.available)} available</span></>
+                  )}
                 </p>
               </div>
               <Button variant="ghost" size="icon" onClick={() => { setCustomer(null); setLoyaltyRedeem(0); }} aria-label="Remove customer">
@@ -867,7 +891,7 @@ export default function POSModule() {
           itemCount={cart.reduce((s, l) => s + l.qty, 0)}
           subtotal={totals.subtotal} discount={totals.discount}
           methods={boot.paymentMethods} loyaltyRedeemAmount={loyaltyRedeem * boot.loyalty.pointValueMinor}
-          submitting={submitting} online={online}
+          submitting={submitting} online={online} customer={customer}
           gatewayConfigured={!!gatewayCfg?.configured}
           onGatewayPick={(channel) => { setPayOpen(false); setGateway({ channel, phase: 'collect' }); }}
           onSubmit={submitSale}
@@ -1027,18 +1051,27 @@ function RegisterGate({ registers, shopName, onOpened }: { registers: { id: stri
 // ======================= Payment dialog =======================
 function PaymentDialog({
   open, onOpenChange, total, itemCount, subtotal, discount, methods, loyaltyRedeemAmount, onSubmit, submitting, online,
-  gatewayConfigured, onGatewayPick,
+  gatewayConfigured, onGatewayPick, customer,
 }: {
   open: boolean; onOpenChange: (o: boolean) => void; total: number; itemCount: number; subtotal: number; discount: number;
   methods: Boot['paymentMethods']; loyaltyRedeemAmount: number;
-  onSubmit: (payments: any[]) => Promise<void>; submitting: boolean; online: boolean;
+  onSubmit: (
+    payments: { method: string; amount: number; tendered?: number | null; reference?: string | null }[],
+    credit?: { approverEmail: string; approverPassword: string; note?: string | null } | null
+  ) => Promise<void>; submitting: boolean; online: boolean;
   gatewayConfigured: boolean; onGatewayPick: (channel: 'mobile_money' | 'checkout') => void;
+  customer: PosCustomer | null;
 }) {
   const [rows, setRows] = useState<{ method: string; amount: number; tendered?: number; reference?: string }[]>(() => {
     const remaining = Math.max(0, total - loyaltyRedeemAmount);
     return remaining > 0 ? [{ method: 'CASH', amount: remaining }] : [];
   });
   const [activeIdx, setActiveIdx] = useState(0);
+  // Task 61 — purchase credit: the admin who approves THIS credit sale enters
+  // their own credentials at the till (server re-verifies them on the sale).
+  const [approverEmail, setApproverEmail] = useState('');
+  const [approverPassword, setApproverPassword] = useState('');
+  const [creditNote, setCreditNote] = useState('');
   const { toast } = useToast();
 
   // Canonical tile order (Cash, Mobile Money, Card, Bank) like the reference POS;
@@ -1050,6 +1083,8 @@ function PaymentDialog({
   const paid = rows.reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
   const remaining = total - paid;
   const active = rows[activeIdx];
+  const creditRow = rows.find((r) => r.method === 'CREDIT');
+  const creditAmount = rows.filter((r) => r.method === 'CREDIT').reduce((s, r) => s + r.amount, 0);
   const cashTendered = rows.filter((r) => r.method === 'CASH').reduce((s, r) => s + (r.tendered ?? r.amount), 0);
   const nonCashPaid = rows.filter((r) => r.method !== 'CASH').reduce((s, r) => s + r.amount, 0) + loyaltyRedeemAmount;
   const changeDue = Math.max(0, cashTendered - (total - nonCashPaid));
@@ -1067,8 +1102,26 @@ function PaymentDialog({
       case 'MOMO': return <Smartphone className="h-5 w-5" />;
       case 'CARD': return <CreditCard className="h-5 w-5" />;
       case 'BANK': return <Landmark className="h-5 w-5" />;
+      case 'CREDIT': return <HandCoins className="h-5 w-5" />;
       default: return <Wallet className="h-5 w-5" />;
     }
+  }
+
+  function pickCredit() {
+    // Task 61 — the honest gates first, the method second.
+    if (!online) {
+      toast({ title: 'Credit needs connection', description: 'An admin must approve credit sales online — reconnect the terminal first.', variant: 'destructive' });
+      return;
+    }
+    if (!customer) {
+      toast({ title: 'Attach the customer first', description: 'Credit is recorded against a named customer account.', variant: 'destructive' });
+      return;
+    }
+    if (customer.credit.limit <= 0) {
+      toast({ title: 'No credit account', description: `${customer.name} has no approved credit. An admin sets it up in Purchase Credits (admin only).`, variant: 'destructive' });
+      return;
+    }
+    pickMethod('CREDIT');
   }
 
   function pickMethod(type: string) {
@@ -1119,7 +1172,21 @@ function PaymentDialog({
       toast({ title: 'Offline restriction', description: 'Only cash payments are allowed while offline. Card/mobile money require online verification.', variant: 'destructive' });
       return;
     }
-    onSubmit(rows.map((r) => ({ method: r.method, amount: r.amount, tendered: r.tendered ?? null, reference: r.reference ?? null })));
+    // Task 61 — credit rows need the admin approval at the till.
+    if (creditAmount > 0) {
+      if (!approverEmail.trim() || !approverPassword) {
+        toast({ title: 'Admin approval required', description: 'An admin must enter their email and password to approve this credit sale.', variant: 'destructive' });
+        return;
+      }
+      if (customer && creditAmount > customer.credit.available) {
+        toast({ title: 'Over the credit limit', description: `${customer.name} has ${formatMoney(customer.credit.available)} of approved credit left (owes ${formatMoney(customer.credit.outstanding)} of a ${formatMoney(customer.credit.limit)} limit).`, variant: 'destructive' });
+        return;
+      }
+    }
+    onSubmit(
+      rows.map((r) => ({ method: r.method, amount: r.amount, tendered: r.tendered ?? null, reference: r.reference ?? null })),
+      creditAmount > 0 ? { approverEmail: approverEmail.trim(), approverPassword, note: creditNote.trim() || null } : null
+    );
   }
 
   return (
@@ -1180,6 +1247,84 @@ function PaymentDialog({
               })}
             </div>
           </div>
+
+          {/* Task 61 — Purchase credit: an admin-approved account paying part
+              (or all) of this sale on credit. Not a payment method row the
+              admin configures — a built-in receivable with per-sale approval. */}
+          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+              <HandCoins className="h-3.5 w-3.5" aria-hidden /> Purchase credit
+              <span className="ml-auto text-[10px] font-normal normal-case text-amber-700/80">Admin approves at the till</span>
+            </p>
+            {customer ? (
+              customer.credit.limit > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={pickCredit}
+                    aria-pressed={!!creditRow}
+                    className={`flex h-14 w-full items-center gap-2.5 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                      creditRow ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-50'
+                    }`}
+                  >
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${creditRow ? 'bg-amber-200 text-amber-800' : 'bg-amber-100 text-amber-700'}`}>
+                      <HandCoins className="h-5 w-5" />
+                    </span>
+                    <span className="truncate text-left">Sell on credit
+                      <span className="block text-[10px] font-normal text-amber-800/70">
+                        {formatMoney(customer.credit.available)} available · owes {formatMoney(customer.credit.outstanding)}
+                        {customer.credit.termsDays > 0 ? ` · ${customer.credit.termsDays}-day terms` : ' · 30-day terms'}
+                      </span>
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <p className="text-[11px] leading-relaxed text-amber-900/80">
+                  {customer.name} has no approved credit account. An admin sets one up in Purchase Credits — the till cannot invent credit.
+                </p>
+              )
+            ) : (
+              <p className="text-[11px] leading-relaxed text-amber-900/80">
+                Attach a customer with an admin-approved credit account to put part of this sale on credit. Split payment: cash now, the rest on credit.
+              </p>
+            )}
+          </div>
+
+          {/* Task 61 — the admin approval block: required whenever a credit
+              row exists. The approver's own credentials are re-verified
+              server-side on the sale and recorded on the credit ledger. */}
+          {creditAmount > 0 && (
+            <div className="space-y-2.5 rounded-lg border border-amber-300 bg-white p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Admin approval — this credit sale</p>
+              <div>
+                <Label htmlFor="cred-approver-email" className="text-xs">Approver’s email (admin)</Label>
+                <Input
+                  id="cred-approver-email" type="email" autoComplete="off" spellCheck={false}
+                  value={approverEmail} onChange={(e) => setApproverEmail(e.target.value)}
+                  placeholder="admin@shop.com" className="mt-1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cred-approver-pw" className="text-xs">Approver’s password</Label>
+                <Input
+                  id="cred-approver-pw" type="password" autoComplete="off"
+                  value={approverPassword} onChange={(e) => setApproverPassword(e.target.value)}
+                  placeholder="Entered at the till, never stored" className="mt-1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cred-note" className="text-xs">Note (optional)</Label>
+                <Input
+                  id="cred-note" maxLength={300}
+                  value={creditNote} onChange={(e) => setCreditNote(e.target.value)}
+                  placeholder="e.g. repays Friday — agreed with madam" className="mt-1"
+                />
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {formatMoney(creditAmount)} on credit for {customer?.name}. Only an admin with the credit permission can approve — their name goes on the record, an invoice is raised with the agreed due date, and the balance is tracked in Purchase Credits.
+              </p>
+            </div>
+          )}
 
           {/* Pay online — Paystack (server-verified gateway collection) */}
           {gatewayConfigured && (
@@ -1391,7 +1536,12 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatMoney(sale.total)}</span></div>
             {sale.payments.map((p) => {
               const over = p.method === 'CASH' && p.tendered != null && p.tendered > p.amount;
-              const baseLabel = over ? 'Cash tendered' : p.method === 'MOMO' ? 'Mobile Money' : p.method === 'CARD' ? 'Card' : p.method;
+              const baseLabel = over
+                ? 'Cash tendered'
+                : p.method === 'MOMO' ? 'Mobile Money'
+                  : p.method === 'CARD' ? 'Card'
+                    : p.method === 'CREDIT' ? `Credit${sale.invoice ? ` (${sale.invoice.number})` : ''}`
+                      : p.method;
               const label = p.gatewayPaymentId && !over ? `${baseLabel} — Paystack ✓` : baseLabel;
               return (
                 <div key={p.id} className="flex justify-between">
@@ -1400,6 +1550,21 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
                 </div>
               );
             })}
+            {/* Task 61 — the credit balance this customer owes for this sale: an invoice with the agreed due date. */}
+            {sale.invoice && (
+              <>
+                <div className="flex justify-between font-bold">
+                  <span>BALANCE DUE</span>
+                  <span>{formatMoney(sale.invoice.total)}</span>
+                </div>
+                {sale.invoice.dueDate && (
+                  <div className="flex justify-between text-[10px] text-slate-600">
+                    <span>Repay by</span>
+                    <span>{new Date(sale.invoice.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                  </div>
+                )}
+              </>
+            )}
             {sale.changeDue > 0 && <div className="flex justify-between font-bold"><span>CHANGE</span><span>{formatMoney(sale.changeDue)}</span></div>}
             {sale.pointsEarned > 0 && <div className="flex justify-between"><span>Loyalty earned</span><span>{sale.pointsEarned} pts</span></div>}
           </div>
