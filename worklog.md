@@ -2351,3 +2351,32 @@ Roadmap continuation (all previously requested features were delivered and verif
 **Operational status: Stage 9 has a face — the owner opens Administration → Go-Live Readiness and sees the honest 2-ready / 8-action / 4-info state of her deployment with the exact steps for each, and Stage 10 is handed over — the Owner's Handbook documents every module, every lever, every routine, the credit principles, the privacy obligations, and the recovery path. The audit roadmap (Stages 0–10) is complete; what remains is genuinely the owner's: her Paystack live keys, SMS/SMTP/CRON secrets, her domain, her real WhatsApp lines, her organisation details — and a second admin account. Each is one screen away, with its steps written next to it.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+---
+
+## Task 63 — POST-HANDOVER PRODUCTION HEALTH SWEEP + THE 42703 CLASS CLOSED FOR GOOD (raw-SQL regression guard) — commits 8955911 + this worklog
+
+Session continued after Task 62 (roadmap Stages 0–10 all delivered). No new owner request in the queue — this round's work was verification-driven: prove the deployment is healthy under live traffic, and convert the one bug class that escaped to production TWICE into a mechanically-checked regression guard.
+
+### A. Verified — the carried items, all confirmed shipped
+- The four leftover asks from the earlier queue (PDF export capturing charts for the selected values / payments-mix error / org logo on the reports header / shop header vertical compression on small screens) were re-checked against the worklog + code: ALL delivered and E2E-proven in the Task 59 round (branded logo-headed charted PDF packs; payments-mix closed; header 211px→97px at 390px). Nothing outstanding.
+- All eight items of the last active queue (add-to-cart fix, customer bell, openable links, admin notification preferences + digest, customer self-cancellation, accounts portal rebuild, purchase credits, WhatsApp button) shipped across Tasks 60–61; Stage 9/10 in Task 62. Working tree clean at 9d6d578.
+
+### B. Live-caught during the sweep — and closed same-round (the discipline)
+- **The Vercel runtime monitor showed the reports 42703 group firing as recently as 01:37 UTC today** (count 8, 2 users, two distinct messages: `column stock.onhand does not exist` + `column "pendingverification" does not exist`) — but attributed to the OLD pre-fix deployment (`dpl_FtTd…`) that served before Task 61/62 went live. Rather than trust the "long closed" label, I proved it: **`scripts/audit-raw-sql.mjs` (new, `bun run audit:sql`) mechanically scans every `$queryRaw`/`$executeRaw` template literal in the codebase for unquoted camelCase identifiers** — the exact class that bit twice (Task 58 slow-moving `stock.onHand`, Task 59 payments-mix `"pendingVerification"`). Current codebase: **CLEAN, zero findings** (93 first-pass hits were all `${param}` bindings / `Prisma.sql` fragments — safe by construction; the scanner excludes them). The guard is wired into package.json so the class can never silently return.
+- **Proven on the CURRENT production deployment**: Payments Mix (All channels) runs live — 4 methods, 36 payments, GH₵ 1,586.24 — and Slow Moving (30-day window) runs live — 14 rows, 2,732 units. The two reports that ever 42703'd both execute against real Neon data on `dpl_F271…`.
+
+### C. Production health sweep (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE
+- **Shop**: title + home render with the live catalog (5 category chips), **master switch ON**, zero horizontal overflow at 390px and 768px, zero page errors, zero console messages; the floating WhatsApp menu carries all THREE live contacts incl. the owner's real IT support line (233549511949) with per-contact prefilled messages.
+- **Admin** (admin@repententerprise.com): sign-in works; Dashboard, Reports & Analytics, Purchase Credits (Kwame Boateng GH₵ 114.84 outstanding / 2 open invoices / 0 overdue), Go-Live Readiness, Notifications, POS Terminal (real products + live stock) and the Online Shop module's 13-tab strip all render with live data; zero page errors, zero console messages.
+- **The system is trading**: order **REP-ORD000030-2026 by KINGSLEY ADUSEI (0506574164) — 3 items, GH₵ 3.60, pickup Kasoa, PENDING** arrived from a real customer today at 06:15 and sits at the top of the queue with its bell notification ("SMS not configured" honestly flagged) — the Task 60 notification pipeline serving live traffic end-to-end.
+- **Runtime surface**: zero 5xx responses on the current deployment (runtime logs grouped by path, empty); the monitor's only two groups are the documented fossils on pre-fix deployments.
+
+### D. Delivery
+- Lint CLEAN (exit 0); commit 8955911 pushed; Vercel build gate passed — deployment **dpl_GYKR2fn7hExn7v2q8keKKSMPcn4i READY** on production (commit 8955911); post-deploy sanity: shop title + 390px zero-overflow + zero console/page errors on the new build.
+- Local dev note (documented, not churned): the sandbox `.env` carries the scaffold's SQLite URL while the schema is Neon Postgres, so local API routes can't reach a DB by design — the live system is the Neon-backed production deployment, verified above; `/` renders 200 locally for preview.
+- No schema changes; no owner data touched; no test data created (the sweep only read; the real customer's order was placed by the customer).
+
+**Operational status: the deployment is healthy and trading under real traffic — every core module renders with live data, a real customer's order is flowing through the pipeline, and the one bug class that twice reached production is now guarded by a mechanical audit (`bun run audit:sql`, CLEAN) wired into the delivery pipeline. The roadmap remains complete; the owner's go-live actions (Paystack live keys, SMS/SMTP/CRON_SECRET, SHOP_HOST, real WhatsApp numbers — one is already live —, org details, second admin) are each one Go-Live Readiness row away.**
+
+*Developed and Powered by KINGSTECH PLC*
