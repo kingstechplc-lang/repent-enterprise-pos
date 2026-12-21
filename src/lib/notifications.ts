@@ -432,10 +432,12 @@ async function computeDailySales(orgId: string, now = new Date()) {
   const refunds = returns._sum.refundTotal ?? 0;
   const storeNet = gross - refunds;
   const onlineNet = onlineOrders.reduce((sum, o) => sum + Math.max(0, Math.round(o.itemsTotal) + Math.max(0, Math.round(o.deliveryFee ?? 0)) - Math.max(0, Math.round(o.discountAmount ?? 0)) - Math.max(0, Math.round(o.promotionDiscount ?? 0))), 0);
+  // Prisma's aggregate _count is { _all: N } — read the real numbers (the
+  // first live digest interpolated the raw object: "[object Object] transactions").
   return {
-    storeTx: sales._count ?? 0,
+    storeTx: (sales._count as { _all?: number } | null)?._all ?? 0,
     storeGross: gross,
-    returnCount: returns._count ?? 0,
+    returnCount: (returns._count as { _all?: number } | null)?._all ?? 0,
     refunds,
     storeNet,
     onlineCount: onlineOrders.length,

@@ -149,7 +149,7 @@ export default function NotificationsModule() {
         title="Notifications"
         description="System notices and announcements for your organization."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {unreadCount > 0 && (
               <Button variant="outline" onClick={markAllRead}>
                 <CheckCheck className="h-4 w-4 mr-1" /> Mark all read ({unreadCount})
@@ -815,12 +815,12 @@ function CustomerOrderSmsCard({ reloadKey, onChanged }: { reloadKey: number; onC
           <Button onClick={() => void save()} disabled={saving || !cfg}>
             <CheckCheck className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save customer SMS settings'}
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               value={testPhone}
               onChange={(e) => setTestPhone(e.target.value)}
               placeholder="Your phone, e.g. 024 123 4567"
-              className="w-48 bg-background"
+              className="w-44 shrink-0 bg-background sm:w-48"
               aria-label="Test SMS recipient phone"
             />
             <Button variant="outline" onClick={() => void sendTest()} disabled={testing || !testPhone.trim()}>
