@@ -2407,3 +2407,45 @@ The owner asked for two things: (1) the notification preferences (built in Task 
 **Operational status: the owner's two asks are one coherent thing now — Settings is the business's tabbed control centre (Organization / Sales & money / Notifications / Devices / Data & policies), the notification preferences live exactly where she expected to find them, and the Notifications page is a pure notice feed with a one-click jump to those preferences. Verified live on production end-to-end with zero overflow, zero console errors and zero new runtime errors.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+---
+
+## Task 65 — AUTH QUARTET (owner request): sign in by email OR username, password visibility toggle, the admin-issued-password gate, and OFFLINE authentication for the POS — commits c72b098 + ba6d4ce + b7be5fc + 8c4e4a4 + 670184e + 2311400 + 501db29 + b457292 + 0919839
+
+The owner asked for four things; the fourth (offline authentication) grew into a complete offline-POS capability. The delivery was iterative because the production E2E caught THREE live defects — each fixed same-round, the discipline working exactly as designed.
+
+### A. Delivered — 1. Email or username sign-in
+- `User.username` (unique, lowercase, optional — additive schema) + the login endpoint accepts an `identifier` (email tried first, then username; rate-limiting + attempt ledger keyed by the typed identifier). The sign-in field is "Email or username". Staff creation/edit gains the username field (regex-validated, honest 409 USERNAME_TAKEN); the staff list shows `email · @handle` and the account menu shows "Sign-in handle:".
+
+### B. Delivered — 2. Password visibility toggle
+- Shared `PasswordInput` (eye/eye-off, aria-pressed) used everywhere a password is typed: sign-in, setup wizard, staff create + reset dialogs, the gate and the account dialog.
+
+### C. Delivered — 3. The animated change-password gate
+- Admin-issued passwords are starter-only: account creation and every admin password reset set `User.mustChangePassword`; at the staff member's next sign-in a full-screen animated gate (framer-motion: brand navy/gold, floating key badge, staged field entrances, live strength meter with Weak→Strong labels, success swap "Your password is yours") holds the app CLOSED until they set a password of their own — sign-out is the only exit, and the honest offline branch explains that flagged accounts must connect once.
+- `/api/auth/change-password`: session-authenticated (the gate needs no current password — the session just authenticated; the account-menu dialog sends and verifies it), refuses SAME_PASSWORD, clears the flag, revokes every OTHER session, audited (`user.password_changed`, fromMustChangeGate recorded). Self-service "Change password" joins the account menu for every user. The staff list shows an amber "must set own password" badge until passed.
+
+### D. Delivered — 4. Offline authentication (and the POS that goes with it)
+- **Device tickets**: on every online sign-in (opt-in checkbox, default on) the device stores a PBKDF2-SHA256 password verifier (150k iterations, per-ticket random salt — never the password) + a snapshot of identity, role permissions, branch/shop scope and org. Signing in while the server is unreachable verifies against these tickets and opens an honest OFFLINE SESSION (12h, marked offline, no super-admin powers, register sessions never trusted) that survives reloads.
+- **The offline POS**: the bootstrap (catalog, categories, methods, registers, loyalty, promotions) is cached per branch+shop in IndexedDB on every successful load, so the offline POS opens on the snapshot with an amber "Offline catalog — snapshot from …" banner. Register sessions are server state, so the register gate gained an honest offline branch: "Sell offline without a register session" — cash sales queue with a null registerSessionId (the server already records that), the cart banner explains the cash-up trade-off, and the register opens normally once back online.
+- **Automatic reconnection**: the offline sign-in stashes the typed credentials in sessionStorage; on connectivity return (online event + a 45s heartbeat for navigator.onLine laggards) the till re-authenticates with the server, converts to a real session, and the sync engine drains the queue. Server-rejected credentials (password reset while offline) honestly sign the session out.
+- **Honesty surfaces**: tickets are device-bound, expire after 7 days, are refused for starter-password accounts, and live in **Offline & Sync → Offline sign-in** — a full panel (who can sign in here, when saved, valid-until, per-ticket Remove with confirm, and the complete security explanation). Docs updated (USER-GUIDE §2, OWNER-HANDBOOK §1 + module map).
+- **Store integration**: offline sessions adopted on network-failure boots; sign-out clears session + stash; logout cleanup clears the POS catalog cache; the offline pill reads "Offline · signed in offline".
+
+### E. Live-caught and fixed same-round (the discipline)
+1. **Vercel build gate caught the Task-56 class again**: `db push` refuses a NEW unique index on an existing table (User.username) — production never at risk; fixed with the documented idempotent pre-apply (ba6d4ce).
+2. **The account dialog did nothing in production** — the ChangePasswordDialog render element never landed (a missed edit), caught when the menu item sat inert; fixed (8c4e4a4).
+3. **Two client crashes in the offline no-register POS** (activeRegisterSession.registerName / .id assumed the register gate's guarantee) — caught live on production offline E2E, fixed with null-safety (2311400 + 501db29).
+4. **The reconnect race** — live-caught: re-login succeeded but a settling /me probe re-adopted the STALE offline session, leaving the till "offline" forever despite a valid cookie; fixed by clearing the offline session the moment the server accepts the re-login + a small retry loop (b457292), plus the lingering-session clear using the previous user state (0919839).
+
+### F. Production E2E (repent-enterprise-pos.vercel.app) — ALL VERIFIED LIVE on the final build (0919839)
+- **Owner admin**: email sign-in straight to the app (no gate for existing accounts); eye toggle + checkbox work; account menu → Change password opens; a deliberately wrong current password is honestly refused (400 CURRENT_PASSWORD_WRONG — the owner's password never touched); the offline opt-out was also proven (a sign-in with the checkbox unchecked stored NO ticket).
+- **The gate**: created a dedicated staff account (E2E Gate Check, e2e.gate@…, username e2e.gate, CASHIER role, Kasoa) → "must set own password" badge live → signed in with the starter password → **the animated gate held the app shut** ("E2E, choose your own password"), honest client validation ("Use at least 8 characters", "The two passwords do not match yet", strength "Strong") → set their own password → success screen → the cashier's limited app opened.
+- **Username login**: signed out, signed back in with just `e2e.gate` + the new password — straight in, no gate (flag cleared), "Sign-in handle: e2e.gate" in the account menu.
+- **Offline end-to-end**: with the internet cut, reloaded (SW shell) → signed in offline from the device ticket ("Offline · signed in offline" pill) → POS served the cached catalog (**24 GH₵-priced product tiles**, amber offline-catalog + no-register banners, "Cashier: E2E Gate Check") → added a product to the cart and opened Pay offline (cash-only enforced) → cancelled (no sale data created) → **restoring the internet flipped the pill to "Online" within seconds**: the stash spent, the offline session cleared, a real server session took over.
+- **Offline & Sync → Offline sign-in**: both device tickets listed with handles/validity; removed both (confirm dialog + honest toast) — tickets gone; deactivation security proven: the deactivated test account is refused online ("This account has been deactivated").
+- **Discipline**: 0px horizontal overflow at 390px and 768px (login, gate-era pages, offline POS, staff, sync tab); console errors: zero (only two pre-existing React warnings); page errors: zero; **Vercel runtime: zero new error groups** (only the documented pre-Task-59 fossil). Lint CLEAN; `bun run audit:sql` CLEAN.
+- **Data honesty**: the E2E account remains on the staff list, deactivated, as an honest audit record (created solely to prove the gate + username + offline flows end-to-end; the owner may delete or repurpose it). No sales, orders or financial records were created; the owner's account was never modified. Sandbox-browser tickets were removed via the very UI that manages them.
+
+**Operational status: staff can now sign in with a short username or their email, see what they type, replace the boss-issued starter password at a gate they cannot skip — and when the internet dies at the till, they sign in offline and keep selling cash sales on a cached catalog, with everything syncing and the till re-authenticating itself the moment the connection returns. Four owner asks, one coherent authentication story, verified live end-to-end on production.**
+
+*Developed and Powered by KINGSTECH PLC*
