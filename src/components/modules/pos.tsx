@@ -752,7 +752,7 @@ export default function POSModule() {
         <div className="p-3 border-b flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="font-semibold text-sm truncate flex items-center gap-1.5">
-              {activeRegisterSession.registerName}
+              {activeRegisterSession?.registerName ?? 'No register session (offline)'}
               {boot.storefront && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-navy-100 dark:bg-navy-500/30 text-navy-800 dark:text-navy-100 px-2 py-0.5 text-[10px] font-semibold" title={`Selling for ${boot.storefront.name}`}>
                   <Store className="h-3 w-3" aria-hidden />{boot.storefront.name}
