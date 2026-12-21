@@ -131,6 +131,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   refreshSession: async () => {
+    const wasOffline = get().user?.offline === true; // capture BEFORE the swap
     try {
       const data = await apiGet<any>('/api/auth/me');
       const storefronts: AppStorefront[] = data.storefronts ?? [];
@@ -146,8 +147,9 @@ export const useApp = create<AppState>((set, get) => ({
         loadingSession: false,
         needsSetup: false,
       });
-      // A real server session replaces any offline session.
-      if (useApp.getState().user?.offline) clearOfflineSession();
+      // A real server session replaces any offline session (the check uses the
+      // PREVIOUS state — the fresh user never carries the offline flag).
+      if (wasOffline) clearOfflineSession();
     } catch (err: any) {
       if (err?.status === 401) {
         try {
