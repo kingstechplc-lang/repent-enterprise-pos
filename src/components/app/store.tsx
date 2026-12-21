@@ -50,9 +50,14 @@ type AppState = {
   activeRegisterSession: ActiveRegisterSession;
   online: boolean;
   view: string;
+  /** One-shot signal for the Settings module's tab focus (e.g. 'notifications')
+   *  — set by other modules (the Notifications page's "Open notification settings"
+   *  button), consumed and cleared when Settings mounts. */
+  settingsFocus: string | null;
   needsSetup: boolean;
 
   setView: (v: string) => void;
+  setSettingsFocus: (t: string | null) => void;
   setOnline: (v: boolean) => void;
   setNeedsSetup: (v: boolean) => void;
   boot: () => Promise<void>;
@@ -81,12 +86,14 @@ export const useApp = create<AppState>((set, get) => ({
   activeRegisterSession: null,
   online: true,
   view: 'dashboard',
+  settingsFocus: null,
   needsSetup: false,
 
   setView: (v) => {
     if (typeof window !== 'undefined') window.location.hash = `/${v}`;
     set({ view: v });
   },
+  setSettingsFocus: (t) => set({ settingsFocus: t }),
   setOnline: (v) => set({ online: v }),
   setNeedsSetup: (v) => set({ needsSetup: v }),
   setActiveBranch: (branchId) => {

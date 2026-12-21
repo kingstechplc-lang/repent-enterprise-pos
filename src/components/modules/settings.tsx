@@ -1,12 +1,18 @@
 'use client';
-// Repent Enterprise — organization settings: profile & receipt, tax categories
-// (with Ghana VAT advisory warning), payment methods, loyalty, offline policy
-// and wholesale controls. Each section saves independently and is audited.
+// Repent Enterprise — settings: everything about the business in one place,
+// organized in focused tabs — Organization (profile, receipt + tax), Sales &
+// money (payment methods, loyalty, wholesale), Notifications (delivery methods,
+// daily digest, customer order SMS — the home for notification settings),
+// Devices (receipt printer, drawer, barcode scanner — per terminal) and
+// Data & policies (offline policy, image storage). Each section saves
+// independently and is audited.
 // Developed and Powered by KINGSTECH PLC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, errorMessage } from '@/lib/api-client';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { PageHeader, Loading, EmptyState, MoneyInput, Field, Badge2 } from '../app/shared';
+import { useApp, can } from '../app/store';
+import NotificationSettingsSection from './settings-notifications';
 import {
   bridgeHealth, browserTestSlip, kickCashDrawer, rawTestSlip,
   usePrinterConfig, type PrintMethod, type PrinterConfig,
@@ -22,8 +28,9 @@ import { Switch } from '@/components/ui/switch';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle, Lock, ImageIcon, HardDrive } from 'lucide-react';
+import { Save, Building2, Percent, CreditCard, Heart, CloudOff, Boxes, AlertTriangle, Printer, ScanBarcode, Usb, Network, Banknote, CheckCircle2, XCircle, Lock, ImageIcon, HardDrive, Bell } from 'lucide-react';
 
 type SettingsBundle = {
   org: {
@@ -38,10 +45,22 @@ type SettingsBundle = {
 
 export default function SettingsModule() {
   const { toast } = useToast();
+  const { user, settingsFocus, setSettingsFocus } = useApp();
   const [data, setData] = useState<SettingsBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  // Focused tab (one-shot: the Notifications page's "Open notification settings"
+  // button sets it before navigating here); consumed on mount, then defaults.
+  const [tab, setTab] = useState('business');
+  const canManageNotify = Boolean(user && can(user, 'settings.manage'));
+
+  useEffect(() => {
+    if (settingsFocus) {
+      setTab(settingsFocus);
+      setSettingsFocus(null);
+    }
+  }, [settingsFocus, setSettingsFocus]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,24 +102,62 @@ export default function SettingsModule() {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Organization profile, devices, tax, payments, loyalty and offline policy." />
-      <div className="space-y-4">
-        <OrganizationCard org={data.org} saving={saving === 'org'} onSave={(org) => patch('org', { org }, 'Organization profile updated.')} />
-        <DevicesPrinterCard orgName={data.org.name} />
-        <DevicesScannerCard />
-        <TaxCard taxes={data.taxCategories} saving={saving === 'tax'}
-          onSaveTax={(t) => patch('tax', { taxCategory: t }, `Tax category "${t.id ? '' : ''}" updated.`)} onReload={load} />
-        <PaymentsCard methods={data.paymentMethods} saving={!!saving}
-          onSave={(m) => patch(`pm-${m.id}`, { paymentMethod: m }, "Payment method updated.")} />
-        <LoyaltyCard config={data.settings.loyalty ?? {}} saving={saving === 'loyalty'}
-          onSave={(value) => patch('loyalty', { setting: { key: 'loyalty', value } }, 'Loyalty configuration updated.')} />
-        <OfflineCard config={data.settings.offline ?? {}} saving={saving === 'offline'}
-          onSave={(value) => patch('offline', { setting: { key: 'offline', value } }, 'Offline policy updated.')} />
-        <WholesaleCard config={data.settings.wholesale ?? {}} saving={saving === 'wholesale'}
-          onSave={(value) => patch('wholesale', { setting: { key: 'wholesale', value } }, 'Wholesale settings updated.')} />
-        <ImageStorageCard saving={saving === 'images'}
-          onSave={(provider) => patch('images', { setting: { key: 'images', value: { provider } } }, 'Image storage provider updated.')} />
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Everything about your business in one place — organization, sales & money, notifications, devices and data policies."
+      />
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="w-full">
+          <TabsTrigger value="business"><Building2 className="mr-1.5 hidden sm:inline h-4 w-4" aria-hidden />Organization</TabsTrigger>
+          <TabsTrigger value="money"><CreditCard className="mr-1.5 hidden sm:inline h-4 w-4" aria-hidden />Sales &amp; money</TabsTrigger>
+          <TabsTrigger value="notifications"><Bell className="mr-1.5 hidden sm:inline h-4 w-4" aria-hidden />Notifications</TabsTrigger>
+          <TabsTrigger value="devices"><Printer className="mr-1.5 hidden sm:inline h-4 w-4" aria-hidden />Devices</TabsTrigger>
+          <TabsTrigger value="data"><HardDrive className="mr-1.5 hidden sm:inline h-4 w-4" aria-hidden />Data &amp; policies</TabsTrigger>
+        </TabsList>
+
+        {/* Organization: the business identity + its tax profile */}
+        <TabsContent value="business" className="mt-4 space-y-4">
+          <OrganizationCard org={data.org} saving={saving === 'org'} onSave={(org) => patch('org', { org }, 'Organization profile updated.')} />
+          <TaxCard taxes={data.taxCategories} saving={saving === 'tax'}
+            onSaveTax={(t) => patch('tax', { taxCategory: t }, `Tax category "${t.id ? '' : ''}" updated.`)} onReload={load} />
+        </TabsContent>
+
+        {/* Sales & money: the till's money levers */}
+        <TabsContent value="money" className="mt-4 space-y-4">
+          <PaymentsCard methods={data.paymentMethods} saving={!!saving}
+            onSave={(m) => patch(`pm-${m.id}`, { paymentMethod: m }, "Payment method updated.")} />
+          <LoyaltyCard config={data.settings.loyalty ?? {}} saving={saving === 'loyalty'}
+            onSave={(value) => patch('loyalty', { setting: { key: 'loyalty', value } }, 'Loyalty configuration updated.')} />
+          <WholesaleCard config={data.settings.wholesale ?? {}} saving={saving === 'wholesale'}
+            onSave={(value) => patch('wholesale', { setting: { key: 'wholesale', value } }, 'Wholesale settings updated.')} />
+        </TabsContent>
+
+        {/* Notifications: the home for notification settings (moved from the Notifications page) */}
+        <TabsContent value="notifications" className="mt-4">
+          {canManageNotify ? (
+            <NotificationSettingsSection />
+          ) : (
+            <EmptyState
+              title="Notification settings need a settings manager"
+              description="Delivery methods, the daily sales digest and customer order SMS are managed by holders of the settings management permission."
+            />
+          )}
+        </TabsContent>
+
+        {/* Devices: this terminal's hardware */}
+        <TabsContent value="devices" className="mt-4 space-y-4">
+          <DevicesPrinterCard orgName={data.org.name} />
+          <DevicesScannerCard />
+        </TabsContent>
+
+        {/* Data & policies: offline behaviour + where images live */}
+        <TabsContent value="data" className="mt-4 space-y-4">
+          <OfflineCard config={data.settings.offline ?? {}} saving={saving === 'offline'}
+            onSave={(value) => patch('offline', { setting: { key: 'offline', value } }, 'Offline policy updated.')} />
+          <ImageStorageCard saving={saving === 'images'}
+            onSave={(provider) => patch('images', { setting: { key: 'images', value: { provider } } }, 'Image storage provider updated.')} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
