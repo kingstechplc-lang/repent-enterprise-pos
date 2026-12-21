@@ -20,9 +20,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { getQueue, onQueueChange, syncQueue, updateQueued, acknowledgeQueued, type QueuedSale } from '../app/offline';
+import { listOfflineTickets, removeOfflineTicket, OFFLINE_TICKET_MAX_AGE_MS, type TicketSummary } from '@/lib/offline-auth';
 import {
   CloudOff, RefreshCw, RotateCcw, CheckCheck, AlertTriangle, Info, CloudCog, Plus, Power, Trash2,
-  Copy, KeyRound, Server, Smartphone, ArrowUpFromLine,
+  Copy, KeyRound, Server, Smartphone, ArrowUpFromLine, UserCircle2, ShieldCheck,
 } from 'lucide-react';
 
 type ConflictRow = {
@@ -153,6 +154,7 @@ export default function SyncModule() {
       <Tabs defaultValue="queue">
         <TabsList className="shrink-0 max-w-full overflow-x-auto">
           <TabsTrigger value="queue"><Smartphone className="h-4 w-4 mr-1.5" />Device queue</TabsTrigger>
+          <TabsTrigger value="signin"><KeyRound className="h-4 w-4 mr-1.5" />Offline sign-in</TabsTrigger>
           <TabsTrigger value="server"><Server className="h-4 w-4 mr-1.5" />Server sync</TabsTrigger>
         </TabsList>
 
@@ -277,6 +279,10 @@ export default function SyncModule() {
               <PaginationBar page={conflictPage} totalPages={totalPages} onPage={setConflictPage} total={conflictTotal} pageSize={conflictPageSize} onPageSizeChange={(n) => { setConflictPageSize(n); setConflictPage(1); }} />
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="signin">
+          <OfflineSigninPanel />
         </TabsContent>
 
         <TabsContent value="server">
@@ -780,5 +786,114 @@ function ResolveConflictDialog({ conflict, onOpenChange, onSaved }: {
         ) : null}
       </div>
     </FormDialog>
+  );
+}
+
+// ============================ Offline sign-in (Task 65) ============================
+
+/** This device's offline sign-in tickets: who can sign in here when the
+ *  internet is down, when each was saved, when it expires — and a Remove
+ *  control, because the tickets are device-bound credentials material. */
+function OfflineSigninPanel() {
+  const { user } = useApp();
+  const { toast } = useToast();
+  const [tickets, setTickets] = useState<TicketSummary[] | null>(null);
+  const [confirming, setConfirming] = useState<TicketSummary | null>(null);
+
+  const reload = useCallback(() => setTickets(listOfflineTickets()), []);
+  // Load on mount (localStorage is an external system — read it async like useOptions).
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => { if (!cancelled) reload(); });
+    return () => { cancelled = true; };
+  }, [reload]);
+
+  const remove = (t: TicketSummary) => {
+    removeOfflineTicket(t.userId);
+    toast({ title: 'Offline sign-in removed', description: `${t.displayName} can no longer sign in on this device while it is offline.` });
+    setConfirming(null);
+    reload();
+  };
+
+  const days = Math.round(OFFLINE_TICKET_MAX_AGE_MS / 86400000);
+
+  return (
+    <div className="space-y-4">
+      {/* How it works — the honest security model */}
+      <Card>
+        <CardContent className="p-4 space-y-2 text-sm text-muted-foreground">
+          <p className="font-medium text-foreground flex items-center gap-2"><KeyRound className="h-4 w-4" />How offline sign-in works</p>
+          <p>· When someone signs in while this device is online, a <span className="font-medium text-foreground">password verifier</span> (PBKDF2, 150,000 iterations, random salt — never the password itself) plus a snapshot of their name, role, permissions and branch/shop is saved on <span className="font-medium text-foreground">this device only</span>.</p>
+          <p>· If the internet goes down, those staff can still sign in here — the typed password is verified against the saved verifier. The session lasts {12} hours and opens with an <span className="font-medium text-foreground">“offline” marker</span>; cash sales queue exactly as they always have.</p>
+          <p>· The moment connectivity returns, this till automatically converts the offline session into a real server session (the sign-in credentials are held only until then, and wiped after) — and queued sales sync.</p>
+          <p>· Tickets expire after <span className="font-medium text-foreground">{days} days</span> without an online sign-in. A password reset or deactivation done at the server takes effect on this device once it reconnects — until then an old ticket keeps working offline; remove it here if a device leaves your control.</p>
+          <p>· Accounts still on their admin-issued starter password cannot sign in offline — they must connect once and set their own password first.</p>
+        </CardContent>
+      </Card>
+
+      {tickets === null ? (
+        <Loading rows={3} />
+      ) : tickets.length === 0 ? (
+        <EmptyState
+          icon={<CloudOff className="h-8 w-8" />}
+          title="No offline sign-ins saved on this device"
+          description="Sign in once while this device is online (with the offline checkbox ticked on the sign-in screen) and the credentials needed to keep working through outages are stored here — securely hashed, never as the password itself."
+        />
+      ) : (
+        <div className="border rounded-lg overflow-auto max-h-96" style={{ scrollbarWidth: 'thin' }}>
+          <table className="w-full text-sm">
+            <thead className="thead-brand sticky top-0">
+              <tr>
+                <th className="text-left font-medium px-3 py-2.5">Staff member</th>
+                <th className="text-left font-medium px-3 py-2.5 hidden sm:table-cell">Sign-in handles</th>
+                <th className="text-left font-medium px-3 py-2.5 hidden md:table-cell">Saved</th>
+                <th className="text-left font-medium px-3 py-2.5">Valid until</th>
+                <th className="text-right font-medium px-3 py-2.5">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tickets.map((t) => (
+                <tr key={t.userId} className="border-t">
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserCircle2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                      <div className="min-w-0">
+                        <p className="font-medium truncate flex items-center gap-1.5">
+                          {t.displayName}
+                          {t.userId === user?.id && <Badge2 tone="green">you</Badge2>}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">{t.role ?? '—'}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 hidden sm:table-cell text-muted-foreground">
+                    <span className="break-all">{[t.email, t.username ? `@${t.username}` : null].filter(Boolean).join(' · ')}</span>
+                  </td>
+                  <td className="px-3 py-2.5 hidden md:table-cell text-muted-foreground whitespace-nowrap">{formatDate(new Date(t.issuedAt).toISOString())}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    {t.expired
+                      ? <Badge2 tone="rose">expired</Badge2>
+                      : <Badge2 tone="green">valid · {formatDate(new Date(t.expiresAt).toISOString())}</Badge2>}
+                  </td>
+                  <td className="px-3 py-2.5 text-right">
+                    <Button variant="ghost" size="icon" aria-label={`Remove offline sign-in for ${t.displayName}`} onClick={() => setConfirming(t)}>
+                      <Trash2 className="h-4 w-4 text-rose-600" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={!!confirming}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title="Remove this offline sign-in?"
+        description={confirming ? `${confirming.displayName} will no longer be able to sign in on this device while it is offline. They can sign in here again the next time the device is online.` : ''}
+        onConfirm={() => confirming && remove(confirming)}
+      />
+    </div>
   );
 }

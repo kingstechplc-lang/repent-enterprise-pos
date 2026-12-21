@@ -11,9 +11,21 @@ import { db } from '@/lib/db';
 const optStr = (max: number) =>
   z.preprocess((v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v), z.string().max(max, `Must be at most ${max} characters.`).nullish());
 
+// Task 65 — optional sign-in handle, stored lowercase. Letters, digits, dots,
+// underscores and hyphens only (no spaces), at least 3 characters.
+const usernameSchema = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim().toLowerCase()) : v),
+  z.string()
+    .min(3, 'Username must be at least 3 characters.')
+    .max(40, 'Username must be at most 40 characters.')
+    .regex(/^[a-z0-9._-]+$/, 'Username can only use letters, digits, dots, underscores and hyphens.')
+    .nullish(),
+);
+
 export const userCreateSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120, 'Name must be at most 120 characters.'),
   email: z.string().trim().toLowerCase().email('A valid email address is required.').max(190),
+  username: usernameSchema,
   phone: optStr(40),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(128, 'Password must be at most 128 characters.'),
   roleId: z.string().min(1, 'A role is required.'),
@@ -45,7 +57,8 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
       orderBy: { name: 'asc' },
       take, skip,
       select: {
-        id: true, name: true, email: true, phone: true, isActive: true, isSuperAdmin: true,
+        id: true, name: true, email: true, username: true, phone: true, isActive: true, isSuperAdmin: true,
+        mustChangePassword: true,
         lastLoginAt: true, createdAt: true,
         role: { select: { id: true, name: true } },
         branch: { select: { id: true, name: true } },
@@ -61,6 +74,8 @@ export const GET = route({ permission: 'users.view' }, async (ctx) => {
       id: u.id,
       name: u.name,
       email: u.email,
+      username: u.username,
+      mustChangePassword: u.mustChangePassword,
       phone: u.phone,
       isActive: u.isActive,
       isSuperAdmin: u.isSuperAdmin,
@@ -103,6 +118,13 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
   const existing = await db.user.findUnique({ where: { email: data.email } });
   if (existing) throw new ApiError(409, 'EMAIL_TAKEN', 'A user with this email address already exists.');
 
+  // Task 65 — usernames are unique org-wide (the column is global-unique on
+  // purpose: sign-in handles must never be ambiguous).
+  if (data.username) {
+    const nameTaken = await db.user.findFirst({ where: { username: data.username } });
+    if (nameTaken) throw new ApiError(409, 'USERNAME_TAKEN', `The username "${data.username}" is already taken. Choose another.`);
+  }
+
   // POS category access: validate every id belongs to this org before connecting.
   let posCategoryIds: string[] = [];
   if (data.posCategoryIds && data.posCategoryIds.length > 0) {
@@ -133,15 +155,19 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
       orgId,
       name: data.name,
       email: data.email,
+      username: data.username ?? null,
       phone: data.phone ?? null,
       passwordHash: hashPassword(data.password),
+      // Task 65 — admin-issued credentials must be replaced by a self-chosen
+      // password at first sign-in (the animated gate enforces it).
+      mustChangePassword: true,
       roleId: role.id,
       branchId,
       storefrontId,
       isActive: data.isActive,
       ...(posCategoryIds.length > 0 ? { posCategories: { connect: posCategoryIds.map((id) => ({ id })) } } : {}),
     },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, username: true },
   });
 
   await audit({
@@ -151,8 +177,8 @@ export const POST = route({ permission: 'users.manage' }, async (ctx) => {
     action: 'user.created',
     entityType: 'User',
     entityId: user.id,
-    meta: { name: user.name, email: user.email, role: role.name, branchId, storefrontId, isActive: data.isActive, posCategoryIds },
+    meta: { name: user.name, email: user.email, username: user.username, role: role.name, branchId, storefrontId, isActive: data.isActive, posCategoryIds },
   });
 
-  return { id: user.id, name: user.name, email: user.email, role: role.name };
+  return { id: user.id, name: user.name, email: user.email, username: user.username, role: role.name };
 });

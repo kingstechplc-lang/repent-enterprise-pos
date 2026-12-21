@@ -1,24 +1,37 @@
 'use client';
 // Repent Enterprise — login screen + first-run setup wizard.
+// Task 65: sign-in accepts an email address OR a username, the password
+// field carries a visibility toggle, and when the server is unreachable the
+// screen falls back to this device's offline tickets so till staff can sign
+// in and keep selling (cash sales queue exactly as they already do).
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
+import { apiGet, apiPost, errorMessage, ApiClientError } from '@/lib/api-client';
 import { useApp } from './store';
+import { PasswordInput } from './password-input';
+import { saveOfflineTicket, verifyOfflineCredentials, saveOfflineSession, stashReauth } from '@/lib/offline-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ShieldCheck, Loader2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Loader2, AlertTriangle, WifiOff } from 'lucide-react';
 
 type SyncBanner = { kind: 'bootstrap' } | { kind: 'error'; message: string | null };
 
+type LoginResponse = {
+  id: string; name: string; email: string; username: string | null; mustChangePassword: boolean;
+};
+
 export function LoginScreen() {
-  const { needsSetup, refreshSession } = useApp();
-  const [email, setEmail] = useState('');
+  const { needsSetup, refreshSession, adoptOfflineSession } = useApp();
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [allowOffline, setAllowOffline] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineNote, setOfflineNote] = useState<string | null>(null);
   const [syncBanner, setSyncBanner] = useState<SyncBanner | null>(null);
 
   // One-time probe (public endpoint): on a branch laptop still downloading its
@@ -36,15 +49,57 @@ export function LoginScreen() {
     return () => { cancelled = true; };
   }, []);
 
+  /** Store this device's offline ticket for the signed-in staff member — the
+   *  snapshot comes from the fresh session the sign-in just established. */
+  async function rememberForOffline(ident: string, pw: string) {
+    const snap = useApp.getState();
+    if (!snap.user || !snap.org) return;
+    // Never remember admin-issued starter credentials as offline-ready: the
+    // gate will refresh the ticket after the staff member sets their own.
+    if (snap.user.mustChangePassword) return;
+    await saveOfflineTicket({
+      identifier: ident,
+      password: pw,
+      user: snap.user,
+      org: snap.org,
+      branches: snap.branches,
+      storefronts: snap.storefronts,
+    }).catch(() => { /* storage blocked — offline sign-in just won't be remembered */ });
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
+    setOfflineNote(null);
     try {
-      await apiPost('/api/auth/login', { email, password });
+      await apiPost<LoginResponse>('/api/auth/login', { identifier, password });
       await refreshSession();
+      if (allowOffline) await rememberForOffline(identifier, password);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ApiClientError) {
+        // The server answered — its verdict is final.
+        setError(errorMessage(err));
+      } else {
+        // Network failure — no server at all. Offline sign-in: verify against
+        // this device's tickets and open an offline session.
+        const result = await verifyOfflineCredentials(identifier, password);
+        if (result.ok) {
+          saveOfflineSession(result.session);
+          stashReauth(identifier, password);
+          adoptOfflineSession(result.session);
+          setOfflineNote(`Signed in offline as ${result.session.user.name} — cash sales queue and sync when the internet returns.`);
+        } else {
+          setError(
+            result.reason === 'EXPIRED'
+              ? 'No internet connection — the offline sign-in saved on this device has expired (7 days). Reconnect once to refresh it.'
+              : result.reason === 'MUST_CHANGE_PASSWORD'
+                ? 'No internet connection — this account must set its own password before it can be used. Please reconnect once.'
+                : 'No internet connection and this device has no matching saved sign-in for that email/username. Sign in once while online to enable offline sign-in here.',
+          );
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -110,14 +165,54 @@ export function LoginScreen() {
             {needsSetup ? <SetupWizard /> : (
               <form onSubmit={submit} className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@repententerprise.com" />
+                  <Label htmlFor="identifier">Email or username</Label>
+                  <Input
+                    id="identifier"
+                    type="text"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoComplete="username"
+                    required
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="e.g. manager@repententerprise.com or abena"
+                    aria-label="Email or username"
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="password">Password</Label>
-                  <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+                  <PasswordInput
+                    id="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
                 </div>
-                {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}
+                {/* Offline sign-in opt-in (Task 65) */}
+                <label
+                  htmlFor="allow-offline"
+                  className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-navy-700/50 bg-navy-800/40 px-3 py-2.5"
+                >
+                  <Checkbox
+                    id="allow-offline"
+                    checked={allowOffline}
+                    onCheckedChange={(v) => setAllowOffline(v === true)}
+                    className="mt-0.5"
+                    aria-label="Allow offline sign-in on this device"
+                  />
+                  <span className="text-xs leading-relaxed text-navy-200">
+                    <span className="font-medium text-white">Allow offline sign-in on this device</span>
+                    <br />
+                    Saves a secure password verifier here so you can still sign in and sell (cash only) when the internet is down. Manage it in Offline &amp; Sync.
+                  </span>
+                </label>
+                {error && <p className="text-sm text-rose-400" role="alert">{error}</p>}
+                {offlineNote && (
+                  <p className="flex items-start gap-2 rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-200" role="status">
+                    <WifiOff className="mt-0.5 h-4 w-4 shrink-0" /> {offlineNote}
+                  </p>
+                )}
                 <Button type="submit" className="w-full" disabled={busy}>
                   {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Sign in
                 </Button>
@@ -183,7 +278,7 @@ function SetupWizard() {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="su-pw">Password (min 8 characters)</Label>
-        <Input id="su-pw" type="password" required minLength={8} value={form.adminPassword} onChange={(e) => set('adminPassword', e.target.value)} />
+        <PasswordInput id="su-pw" required minLength={8} value={form.adminPassword} onChange={(e) => set('adminPassword', e.target.value)} autoComplete="new-password" aria-label="Administrator password" />
       </div>
       {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}
       <Button type="submit" className="w-full" disabled={busy}>

@@ -2,11 +2,18 @@
 // Repent Enterprise — global client store (Zustand). Developed and Powered by KINGSTECH PLC.
 import { create } from 'zustand';
 import { apiGet, apiPost } from '@/lib/api-client';
+import {
+  clearOfflineSession, clearReauthStash, loadValidOfflineSession,
+  peekReauthStash, type OfflineSessionSnapshot,
+} from '@/lib/offline-auth';
 
 export type AppUser = {
   id: string;
   name: string;
   email: string;
+  username?: string | null; // Task 65 — optional sign-in handle
+  mustChangePassword?: boolean; // Task 65 — admin-issued credentials: the change gate
+  offline?: boolean; // Task 65 — this session came from an offline sign-in (no server cookie)
   isSuperAdmin: boolean;
   role: string | null;
   permissions: string[];
@@ -65,6 +72,10 @@ type AppState = {
   setActiveBranch: (branchId: string) => void;
   setActiveStorefront: (storefrontId: string) => void;
   setActiveRegisterSession: (s: ActiveRegisterSession) => void;
+  /** Task 65 — turn an offline session into a real server session when
+   *  connectivity returns (uses the re-auth stash from the offline sign-in). */
+  adoptOfflineSession: (s: OfflineSessionSnapshot) => void;
+  tryReconnect: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -109,8 +120,11 @@ export const useApp = create<AppState>((set, get) => ({
     if (typeof window !== 'undefined') {
       window.addEventListener('hashchange', () => set({ view: currentView() }));
       set({ online: navigator.onLine });
-      window.addEventListener('online', () => set({ online: true }));
-      window.addEventListener('offline', () => set({ online: false }));
+      window.addEventListener('online', () => { set({ online: true }); void get().tryReconnect(); });
+      window.addEventListener('offline', () => { set({ online: false }); });
+      // Heartbeat: while an offline session is active, probe for connectivity
+      // every 45s (navigator.onLine can lag behind a restored router).
+      setInterval(() => { if (get().user?.offline) void get().tryReconnect(); }, 45000);
     }
     await get().refreshSession();
     set({ booted: true });
@@ -132,6 +146,8 @@ export const useApp = create<AppState>((set, get) => ({
         loadingSession: false,
         needsSetup: false,
       });
+      // A real server session replaces any offline session.
+      if (useApp.getState().user?.offline) clearOfflineSession();
     } catch (err: any) {
       if (err?.status === 401) {
         try {
@@ -141,8 +157,58 @@ export const useApp = create<AppState>((set, get) => ({
           set({ user: null, org: null, loadingSession: false });
         }
       } else {
-        set({ user: null, org: null, loadingSession: false, online: false });
+        // Server unreachable (offline / network drop) — Task 65: if this device
+        // holds a valid offline session, keep the till staff working.
+        const offline = loadValidOfflineSession();
+        if (offline) {
+          get().adoptOfflineSession(offline);
+        } else {
+          set({ user: null, org: null, loadingSession: false, online: false });
+        }
       }
+    }
+  },
+
+  adoptOfflineSession: (s) => {
+    const user: AppUser = {
+      ...s.user,
+      offline: true,
+      mustChangePassword: false, // offline sessions are never gated (flagged accounts are refused at offline sign-in)
+    };
+    set({
+      user,
+      org: s.org as any,
+      branches: s.branches as any[],
+      activeBranchId: s.user.branchId ?? s.branches?.[0]?.id ?? null,
+      storefronts: s.storefronts as any[],
+      activeStorefrontId: s.user.storefrontId ?? '',
+      activeRegisterSession: null, // register sessions are server state — never trusted offline
+      loadingSession: false,
+      online: typeof navigator !== 'undefined' ? navigator.onLine : false,
+    });
+  },
+
+  tryReconnect: async () => {
+    const { user } = get();
+    if (!user?.offline) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const stash = peekReauthStash();
+    if (!stash) return;
+    try {
+      await apiPost('/api/auth/login', { identifier: stash.identifier, password: stash.password });
+      // Success: the stash is spent; the real session takes over.
+      clearReauthStash();
+      await get().refreshSession();
+    } catch (err: any) {
+      if (err?.status && typeof err.status === 'number') {
+        // The SERVER answered and rejected the offline credentials (password
+        // reset or account deactivation while this till was offline) — the
+        // offline session must not continue. Honest sign-out.
+        clearReauthStash();
+        clearOfflineSession();
+        set({ user: null, org: null, activeRegisterSession: null });
+      }
+      /* network errors: keep the offline session; the heartbeat retries. */
     }
   },
 
@@ -152,6 +218,9 @@ export const useApp = create<AppState>((set, get) => ({
     } catch {
       /* ignore */
     }
+    // Task 65 — an offline session and its re-auth stash never outlive sign-out.
+    clearOfflineSession();
+    clearReauthStash();
     set({ user: null, org: null, activeRegisterSession: null });
   },
 }));

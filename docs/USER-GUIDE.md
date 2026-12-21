@@ -12,7 +12,11 @@ On an empty database the login screen becomes a **setup wizard**. Fill in: organ
 
 ## 2. Logging in
 
-Enter your email and password. Five failed attempts within 15 minutes lock that email temporarily. Sessions last 12 hours; use the user menu (top right) → **Sign out** when leaving the till — signing out also clears finished offline sales from the device. The header shows your active branch (switchable if you are org-wide) and the connection status (online/offline).
+Enter your **email or username** and password (the password field has a show/hide eye toggle). Five failed attempts within 15 minutes lock that account temporarily. Sessions last 12 hours; use the user menu (top right) → **Sign out** when leaving the till — signing out also clears finished offline sales from the device. The header shows your active branch (switchable if you are org-wide) and the connection status (online/offline).
+
+**First sign-in after an administrator creates your account (or resets your password):** the app opens on an animated gate that asks you to choose a password of your own before you can continue — admin-issued starter passwords are one-time. When you set your new password, every other device signed into that account is signed out. You can also change your password anytime from the user menu → **Change password**.
+
+**Working through internet outages:** sign in once while online and this till remembers a secure password verifier (never your password) for your account. If the internet later goes down, you can still sign in on that same device with your email/username and password — the session is marked **offline**, cash sales queue and sync automatically when connectivity returns, and the till converts itself back into a normal signed-in session the moment it can reach the server. Offline credentials live on that one device, expire after 7 days, and can be inspected or removed in **Administration → Offline & Sync → Offline sign-in**. Accounts still on their starter password must connect once and set their own before offline sign-in works for them.
 
 ## 3. Daily cashier flow (POS Terminal)
 

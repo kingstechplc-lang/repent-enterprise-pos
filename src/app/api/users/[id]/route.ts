@@ -11,8 +11,19 @@ import { db } from '@/lib/db';
 const optStr = (max: number) =>
   z.preprocess((v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v), z.string().max(max, `Must be at most ${max} characters.`).nullish());
 
+// Task 65 — optional sign-in handle (see the create route for the shape).
+const usernameSchema = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim().toLowerCase()) : v),
+  z.string()
+    .min(3, 'Username must be at least 3 characters.')
+    .max(40, 'Username must be at most 40 characters.')
+    .regex(/^[a-z0-9._-]+$/, 'Username can only use letters, digits, dots, underscores and hyphens.')
+    .nullish(),
+);
+
 const patchSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120).optional(),
+  username: usernameSchema.optional(),
   phone: optStr(40).optional(),
   roleId: z.string().optional(),
   branchId: z.string().nullish(),
@@ -112,6 +123,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
 
   const changed: string[] = [];
   if (data.name !== undefined && data.name !== target.name) changed.push('name');
+  if (data.username !== undefined && (data.username ?? null) !== target.username) changed.push('username');
   if (data.phone !== undefined && (data.phone ?? null) !== target.phone) changed.push('phone');
   if (roleId !== target.roleId) changed.push('role');
   if (branchId !== target.branchId) changed.push('branch');
@@ -124,16 +136,27 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
   if (posAccessChanged) changed.push('posCategories');
   const passwordReset = !!data.newPassword;
 
+  // Task 65 — a username change must stay unique (org-wide).
+  if (data.username !== undefined && (data.username ?? null) !== target.username) {
+    if (data.username) {
+      const nameTaken = await db.user.findFirst({ where: { username: data.username, id: { not: id } } });
+      if (nameTaken) throw new ApiError(409, 'USERNAME_TAKEN', `The username "${data.username}" is already taken. Choose another.`);
+    }
+  }
+
   await db.user.update({
     where: { id },
     data: {
       ...(data.name !== undefined ? { name: data.name } : {}),
+      ...(data.username !== undefined ? { username: data.username ?? null } : {}),
       ...(data.phone !== undefined ? { phone: data.phone ?? null } : {}),
       ...(roleId !== target.roleId ? { roleId } : {}),
       ...(branchId !== target.branchId ? { branchId } : {}),
       ...(data.storefrontId !== undefined ? { storefrontId } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
-      ...(data.newPassword ? { passwordHash: hashPassword(data.newPassword) } : {}),
+      // Task 65 — an admin-issued password must be replaced by a self-chosen
+      // one at next sign-in (the animated gate).
+      ...(data.newPassword ? { passwordHash: hashPassword(data.newPassword), mustChangePassword: true } : {}),
       ...(posCategoryIds !== null ? { posCategories: { set: posCategoryIds.map((id) => ({ id })) } } : {}),
     },
   });
@@ -154,6 +177,7 @@ export const PATCH = route({ permission: 'users.manage' }, async (ctx) => {
     meta: {
       name: data.name ?? target.name,
       email: target.email,
+      username: data.username !== undefined ? (data.username ?? null) : target.username,
       changed,
       ...(changed.includes('role') ? { role: { from: target.role?.name ?? null, to: newRoleName } } : {}),
       ...(changed.includes('branch') ? { branchFrom: target.branch?.name ?? 'Org-wide', branchTo: branchId ? (await db.branch.findUnique({ where: { id: branchId }, select: { name: true } }))?.name ?? branchId : 'Org-wide' } : {}),

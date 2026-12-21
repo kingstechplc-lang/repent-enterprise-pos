@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PasswordInput } from '../app/password-input';
 import { useToast } from '@/hooks/use-toast';
 import { PERMISSIONS } from '@/lib/permissions';
 import { UserCog, Plus, Pencil, KeyRound, Power, ShieldCheck, Store } from 'lucide-react';
@@ -25,8 +26,8 @@ import { UserCog, Plus, Pencil, KeyRound, Power, ShieldCheck, Store } from 'luci
 // ---------- types ----------
 
 type StaffRow = {
-  id: string; name: string; email: string; phone: string | null;
-  isActive: boolean; isSuperAdmin: boolean;
+  id: string; name: string; email: string; username: string | null; phone: string | null;
+  isActive: boolean; isSuperAdmin: boolean; mustChangePassword: boolean;
   roleId: string | null; roleName: string | null;
   branchId: string | null; branchName: string | null;
   storefrontId: string | null; storefrontName: string | null;
@@ -75,6 +76,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
@@ -88,14 +90,14 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setName(editing.name); setEmail(editing.email); setPhone(editing.phone ?? '');
+      setName(editing.name); setEmail(editing.email); setUsername(editing.username ?? ''); setPhone(editing.phone ?? '');
       setPassword(''); setRoleId(editing.roleId ?? ''); setBranchId(editing.branchId ?? 'orgwide');
       setShopId(editing.storefrontId ?? '');
       setIsActive(editing.isActive);
       setPosAll(editing.isSuperAdmin || editing.posCategoryIds.length === 0);
       setPosCats(new Set(editing.posCategoryIds));
     } else {
-      setName(''); setEmail(''); setPhone(''); setPassword(''); setRoleId(''); setBranchId(''); setShopId(''); setIsActive(true);
+      setName(''); setEmail(''); setUsername(''); setPhone(''); setPassword(''); setRoleId(''); setBranchId(''); setShopId(''); setIsActive(true);
       setPosAll(true); setPosCats(new Set());
     }
      
@@ -133,7 +135,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
       const effectiveBranch = shopId && chosenShop ? chosenShop.branchId : (branchId === 'orgwide' ? null : branchId);
       if (editing) {
         await apiPatch(`/api/users/${editing.id}`, {
-          name, phone: phone || null,
+          name, username: username || null, phone: phone || null,
           ...(roleId ? { roleId } : {}),
           branchId: effectiveBranch,
           ...shopAccess,
@@ -143,13 +145,13 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
         toast({ title: 'Staff account updated', description: `${name} saved.` });
       } else {
         await apiPost('/api/users', {
-          name, email, phone: phone || null, password, roleId,
+          name, email, username: username || null, phone: phone || null, password, roleId,
           branchId: effectiveBranch,
           ...shopAccess,
           isActive,
           ...posAccess,
         });
-        toast({ title: 'Staff account created', description: `${name} can now sign in with their password.` });
+        toast({ title: 'Staff account created', description: `${name} can now sign in with their email${username ? ` or username “${username}”` : ''} and the starter password — at first sign-in they must choose a password of their own.` });
       }
       onOpenChange(false);
       onSaved();
@@ -164,7 +166,7 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
     <FormDialog
       open={open} onOpenChange={onOpenChange}
       title={editing ? `Edit ${editing.name}` : 'New staff account'}
-      description={editing ? 'Role, branch scope and status take effect on the staff member\'s next request.' : 'The new staff member signs in with this email and password.'}
+      description={editing ? 'Role, branch scope and status take effect on the staff member\'s next request.' : 'The new staff member signs in with this email (or username) and the starter password — then must set a password of their own at first sign-in.'}
       footer={
         <div className="flex gap-2 justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
@@ -182,15 +184,18 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
           </Field>
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
+          <Field label="Username" hint="Optional — a short handle they can type instead of the email (lowercase, no spaces).">
+            <Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. abena" autoCapitalize="none" maxLength={40} aria-label="Username (optional sign-in handle)" />
+          </Field>
           <Field label="Phone">
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" maxLength={40} />
           </Field>
-          {!editing && (
-            <Field label="Password" required hint="At least 8 characters.">
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-            </Field>
-          )}
         </div>
+        {!editing && (
+          <Field label="Starter password" required hint="At least 8 characters. They must set a password of their own at first sign-in — the gate.">
+            <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} aria-label="Starter password" />
+          </Field>
+        )}
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Role" required>
             <Select value={roleId || undefined} onValueChange={setRoleId}>
@@ -295,7 +300,7 @@ function ResetPasswordDialog({ staff, onOpenChange, onDone }: {
     setBusy(true);
     try {
       await apiPatch(`/api/users/${staff.id}`, { newPassword });
-      toast({ title: 'Password reset', description: `${staff.name}'s password was changed and their sessions were signed out.` });
+      toast({ title: 'Password reset', description: `${staff.name}'s password was changed, their sessions were signed out — and at their next sign-in they must choose a password of their own.` });
       onOpenChange(false);
       onDone();
     } catch (err) {
@@ -309,7 +314,7 @@ function ResetPasswordDialog({ staff, onOpenChange, onDone }: {
     <FormDialog
       open={!!staff} onOpenChange={onOpenChange}
       title="Reset password"
-      description={staff ? `Set a new password for ${staff.name} (${staff.email}). All their sessions will be signed out.` : ''}
+      description={staff ? `Set a new password for ${staff.name} (${staff.email}). All their sessions will be signed out, and they must set a password of their own at the next sign-in.` : ''}
       footer={
         <div className="flex gap-2 justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
@@ -317,8 +322,8 @@ function ResetPasswordDialog({ staff, onOpenChange, onDone }: {
         </div>
       }
     >
-      <Field label="New password" required hint="At least 8 characters.">
-        <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+      <Field label="New starter password" required hint="At least 8 characters. The staff member replaces it with their own at next sign-in.">
+        <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} aria-label="New starter password" />
       </Field>
     </FormDialog>
   );
@@ -350,13 +355,14 @@ function StaffTab() {
     { key: 'name', header: 'Staff member', render: (s) => (
       <div className="min-w-0">
         <p className="font-medium truncate">{s.name}</p>
-        <p className="text-xs text-muted-foreground truncate">{s.email}</p>
+        <p className="text-xs text-muted-foreground truncate">{s.email}{s.username ? ` · @${s.username}` : ''}</p>
       </div>
     ) },
     { key: 'role', header: 'Role', render: (s) => (
       <div className="flex items-center gap-1.5 flex-wrap">
         {s.isSuperAdmin && <Badge2 tone="amber">super admin</Badge2>}
         <span className="text-sm">{s.roleName ?? '—'}</span>
+        {s.mustChangePassword && <Badge2 tone="gold" title="Starter password still active — they must set their own at next sign-in">must set own password</Badge2>}
       </div>
     ) },
     { key: 'branch', header: 'Branch', className: 'hidden md:table-cell', render: (s) => s.branchName ?? <Badge2 tone="sky">org-wide</Badge2> },

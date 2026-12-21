@@ -92,7 +92,56 @@ export async function clearSyncedAndLocalData(): Promise<void> {
   for (const it of items) {
     if (it.state === 'SYNCHRONIZED' || it.state === 'REJECTED') await removeQueued(it.id);
   }
+  // Task 65 — the POS catalog snapshot is user/org-scoped; it never outlives sign-out.
+  await clearPosBootCache();
   window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
+}
+
+// ------------------ POS catalog snapshot (Task 65 offline POS) ------------------
+// The POS bootstrap (catalog, categories, payment methods, registers, loyalty,
+// promotions, org identity) is cached per branch+shop on every successful
+// load. When the till is offline, the POS serves the snapshot with an honest
+// "offline catalog" notice — cash sales queue exactly as they already do.
+// Stale activeRegisterSession ids are stripped from the snapshot: register
+// sessions are server state and must never be trusted offline.
+
+const POS_BOOT_PREFIX = 'pos-boot:';
+
+function posBootKey(branchId: string, storefrontId: string): string {
+  return `${POS_BOOT_PREFIX}${branchId}:${storefrontId || 'all'}`;
+}
+
+export async function cachePosBoot(branchId: string, storefrontId: string, data: any): Promise<void> {
+  const snapshot = { ...data, cachedAt: new Date().toISOString(), activeRegisterSession: null };
+  await tx(META_STORE, 'readwrite', (s) => s.put(snapshot, posBootKey(branchId, storefrontId)));
+}
+
+export async function loadPosBoot<T = any>(branchId: string, storefrontId: string): Promise<(T & { cachedAt?: string }) | null> {
+  try {
+    const snap = await tx<any>(META_STORE, 'readonly', (s) => s.get(posBootKey(branchId, storefrontId)));
+    return snap ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPosBootCache(): Promise<void> {
+  try {
+    const db = await openDB();
+    const t = db.transaction(META_STORE, 'readwrite');
+    const store = t.objectStore(META_STORE);
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = store.getAllKeys();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    for (const k of keys) {
+      if (typeof k === 'string' && k.startsWith(POS_BOOT_PREFIX)) store.delete(k);
+    }
+    await new Promise<void>((resolve) => { t.oncomplete = () => { db.close(); resolve(); }; });
+  } catch {
+    /* no snapshot yet */
+  }
 }
 
 function backoffMs(attempts: number): number {

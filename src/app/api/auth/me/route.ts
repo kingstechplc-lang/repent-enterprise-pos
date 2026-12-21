@@ -45,6 +45,8 @@ export const GET = route({}, async (ctx) => {
       id: user.id,
       name: user.name,
       email: user.email,
+      username: user.username, // Task 65 — the staff member's sign-in handle (null = email-only)
+      mustChangePassword: user.mustChangePassword, // Task 65 — drives the mandatory change-password gate
       isSuperAdmin: user.isSuperAdmin,
       role: user.role?.name ?? null,
       permissions: ctx.user.permissions,

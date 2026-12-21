@@ -8,7 +8,7 @@ import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { formatMoney, parseMoney, CURRENCY_SYMBOL } from '@/lib/money';
 import { useApp } from '../app/store';
 import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
-import { enqueueSale, newClientRef, onQueueChange, getQueue } from '../app/offline';
+import { enqueueSale, newClientRef, onQueueChange, getQueue, cachePosBoot, loadPosBoot } from '../app/offline';
 import { printReceipt } from '@/lib/print-receipt';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { kickCashDrawer, loadPrinterConfig, printReceiptRaw, usePrinterConfig } from '@/lib/peripherals/printer';
@@ -120,6 +120,8 @@ export default function POSModule() {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Task 65 — set when the catalog below is an OFFLINE SNAPSHOT, not live data.
+  const [offlineCatalogAt, setOfflineCatalogAt] = useState<string | null>(null);
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [search, setSearch] = useState('');
@@ -173,11 +175,33 @@ export default function POSModule() {
       const sfParam = activeStorefrontId ? `&storefrontId=${activeStorefrontId}` : '';
       const data = await apiGet<Boot>(`/api/pos/bootstrap?branchId=${branchId}${sfParam}`);
       setBoot(data);
+      setOfflineCatalogAt(null);
+      // Task 65 — snapshot the catalog for the moment the till loses the server.
+      cachePosBoot(branchId, activeStorefrontId, data).catch(() => {});
       setActiveRegisterSession(data.activeRegisterSession
         ? { id: data.activeRegisterSession.id, registerId: data.activeRegisterSession.registerId, registerName: data.activeRegisterSession.registerName, branchId: branchId!, branchName: '', openingFloat: data.activeRegisterSession.openingFloat }
         : null);
     } catch (err) {
-      setError(errorMessage(err));
+      // Task 65 — offline (or the server is unreachable): fall back to this
+      // till's catalog snapshot so selling continues. Register sessions are
+      // never trusted from the snapshot (stripped at cache time).
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const isNetwork = !(err as any)?.status; // ApiClientError always carries a numeric status
+      if (offline || isNetwork) {
+        const snap = await loadPosBoot<Boot>(branchId, activeStorefrontId);
+        if (snap) {
+          const { cachedAt, ...boot } = snap;
+          setBoot(boot as Boot);
+          setOfflineCatalogAt(cachedAt ?? '');
+          setActiveRegisterSession(null);
+        } else {
+          setError(offline
+            ? 'No internet connection — and this till has no catalog snapshot saved yet. Open the POS once while online so it can sell through outages.'
+            : errorMessage(err));
+        }
+      } else {
+        setError(errorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -737,6 +761,14 @@ export default function POSModule() {
             <p className="text-[11px] leading-snug text-gold-800 dark:text-gold-300">
               <ShieldCheck className="h-3 w-3 inline mr-1 -mt-0.5" />
               Category access: <span className="font-semibold">{boot.categoryScope.join(', ')}</span>
+            </p>
+          </div>
+        )}
+        {offlineCatalogAt !== null && (
+          <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
+            <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+              <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
+              Offline catalog{offlineCatalogAt ? ` — snapshot from ${new Date(offlineCatalogAt).toLocaleString()}` : ''}. Cash sales queue and sync when the internet returns; stock levels may be behind.
             </p>
           </div>
         )}

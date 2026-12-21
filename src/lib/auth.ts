@@ -27,6 +27,24 @@ export function verifyPassword(password: string, stored: string): boolean {
   }
 }
 
+// ---------- user lookup by identifier (Task 65: email OR username) ----------
+/** Lowercase-normalize a sign-in identifier (email or username). */
+export function normalizeIdentifier(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+/** Find an active-or-not user by email OR username (case-insensitive).
+ *  Emails are tried by their nature; usernames are matched exactly on the
+ *  lowercased column. Returns the user with role included or null. */
+export async function findUserByIdentifier(identifier: string) {
+  const id = normalizeIdentifier(identifier);
+  if (!id) return null;
+  const emailHit = await db.user.findUnique({ where: { email: id }, include: { role: true } });
+  if (emailHit) return emailHit;
+  const usernameHit = await db.user.findFirst({ where: { username: id }, include: { role: true } });
+  return usernameHit ?? null;
+}
+
 // ---------- sessions ----------
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -66,6 +84,18 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
+  return getSessionUserByToken(token);
+}
+
+/** The token of the CURRENT request's session (null when signed out) — used by
+ *  self-service password changes to keep this session alive while every OTHER
+ *  session is revoked. */
+export async function currentSessionToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get(SESSION_COOKIE)?.value ?? null;
+}
+
+export async function getSessionUserByToken(token: string): Promise<SessionUser | null> {
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
     include: {

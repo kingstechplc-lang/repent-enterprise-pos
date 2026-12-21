@@ -244,9 +244,11 @@ model User {
   id           String    @id @default(cuid())
   orgId        String? // null only pre-setup
   email        String    @unique
+  username     String?   @unique // Task 65 — optional sign-in handle (lowercase; email still works)
   name         String
   phone        String?
   passwordHash String
+  mustChangePassword Boolean @default(false) // Task 65 — admin-issued credentials force a self-chosen password at next sign-in
   isActive     Boolean   @default(true)
   isSuperAdmin Boolean   @default(false)
   roleId       String?

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useApp, can } from './store';
 import { NAV, findNavItem } from './nav';
 import { LoginScreen } from './login';
+import { PasswordGate, ChangePasswordDialog } from './password-gate';
 import { Loading } from './shared';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
-import { LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal } from 'lucide-react';
+import { LogOut, Menu, Wifi, WifiOff, UserCircle2, Building2, ShoppingBag, LaptopMinimal, KeyRound } from 'lucide-react';
 import { apiGet } from '@/lib/api-client';
 import { ThemeToggle } from './theme-toggle';
 import { GatewayReturn } from './gateway-return';
@@ -130,6 +131,8 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const { booted, loadingSession, user, org, branches, activeBranchId, setActiveBranch, storefronts, activeStorefrontId, setActiveStorefront, view, setView, online, logout } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Task 65 — the account-menu password dialog + the mandatory change gate.
+  const [pwDialogOpen, setPwDialogOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   // Captured ONCE: the hosted-checkout return (?payref=…) is scrubbed from the
   // URL while processing — recomputing presence per render would unmount the
@@ -206,6 +209,10 @@ export function AppShell() {
   }
 
   if (!user) return <LoginScreen />;
+
+  // Task 65 — admin-issued credentials: the animated gate holds the app shut
+  // until the staff member has set a password of their own.
+  if (user.mustChangePassword) return <PasswordGate />;
 
   const ActiveModule = Modules[view] ?? Modules.dashboard;
 
@@ -320,7 +327,7 @@ export function AppShell() {
             title={online ? 'Connected' : 'Offline — queued sales will sync when back online'}
           >
             {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{online ? 'Online' : 'Offline'}</span>
+            <span className="hidden sm:inline">{user.offline ? 'Offline · signed in offline' : online ? 'Online' : 'Offline'}</span>
           </span>
 
           <DropdownMenu>
@@ -333,9 +340,13 @@ export function AppShell() {
               <DropdownMenuLabel>
                 <p className="font-medium">{user.name}</p>
                 <p className="text-xs text-muted-foreground font-normal">{user.email}</p>
+                {user.username && <p className="text-xs text-muted-foreground font-normal">Sign-in handle: {user.username}</p>}
                 <p className="text-xs text-muted-foreground font-normal">{user.role ?? 'Super Administrator'}</p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setPwDialogOpen(true)} disabled={!!user.offline}>
+                <KeyRound className="mr-2 h-4 w-4" /> Change password
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={async () => { await logout(); }}>
                 <LogOut className="mr-2 h-4 w-4" /> Sign out
               </DropdownMenuItem>
