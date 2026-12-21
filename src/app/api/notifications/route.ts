@@ -6,10 +6,11 @@
 // Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { after } from 'next/server';
 import { route, validate, audit, pagination, listResponse, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
 import { NOTIFICATION_TYPES } from '@/lib/types';
-import { notify } from '@/lib/notifications';
+import { notify, maybeSendDailyDigest } from '@/lib/notifications';
 
 export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -17,6 +18,15 @@ export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
   const { page, pageSize, take, skip } = pagination(sp, 25);
   const type = sp.get('type')?.trim() ?? '';
   const unread = sp.get('unread'); // 'true' = only unread
+
+  // Task 60 — the digest heartbeat: this endpoint is polled by the header
+  // bell every 60 s while any admin is in the app, so the scheduled daily
+  // sales summary fires punctually at the owner's chosen time without any
+  // added latency (the check runs after the response). The exactly-once
+  // claim lives in the Setting row, so polling can never double-send.
+  after(async () => {
+    await maybeSendDailyDigest(orgId);
+  });
 
   const where: Prisma.NotificationWhereInput = {
     orgId,
@@ -78,8 +88,8 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
     link: data.link ?? null,
   });
 
-  if (!result.inApp.created && !result.email.attempted) {
-    throw new ApiError(400, 'ALL_METHODS_OFF', 'Announcements have In-app and Email both turned off in Delivery Methods. Enable at least one method and try again.');
+  if (!result.inApp.created && !result.email.attempted && !result.sms.attempted) {
+    throw new ApiError(400, 'ALL_METHODS_OFF', 'Announcements have In-app, Email and SMS all turned off in Delivery Methods. Enable at least one method and try again.');
   }
 
   await audit({
@@ -88,7 +98,13 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
     action: 'notification.created',
     entityType: 'Notification',
     entityId: result.inApp.notificationId ?? undefined,
-    meta: { title: data.title, type: data.type, emailStatus: result.email.attempted ? result.email.status : 'off' },
+    meta: {
+      title: data.title,
+      type: data.type,
+      link: data.link ?? undefined,
+      emailStatus: result.email.attempted ? result.email.status : 'off',
+      smsStatus: result.sms.attempted ? result.sms.status : 'off',
+    },
   });
 
   return {
@@ -96,6 +112,7 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
     title: data.title,
     type: data.type,
     emailStatus: result.email.attempted ? result.email.status : 'off',
+    smsStatus: result.sms.attempted ? result.sms.status : 'off',
     createdAt: new Date().toISOString(),
   };
 });

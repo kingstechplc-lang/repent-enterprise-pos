@@ -214,7 +214,7 @@ export default async function ShopProductPage({ params }: { params: Promise<{ sl
 
             {/* Stage 3 conversion: add-to-cart (order-intent path). */}
             <div className="mt-5">
-              <AddToCartForm slug={product.slug} inStock={product.inStock} />
+              <AddToCartForm slug={product.slug} inStock={product.inStock} prefix={prefix} />
             </div>
 
             {/* Product link sharing — the customer can send this exact

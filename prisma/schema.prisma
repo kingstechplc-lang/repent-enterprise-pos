@@ -95,6 +95,7 @@ model Organization {
   shopCouponRedemptions     ShopCouponRedemption[]
   shopOrderParcels          ShopOrderParcel[] // Task 54 order parcels (packaging + labels)
   flashSales                 FlashSale[] // Task 56 storefront flash sales (time-window sale prices)
+  shopNotifications          ShopNotification[] // Task 60 storefront customer in-app notifications
 }
 
 model Counter {
@@ -1671,8 +1672,11 @@ model PaymentMethod {
 // event: business event that produced the row (LOW_STOCK | OUT_OF_STOCK |
 //        ANNOUNCEMENT | TEST | SYNC …). null = legacy rows created before the
 //        delivery-methods system.
-// emailStatus: honest per-row email delivery outcome when email was attempted:
+//        emailStatus: honest per-row email delivery outcome when email was attempted:
 //        SENT | FAILED | NOT_CONFIGURED | NO_RECIPIENTS. null = no email attempt.
+// smsStatus/smsError (Task 60): the same honesty for the admin SMS channel —
+//        SENT | FAILED | NOT_CONFIGURED | NO_RECIPIENTS | INVALID_PHONE. null
+//        = no SMS attempt (per-event SMS toggle off, or the event predates it).
 model Notification {
   id          String       @id @default(cuid())
   orgId       String
@@ -1685,6 +1689,8 @@ model Notification {
   dedupKey    String? // dedupe identity, e.g. `LOW_STOCK:<productId>`
   emailStatus String?
   emailError  String?
+  smsStatus   String?
+  smsError    String?
   isRead      Boolean      @default(false)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @default(now()) @updatedAt
@@ -2168,6 +2174,7 @@ model ShopCustomer {
   orders    ShopOrder[]
   resets    ShopPasswordReset[]
   consents  ShopCustomerConsent[]
+  notifications ShopNotification[] // Task 60 — the customer's in-app bell
 
   @@unique([orgId, email])
   @@index([orgId, createdAt])
@@ -2237,6 +2244,41 @@ model ShopPasswordReset {
   createdAt  DateTime  @default(now())
 
   customer ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+// Task 60 — storefront IN-APP NOTIFICATIONS (owner request): the customer's
+// own bell, mirroring the staff Notification pattern but scoped to the
+// storefront account. Every row is created ONLY from real business events
+// (order lifecycle, return decisions, review moderation) — never marketing
+// spam (that stays behind the explicit MARKETING consent ledger).
+//   - event: PLACED | CONFIRMED | READY | COMPLETED | CANCELLED | RETURN_RESOLVED
+//     | RETURN_REJECTED | REVIEW_APPROVED | REVIEW_REJECTED
+//   - type: INFO | SUCCESS | WARNING — drives the bell's icon colour.
+//   - link: a SHOP-RELATIVE path WITHOUT the /shop prefix (e.g.
+//     'account/o/REP-ORD000001-2026'); the surfaces render it through the
+//     request's prefix so it stays correct on both the clean shop host and
+//     the /shop-segmented POS host. Openable by design — the whole point of
+//     the feature (owner: "support for links opening in notifications").
+//   - Guest orders (customerId null on the order) simply produce no row —
+//     their channel is the SMS/email the owner already manages.
+model ShopNotification {
+  id         String   @id @default(cuid())
+  orgId      String
+  customerId String
+  event      String
+  type       String   @default("INFO")
+  title      String
+  body       String
+  link       String?
+  isRead     Boolean  @default(false)
+  readAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer ShopCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, customerId, isRead, createdAt])
+  @@index([orgId, customerId, createdAt])
 }
 
 // Stock a live online order is HOLDING: one row per (order, product, balance

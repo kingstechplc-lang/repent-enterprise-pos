@@ -12,6 +12,7 @@
 // COD refunds are settled in person. This module tracks the REQUEST — it
 // never restocks and never refunds by itself.
 import { db } from '@/lib/db';
+import { notifyReturnDecision } from '@/lib/ecommerce/customer-notifications';
 import { ApiError, audit } from '@/lib/api';
 import { notify } from '@/lib/notifications';
 import { shopOrderTotal } from '@/lib/ecommerce/payments';
@@ -235,7 +236,7 @@ export async function resolveReturnRequest(
   if (note.length < 3 || note.length > 400) {
     throw new ApiError(400, 'NOTE_REQUIRED', 'Please write a short note for the customer (3–400 characters).');
   }
-  const row = await db.shopReturnRequest.findFirst({ where: { id, orgId }, select: { id: true, status: true, orderNumber: true } });
+  const row = await db.shopReturnRequest.findFirst({ where: { id, orgId }, select: { id: true, status: true, orderNumber: true, customerId: true } });
   if (!row) throw new ApiError(404, 'RETURN_NOT_FOUND', 'That return request was not found.');
   if (row.status !== 'OPEN') {
     throw new ApiError(400, 'NO_CHANGE', `This request is already ${row.status.toLowerCase()}.`);
@@ -249,4 +250,13 @@ export async function resolveReturnRequest(
     entityId: id,
     meta: { number: row.orderNumber, note },
   });
+  // Task 60 — the decision lands in the customer's in-app bell the moment it
+  // is saved, carrying the same note they will see on the order page.
+  await notifyReturnDecision(
+    orgId,
+    row.customerId,
+    row.orderNumber,
+    toStatusRaw === 'RESOLVED' ? 'RESOLVED' : 'REJECTED',
+    note
+  );
 }

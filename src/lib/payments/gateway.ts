@@ -34,6 +34,7 @@ import { verifyTransaction, MOMO_PROVIDERS, type MomoProvider } from '@/lib/pays
 import { notify } from '@/lib/notifications';
 import { sendEmail, emailEnvelope, smtpConfigured } from '@/lib/email';
 import { sendOrderSmsByOrderId } from '@/lib/ecommerce/order-sms';
+import { notifyShopOrderCustomer } from '@/lib/ecommerce/customer-notifications';
 import type { SessionUser } from '@/lib/auth';
 
 export const GATEWAY_PENDING_STATUSES = ['pending', 'processing'] as const;
@@ -616,8 +617,10 @@ export async function finalizeShopOrderPayment(
     // Task 48: when the payment itself drove PENDING → CONFIRMED, the customer
     // gets the CONFIRMED lifecycle SMS exactly like a staff confirm would have
     // sent it (a staff confirm already texted — hence the fresh-only guard).
+    // Task 60: the same moment lands in the customer's in-app bell.
     if (result.freshlyConfirmed) {
       await sendOrderSmsByOrderId(o.orgId, o.id, 'CONFIRMED');
+      await notifyShopOrderCustomer(o.orgId, o.id, 'CONFIRMED');
     }
   }
 

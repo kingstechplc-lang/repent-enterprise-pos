@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { shopHost } from '@/lib/ecommerce/catalog';
 import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { shopCustomerFromCookies } from '@/lib/ecommerce/customers';
+import { shopCustomerUnreadCount } from '@/lib/ecommerce/customer-notifications';
 import type { PublicBundle } from '@/lib/ecommerce/bundles';
 import { CartButton, QuickViewTrigger, SearchSuggest, ShareMenu, ShareOrgBrand } from './client-ui';
 
@@ -113,6 +114,10 @@ export async function ShopHeader({
   // Stage 4: the account chip is server-read right here — every shop page gets
   // it for free and no page needs to fetch the session itself.
   const customer = await shopCustomerFromCookies(org.id).catch(() => null);
+  // Task 60 — the customer's own bell: server-read unread count, icon-only so
+  // the Task 59 compact row keeps its width on small screens (guests see no
+  // bell — in-app notifications are an account feature; guests have SMS).
+  const unread = customer ? await shopCustomerUnreadCount(org.id, customer.id).catch(() => 0) : 0;
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0F1D3A] text-white shadow-sm">
       {/* Task 56 — org branding for the SEO share messages (client-side module
@@ -159,6 +164,30 @@ export async function ShopHeader({
               </svg>
               <span className="hidden sm:inline">{customer ? customer.name.split(' ')[0] : 'Sign in'}</span>
           </Link>
+
+          {/* Notifications — Task 60: the signed-in customer's own bell with
+              the server-read unread badge; a plain link to the notifications
+              page (works with or without JavaScript). */}
+          {customer ? (
+            <Link
+              href={`${prefix}/notifications`}
+              className="relative flex flex-shrink-0 items-center rounded-full bg-white/10 p-2 text-white ring-1 ring-white/15 transition hover:bg-emerald-400 hover:text-[#0F1D3A] hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+              aria-label={unread > 0 ? `Your notifications (${unread} unread)` : 'Your notifications'}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {unread > 0 && (
+                <span
+                  aria-hidden
+                  className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-400 px-1 text-[10px] font-bold tabular-nums text-[#0F1D3A]"
+                >
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
+            </Link>
+          ) : null}
 
           {/* Cart — a plain link to the cart page without JS; with JS it
               opens the live cart drawer (client-ui.tsx). The count is

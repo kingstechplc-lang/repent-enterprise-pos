@@ -36,8 +36,17 @@ export default async function ShopLoginPage({
   const err = str('err');
   const resetDone = sp.reset === '1';
   const accountDeleted = sp.deleted === '1';
-  const next = str('next') === 'checkout' ? 'checkout' : str('next') === 'cart' ? 'cart' : null;
-  const nextPath = next === 'checkout' ? `${prefix}/checkout` : next === 'cart' ? `${prefix}/cart` : `${prefix}/account`;
+  // Task 60 — the bell's sign-in path returns to the notifications page.
+  const nextRaw = str('next');
+  const next =
+    nextRaw === 'checkout' || nextRaw === 'cart' || nextRaw === 'notifications' || nextRaw === 'account'
+      ? nextRaw
+      : null;
+  const nextPath =
+    next === 'checkout' ? `${prefix}/checkout`
+      : next === 'cart' ? `${prefix}/cart`
+      : next === 'notifications' ? `${prefix}/notifications`
+      : `${prefix}/account`;
 
   return (
     <div className="flex min-h-dvh flex-col">

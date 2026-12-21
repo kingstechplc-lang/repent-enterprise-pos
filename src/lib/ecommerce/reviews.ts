@@ -14,6 +14,7 @@
 //     this customer containing the product) and snapshotted on the row.
 //   - Staff see the moderation queue; approve/reject/delete are audited.
 import { db } from '@/lib/db';
+import { notifyReviewDecision } from '@/lib/ecommerce/customer-notifications';
 import { ApiError, audit } from '@/lib/api';
 import { getShopConfig } from '@/lib/ecommerce/catalog';
 import { notify } from '@/lib/notifications';
@@ -253,7 +254,10 @@ export async function moderateProductReview(
   }
   const review = await db.productReview.findFirst({
     where: { id, orgId },
-    select: { id: true, status: true, rating: true, authorName: true, product: { select: { name: true } } },
+    select: {
+      id: true, status: true, rating: true, authorName: true, customerId: true,
+      product: { select: { name: true, ecommerceSettings: { select: { slug: true } } } },
+    },
   });
   if (!review) throw new ApiError(404, 'REVIEW_NOT_FOUND', 'That review was not found.');
   if (review.status === toStatusRaw) {
@@ -268,6 +272,15 @@ export async function moderateProductReview(
     entityId: id,
     meta: { product: review.product.name, author: review.authorName, rating: review.rating, to: toStatusRaw },
   });
+  // Task 60 — the author learns their review went live (or did not) in their
+  // own bell, linked straight to the product page.
+  await notifyReviewDecision(
+    orgId,
+    review.customerId,
+    review.product.name,
+    review.product.ecommerceSettings?.slug ?? null,
+    toStatusRaw
+  );
 }
 
 export async function deleteProductReview(orgId: string, userId: string | null, id: string): Promise<void> {

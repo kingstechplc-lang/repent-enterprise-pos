@@ -28,6 +28,7 @@
 // island that adds to the cart dispatches the event so the header cart badge
 // pops and the cart drawer can refresh itself.
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/money';
 
@@ -167,8 +168,12 @@ export async function postCart(body: Record<string, string>): Promise<CartSummar
 }
 
 /** PDP add-to-cart: qty stepper + Add button. Plain form under the hood —
- *  with JS off it posts and lands on the cart page (PRG). */
-export function AddToCartForm({ slug, inStock }: { slug: string; inStock: boolean }) {
+ *  with JS off it posts and lands on the cart page (PRG).
+ *  Task 60 bugfix: once an add succeeds the button reads "Added — view cart"
+ *  and clicking it must GO to the cart, not add the same item again (the
+ *  old handler re-ran the add POST on every click — the owner caught it
+ *  incrementing the cart instead of navigating). */
+export function AddToCartForm({ slug, inStock, prefix = '/shop' }: { slug: string; inStock: boolean; prefix?: string }) {
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -185,6 +190,12 @@ export function AddToCartForm({ slug, inStock }: { slug: string; inStock: boolea
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Task 60 — in the "Added — view cart" state the SAME button becomes the
+    // go-to-cart action; it must never post another add.
+    if (done) {
+      router.push(`${prefix}/cart`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -243,6 +254,7 @@ export function AddToCartForm({ slug, inStock }: { slug: string; inStock: boolea
         <button
           type="submit"
           disabled={busy}
+          aria-label={done ? 'View your cart' : undefined}
           className="rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? 'Adding…' : done ? 'Added — view cart' : 'Add to cart'}
@@ -251,7 +263,7 @@ export function AddToCartForm({ slug, inStock }: { slug: string; inStock: boolea
       {done && !error ? (
         <p className="mt-2 text-sm font-medium text-emerald-700" role="status">
           Added to your cart.{' '}
-          <a href="/shop/cart" className="font-semibold underline underline-offset-2">View cart →</a>
+          <a href={`${prefix}/cart`} className="font-semibold underline underline-offset-2">View cart →</a>
         </p>
       ) : null}
       {error ? (
@@ -1652,5 +1664,156 @@ export function PrintReceiptButton({ label = 'Print receipt' }: { label?: string
       </svg>
       {label}
     </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Task 60 — customer in-app notifications
+// ---------------------------------------------------------------------------
+
+export type ShopNotificationView = {
+  id: string;
+  event: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string | null;
+  isRead: boolean;
+  createdAtLabel: string;
+};
+
+/** Resolve a stored notification link (shop-relative, no /shop segment) to a
+ *  real href for the current host: internal links ride the page's prefix so
+ *  they stay correct on both the clean shop domain and the POS host; external
+ *  http(s) links open as-is. */
+export function shopNotificationHref(link: string, prefix: string): string {
+  if (/^https?:\/\//i.test(link)) return link;
+  return `${prefix}/${link.replace(/^\/+/, '')}`;
+}
+
+/**
+ * The signed-in customer's notification list. Every row is a REAL Link (the
+ * page also works with JavaScript off — it just navigates without the
+ * mark-read enhancement); with JS on, clicking an unread row fires a
+ * fire-and-forget mark-read so the badge clears by the next render. The
+ * "Mark all read" control is a plain form (PRG without JS, refresh with).
+ */
+export function ShopNotificationsList({ items, prefix, unreadCount }: {
+  items: ShopNotificationView[];
+  prefix: string;
+  unreadCount: number;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  const markRead = (n: ShopNotificationView) => {
+    if (n.isRead) return;
+    void fetch('/api/public/shop/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'read', ids: [n.id] }),
+    }).catch(() => null);
+  };
+
+  const markAll = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch('/api/public/shop/notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'read', all: true }),
+      });
+      router.refresh();
+    } catch {
+      /* the plain form fallback would PRG; with JS a failure just leaves the rows as-is */
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (items.length === 0) {
+    return (
+      <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
+        No notifications yet. Order updates, return decisions and review news will appear here.
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      {unreadCount > 0 && (
+        <form method="post" action="/api/public/shop/notifications" onSubmit={markAll} className="mt-3 flex justify-end">
+          <input type="hidden" name="action" value="read" />
+          <input type="hidden" name="all" value="true" />
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-60"
+          >
+            {busy ? 'Marking…' : `Mark all read (${unreadCount})`}
+          </button>
+        </form>
+      )}
+      <ul className="mt-3 space-y-3" aria-label="Your notifications">
+        {items.map((n) => {
+          const success = n.type === 'SUCCESS';
+          const warn = n.type === 'WARNING';
+          const href = n.link ? shopNotificationHref(n.link, prefix) : null;
+          const inner = (
+            <span className={`flex items-start gap-3 p-4 ${n.isRead ? '' : 'bg-emerald-50/60'}`}>
+              <span
+                aria-hidden
+                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  success ? 'bg-emerald-100 text-emerald-700' : warn ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700'
+                }`}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                  {n.event.startsWith('REVIEW') ? (
+                    <path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6L12 16.8l-5.4 2.9 1.1-6L3.2 9.4l6.1-.8L12 3z" strokeLinejoin="round" />
+                  ) : n.event.startsWith('RETURN') ? (
+                    <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3" strokeLinecap="round" strokeLinejoin="round" />
+                  ) : (
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" strokeLinecap="round" strokeLinejoin="round" />
+                  )}
+                </svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`flex flex-wrap items-center gap-2 ${n.isRead ? '' : 'font-semibold'}`}>
+                  <span className="text-sm leading-snug">{n.title}</span>
+                  {!n.isRead && (
+                    <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">new</span>
+                  )}
+                </span>
+                <span className="mt-1 block text-sm text-slate-600">{n.body}</span>
+                <span className="mt-1.5 flex items-center gap-2 text-xs text-slate-400">
+                  <time>{n.createdAtLabel}</time>
+                  {href && (
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
+                      Open
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
+                        <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                  )}
+                </span>
+              </span>
+            </span>
+          );
+          return (
+            <li key={n.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md">
+              {href ? (
+                <Link href={href} onClick={() => markRead(n)} className="block focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-emerald-500">
+                  {inner}
+                </Link>
+              ) : (
+                <div>{inner}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

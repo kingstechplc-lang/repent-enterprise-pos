@@ -20,13 +20,15 @@ import { FormDialog, Field } from '../app/shared';
 import { useToast } from '@/hooks/use-toast';
 import {
   Bell, CheckCheck, Megaphone, Info, AlertTriangle, Siren, RefreshCw, Mail, MailX,
-  SendHorizonal, Settings2, CheckCircle2, XCircle, MessageSquare,
+  SendHorizonal, Settings2, CheckCircle2, XCircle, MessageSquare, Smartphone,
+  Smartphone as SmsIcon, CalendarClock, ExternalLink,
 } from 'lucide-react';
 
 type NotificationRow = {
   id: string; title: string; body: string; type: string;
   event: string | null; link: string | null; isRead: boolean;
   emailStatus: string | null; emailError: string | null;
+  smsStatus: string | null; smsError: string | null;
   createdAt: string;
 };
 
@@ -36,6 +38,35 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
   CRITICAL: <Siren className="h-4 w-4 text-rose-600" />,
   SYNC: <RefreshCw className="h-4 w-4 text-violet-600" />,
 };
+
+/** Task 60 — the honest per-row SMS outcome badge (mirrors EmailStatusBadge). */
+function SmsStatusBadge({ n }: { n: NotificationRow }) {
+  if (!n.smsStatus) return null;
+  const map: Record<string, { tone: 'green' | 'rose' | 'amber' | 'slate'; icon: React.ReactNode; label: string }> = {
+    SENT: { tone: 'green', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS sent' },
+    FAILED: { tone: 'rose', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS failed' },
+    NOT_CONFIGURED: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS not configured' },
+    NO_RECIPIENTS: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS: no recipients' },
+    INVALID_PHONE: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS: invalid phone' },
+  };
+  const cfg = map[n.smsStatus] ?? { tone: 'slate' as const, icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: `SMS: ${n.smsStatus.toLowerCase()}` };
+  return (
+    <Badge2 tone={cfg.tone} title={n.smsError ?? undefined}>
+      {cfg.icon}{cfg.label}
+    </Badge2>
+  );
+}
+
+/** Task 60 — open a notification link: SPA hash links (#view) navigate the
+ *  app; external http(s) links open in a new tab. Shared by bell + module. */
+export function openNotificationLink(link: string, setView: (v: string) => void) {
+  if (/^https?:\/\//i.test(link)) {
+    window.open(link, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const view = link.replace(/^#\/?/, '').replace(/\/$/, '');
+  if (view) setView(view);
+}
 
 function EmailStatusBadge({ n }: { n: NotificationRow }) {
   if (!n.emailStatus) return null;
@@ -54,7 +85,7 @@ function EmailStatusBadge({ n }: { n: NotificationRow }) {
 }
 
 export default function NotificationsModule() {
-  const { user } = useApp();
+  const { user, setView } = useApp();
   const { toast } = useToast();
   const canAnnounce = can(user, 'settings.manage');
 
@@ -168,9 +199,22 @@ export default function NotificationsModule() {
                     <Badge2 tone={n.type === 'CRITICAL' ? 'rose' : n.type === 'WARNING' ? 'amber' : n.type === 'SYNC' ? 'slate' : 'sky'}>{n.type.toLowerCase()}</Badge2>
                     {!n.isRead && <Badge2 tone="green">new</Badge2>}
                     <EmailStatusBadge n={n} />
+                    <SmsStatusBadge n={n} />
                   </div>
                   <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{n.body}</p>
-                  <p className="text-xs text-muted-foreground mt-1.5">{formatDate(n.createdAt)}</p>
+                  <div className="flex items-center gap-3 mt-1.5">
+                    <p className="text-xs text-muted-foreground">{formatDate(n.createdAt)}</p>
+                    {n.link && (
+                      <button
+                        type="button"
+                        onClick={() => openNotificationLink(n.link!, setView)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                        aria-label={`Open ${n.link.startsWith('http') ? 'external link' : 'the related page'} for: ${n.title}`}
+                      >
+                        <ExternalLink className="h-3 w-3" /> Open
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {!n.isRead && (
                   <Button variant="ghost" size="sm" onClick={() => void markRead(n)}>
@@ -192,6 +236,13 @@ export default function NotificationsModule() {
       )}
 
       {canAnnounce && (
+        <DailyDigestCard
+          reloadKey={methodsKey}
+          onChanged={() => { setMethodsKey((k) => k + 1); void load(1); }}
+        />
+      )}
+
+      {canAnnounce && (
         <CustomerOrderSmsCard
           reloadKey={methodsKey}
           onChanged={() => { setMethodsKey((k) => k + 1); void load(1); }}
@@ -207,13 +258,19 @@ export default function NotificationsModule() {
 
 type EventCfg = {
   key: string; label: string; description: string;
-  methods: { inApp: boolean; email: boolean };
-  defaults: { inApp: boolean; email: boolean };
+  methods: { inApp: boolean; email: boolean; sms: boolean };
+  defaults: { inApp: boolean; email: boolean; sms: boolean };
 };
 
 type NotifyConfig = {
   events: EventCfg[];
   emailRecipients: string[];
+  // Task 60 — the admin SMS channel + the scheduled daily sales digest.
+  smsRecipients: string[];
+  digest?: {
+    enabled: boolean; time: string; sms: boolean; email: boolean;
+    configured: { sms: boolean; smtp: boolean; sweepArmed: boolean };
+  };
   smtp: { configured: boolean; host: string | null; from: string | null; requiredVars: string[]; missingVars: string[] };
   orgEmail: string | null;
   customerSms?: {
@@ -230,6 +287,7 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [recipientsText, setRecipientsText] = useState('');
+  const [phonesText, setPhonesText] = useState(''); // Task 60 — SMS recipients
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -237,6 +295,7 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
       const d = await apiGet<NotifyConfig>('/api/notifications/config');
       setCfg(d);
       setRecipientsText(d.emailRecipients.join(', '));
+      setPhonesText((d.smsRecipients ?? []).join(', '));
     } catch (err) {
       toast({ title: 'Could not load delivery methods', description: errorMessage(err), variant: 'destructive' });
     } finally {
@@ -246,7 +305,7 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
 
   useEffect(() => { void load(); }, [load, reloadKey]);
 
-  const setEventMethod = (key: string, field: 'inApp' | 'email', value: boolean) => {
+  const setEventMethod = (key: string, field: 'inApp' | 'email' | 'sms', value: boolean) => {
     setCfg((c) => c ? { ...c, events: c.events.map((e) => (e.key === key ? { ...e, methods: { ...e.methods, [field]: value } } : e)) } : c);
   };
 
@@ -265,9 +324,11 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
         setSaving(false);
         return;
       }
+      const phones = phonesText.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
       await apiPatch('/api/notifications/config', {
         events: Object.fromEntries(cfg.events.map((e) => [e.key, e.methods])),
         emailRecipients: recipients,
+        smsRecipients: phones,
       });
       toast({ title: 'Delivery methods saved', description: 'New events will use these methods immediately.' });
       await load();
@@ -283,10 +344,11 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
     if (testing) return;
     setTesting(true);
     try {
-      const d = await apiPost<{ summary: string; email: { status: string; error?: string; recipients: string[] } }>('/api/notifications/send-test');
-      const ok = d.email.status === 'SENT' || d.email.status === 'NO_RECIPIENTS' || d.email.status === 'NOT_CONFIGURED';
+      const d = await apiPost<{ summary: string; email: { status: string; error?: string; recipients: string[] }; sms: { status: string; error?: string; recipients: string[] } }>('/api/notifications/send-test');
+      const ok = d.email.status === 'SENT' || d.email.status === 'NO_RECIPIENTS' || d.email.status === 'NOT_CONFIGURED'
+        || d.sms.status === 'SENT' || d.sms.status === 'NO_RECIPIENTS' || d.sms.status === 'NOT_CONFIGURED';
       toast({
-        title: ok ? 'Test dispatch complete' : 'Test email failed',
+        title: ok ? 'Test dispatch complete' : 'Test delivery failed',
         description: d.summary,
         variant: !ok ? 'destructive' : undefined,
       });
@@ -328,7 +390,27 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
           </div>
         )}
 
-        {/* Per-event toggles */}
+        {/* Honest SMS gateway banner (Task 60 — the admin SMS channel) */}
+        {cfg?.customerSms?.sms.configured ? (
+          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+            <p className="text-xs text-emerald-900">
+              SMS is configured{cfg.customerSms.sms.senderId ? <> — sender <code className="font-mono text-[11px]">{cfg.customerSms.sms.senderId}</code></> : ''}. Texts are sent to the phone numbers below for every event with SMS on.
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <XCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" aria-hidden />
+            <p className="text-xs text-amber-900">
+              The SMS gateway is <strong>not configured</strong> yet — SMS attempts will honestly report
+              {' '}NOT_CONFIGURED and nothing is sent. Set{' '}
+              <code className="font-mono text-[11px]">{(cfg?.customerSms?.sms.missingVars ?? ['SMS_API_KEY', 'SMS_SENDER_ID']).join(', ')}</code>{' '}
+              (Vercel → Project → Settings → Environment Variables), redeploy, and send a test here.
+            </p>
+          </div>
+        )}
+
+        {/* Per-event toggles — In-app / Email / SMS */}
         <div className="rounded-lg border divide-y">
           {cfg?.events.map((e) => (
             <div key={e.key} className="flex flex-col sm:flex-row sm:items-center gap-3 px-3 py-3">
@@ -336,7 +418,7 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
                 <p className="text-sm font-medium">{e.label}</p>
                 <p className="text-xs text-muted-foreground">{e.description}</p>
               </div>
-              <div className="flex items-center gap-5 shrink-0">
+              <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center sm:gap-5 shrink-0">
                 <div className="flex items-center gap-2">
                   <Label htmlFor={`ev-inapp-${e.key}`} className="text-xs text-muted-foreground">In-app</Label>
                   <Switch
@@ -355,12 +437,21 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
                     aria-label={`${e.label} email notifications`}
                   />
                 </div>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor={`ev-sms-${e.key}`} className="text-xs text-muted-foreground">SMS</Label>
+                  <Switch
+                    id={`ev-sms-${e.key}`}
+                    checked={e.methods.sms}
+                    onCheckedChange={(v) => setEventMethod(e.key, 'sms', v)}
+                    aria-label={`${e.label} SMS notifications`}
+                  />
+                </div>
               </div>
             </div>
           ))}
         </div>
 
-        {/* Recipients */}
+        {/* Recipients — email */}
         <Field
           label="Email recipients"
           hint="Comma-separated addresses that receive email notifications (all events with Email on). Leave empty and email attempts will report NO_RECIPIENTS honestly."
@@ -374,6 +465,21 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
           />
         </Field>
 
+        {/* Recipients — SMS phones (Task 60) */}
+        <Field
+          label="SMS recipients"
+          hint="Comma-separated Ghana phone numbers that receive a text for every event with SMS on (e.g. 024 123 4567 or +233 24 123 4567 — normalized on save). Leave empty and SMS attempts will report NO_RECIPIENTS honestly."
+        >
+          <Textarea
+            rows={2}
+            value={phonesText}
+            onChange={(e) => setPhonesText(e.target.value)}
+            placeholder="e.g. 024 123 4567, 020 987 6543"
+            className="bg-background"
+            aria-label="SMS recipient phone numbers"
+          />
+        </Field>
+
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => void save()} disabled={saving || !cfg}>
             <CheckCheck className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save methods'}
@@ -383,6 +489,186 @@ function DeliveryMethodsCard({ reloadKey, onChanged }: { reloadKey: number; onCh
           </Button>
           <p className="text-xs text-muted-foreground">
             The test runs through the same dispatch path as real events and reports exactly what each method did.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// =========================== Task 60 — Daily Sales Digest ====================
+
+/** The owner's scheduled summary lever: enable + choose the daily time and
+ *  which outbound channels (SMS / email) push it to her. The summary is also
+ *  always recorded in the notifications list itself. Honest banners show the
+ *  real gateway/mail statuses + whether the end-of-day server sweep is armed. */
+function DailyDigestCard({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [cfg, setCfg] = useState<NotifyConfig['digest'] | null>(null);
+  const [full, setFull] = useState<NotifyConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await apiGet<NotifyConfig>('/api/notifications/config');
+      setFull(d);
+      setCfg(d.digest ?? null);
+    } catch (err) {
+      toast({ title: 'Could not load the daily digest settings', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load, reloadKey]);
+
+  const patch = (fields: Partial<NonNullable<NotifyConfig['digest']>>) => {
+    setCfg((c) => (c ? { ...c, ...fields } : c));
+  };
+
+  const save = async () => {
+    if (!cfg || saving) return;
+    setSaving(true);
+    try {
+      await apiPatch('/api/notifications/config', {
+        digest: { enabled: cfg.enabled, time: cfg.time, sms: cfg.sms, email: cfg.email },
+      });
+      toast({
+        title: 'Daily digest saved',
+        description: cfg.enabled
+          ? `The sales summary will be recorded (and pushed to the channels you chose) every day at ${cfg.time} Ghana time.`
+          : 'The daily sales digest is OFF.',
+      });
+      await load();
+      onChanged();
+    } catch (err) {
+      toast({ title: 'Could not save', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendNow = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      const d = await apiPost<{ sent: boolean; summary: string }>('/api/notifications/digest/send-now');
+      toast({ title: d.sent ? 'Digest delivered' : 'Digest not sent', description: d.summary });
+      await load();
+      onChanged();
+    } catch (err) {
+      toast({ title: 'Could not send the digest', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading) return <Loading rows={3} />;
+
+  const smsCount = full?.smsRecipients?.length ?? 0;
+  const emailCount = full?.emailRecipients?.length ?? 0;
+
+  return (
+    <Card className="mt-4">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium flex items-center gap-2">
+          <CalendarClock className="h-4 w-4" /> Daily Sales Digest
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-xs text-muted-foreground">
+          A once-a-day summary of the sales made — in-store takings and returns, online orders and the combined net —
+          recorded in your notifications and pushed to the channels you choose, at the time you set (Ghana time).
+        </p>
+
+        <div className="rounded-lg border divide-y">
+          <div className="flex items-center gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Send me a daily sales summary</p>
+              <p className="text-xs text-muted-foreground">One digest per day — delivered at the chosen time while you are in the app, with an end-of-day server sweep as backup.</p>
+            </div>
+            <Switch
+              checked={cfg?.enabled ?? false}
+              onCheckedChange={(v) => patch({ enabled: v })}
+              aria-label="Enable the daily sales digest"
+            />
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Time of day</p>
+              <p className="text-xs text-muted-foreground">Ghana time (24-hour). At or after this moment the digest fires once.</p>
+            </div>
+            <Input
+              type="time"
+              value={cfg?.time ?? '20:30'}
+              onChange={(e) => patch({ time: e.target.value })}
+              className="w-32 bg-background shrink-0"
+              aria-label="Daily digest time (Ghana, 24-hour)"
+            />
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Push it to my phone and inbox</p>
+              <p className="text-xs text-muted-foreground">
+                The summary is always recorded in the notifications list. SMS goes to {smsCount > 0 ? `${smsCount} number${smsCount === 1 ? '' : 's'} in Delivery Methods` : 'no numbers yet — add SMS recipients in Delivery Methods'}; email goes to {emailCount > 0 ? `${emailCount} address${emailCount === 1 ? '' : 'es'} in Delivery Methods` : 'no addresses yet — add email recipients in Delivery Methods'}.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-5 shrink-0">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="digest-sms" className="text-xs text-muted-foreground flex items-center gap-1"><SmsIcon className="h-3.5 w-3.5" /> SMS</Label>
+                <Switch
+                  id="digest-sms"
+                  checked={cfg?.sms ?? false}
+                  onCheckedChange={(v) => patch({ sms: v })}
+                  aria-label="Push the daily digest by SMS"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="digest-email" className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="h-3.5 w-3.5" /> Email</Label>
+                <Switch
+                  id="digest-email"
+                  checked={cfg?.email ?? false}
+                  onCheckedChange={(v) => patch({ email: v })}
+                  aria-label="Push the daily digest by email"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Honest delivery notes */}
+        <div className="flex flex-col gap-2">
+          {cfg?.sms && (
+            full?.customerSms?.sms.configured ? (
+              <p className="flex items-center gap-2 text-xs text-emerald-900 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> SMS is configured — the digest will text {smsCount > 0 ? `your ${smsCount} saved number${smsCount === 1 ? '' : 's'}` : 'NO numbers (add SMS recipients in Delivery Methods)'}.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-amber-900 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                <XCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden /> SMS is on but the gateway is not configured — the digest will record the honest NOT_CONFIGURED outcome until <code className="font-mono text-[11px]">{(full?.customerSms?.sms.missingVars ?? ['SMS_API_KEY', 'SMS_SENDER_ID']).join(', ')}</code> are set.
+              </p>
+            )
+          )}
+          <p className={`flex items-start gap-2 text-xs rounded-lg border px-3 py-2 ${cfg?.configured?.sweepArmed ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+            {cfg?.configured?.sweepArmed ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> : <XCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />}
+            {cfg?.configured?.sweepArmed
+              ? 'The end-of-day server sweep (23:58) is armed — the digest goes out even on days nobody opens the app.'
+              : 'The end-of-day server sweep is not armed yet: set CRON_SECRET in Vercel → Project → Settings → Environment Variables to guarantee delivery on days nobody is signed in. Until then the digest fires while you (or any staff) are in the app.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => void save()} disabled={saving || !cfg}>
+            <CheckCheck className="h-4 w-4 mr-1" />{saving ? 'Saving…' : 'Save digest settings'}
+          </Button>
+          <Button variant="outline" onClick={() => void sendNow()} disabled={sending || !cfg?.enabled}>
+            <SendHorizonal className="h-4 w-4 mr-1" />{sending ? 'Sending…' : 'Send today’s digest now'}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            “Send now” runs the same path with today’s live numbers — and stands in for today’s scheduled run (one digest per day).
           </p>
         </div>
       </CardContent>
@@ -558,17 +844,29 @@ function AnnounceDialog({ open, onOpenChange, onSaved }: {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [type, setType] = useState('INFO');
+  const [link, setLink] = useState(''); // Task 60 — optional openable link
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (open) { setTitle(''); setBody(''); setType('INFO'); } }, [open]);
+  useEffect(() => { if (open) { setTitle(''); setBody(''); setType('INFO'); setLink(''); } }, [open]);
 
   const submit = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const d = await apiPost<{ emailStatus: string }>('/api/notifications', { title, body, type });
+      const cleanLink = link.trim();
+      if (cleanLink && !/^#[a-z0-9-]+$/i.test(cleanLink) && !/^https?:\/\/.+/i.test(cleanLink)) {
+        toast({
+          title: 'Invalid link',
+          description: 'Use an in-app page like #reports, #inventory or a full https:// URL — or leave it empty.',
+          variant: 'destructive',
+        });
+        setBusy(false);
+        return;
+      }
+      const d = await apiPost<{ emailStatus: string; smsStatus?: string }>('/api/notifications', { title, body, type, ...(cleanLink ? { link: cleanLink } : {}) });
       const emailNote = d.emailStatus === 'off' ? '' : ` Email: ${d.emailStatus.toLowerCase()}.`;
-      toast({ title: 'Announcement posted', description: `It is now visible to everyone with notification access.${emailNote}` });
+      const smsNote = d.smsStatus && d.smsStatus !== 'off' ? ` SMS: ${d.smsStatus.toLowerCase()}.` : '';
+      toast({ title: 'Announcement posted', description: `It is now visible to everyone with notification access.${emailNote}${smsNote}` });
       onOpenChange(false);
       onSaved();
     } catch (err) {
@@ -606,6 +904,18 @@ function AnnounceDialog({ open, onOpenChange, onSaved }: {
               <SelectItem value="CRITICAL">Critical</SelectItem>
             </SelectContent>
           </Select>
+        </Field>
+        <Field
+          label="Link (optional)"
+          hint="Where clicking this announcement takes the reader: an in-app page like #reports or #inventory, or a full https:// URL. Leave empty for none."
+        >
+          <Input
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="e.g. #reports"
+            maxLength={300}
+            aria-label="Optional link for the announcement"
+          />
         </Field>
       </div>
     </FormDialog>

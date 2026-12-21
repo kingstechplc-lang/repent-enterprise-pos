@@ -8,7 +8,7 @@ import { formatDate } from './shared';
 import { apiGet, apiPatch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Bell, CheckCheck, Info, AlertTriangle, Siren, RefreshCw, Megaphone } from 'lucide-react';
+import { Bell, CheckCheck, Info, AlertTriangle, Siren, RefreshCw, Megaphone, ExternalLink } from 'lucide-react';
 
 type NotifItem = {
   id: string;
@@ -16,9 +16,21 @@ type NotifItem = {
   body: string;
   type: string;
   event: string | null;
+  link: string | null; // Task 60 — openable links on notifications
   isRead: boolean;
   createdAt: string;
 };
+
+/** Task 60 — open a notification's link: in-app hash links (#view) navigate
+ *  the SPA; external http(s) links open in a new tab. */
+function openLink(link: string, setView: (v: string) => void) {
+  if (/^https?:\/\//i.test(link)) {
+    window.open(link, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const view = link.replace(/^#\/?/, '').replace(/\/$/, '');
+  if (view) setView(view);
+}
 
 const TYPE_ICONS: Record<string, React.ReactNode> = {
   INFO: <Info className="h-4 w-4 text-sky-600" aria-hidden />,
@@ -132,8 +144,14 @@ export function NotificationBell() {
                 <li key={n.id}>
                   <button
                     type="button"
-                    onClick={() => void markRead(n)}
-                    aria-label={`${n.isRead ? 'Notification' : 'Unread notification'}: ${n.title}`}
+                    onClick={() => {
+                      void markRead(n);
+                      if (n.link) {
+                        setOpen(false);
+                        openLink(n.link, setView);
+                      }
+                    }}
+                    aria-label={`${n.isRead ? 'Notification' : 'Unread notification'}: ${n.title}${n.link ? ' — opens the related page' : ''}`}
                     className={`w-full text-left px-3 py-2.5 border-b last:border-b-0 transition-colors hover:bg-muted/50 ${n.isRead ? '' : 'bg-emerald-50/40'}`}
                   >
                     <div className="flex items-start gap-2.5">
@@ -141,7 +159,14 @@ export function NotificationBell() {
                       <div className="min-w-0 flex-1">
                         <p className={`text-sm leading-snug line-clamp-1 ${n.isRead ? 'font-medium' : 'font-semibold'}`}>{n.title}</p>
                         <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{n.body}</p>
-                        <p className="text-[11px] text-muted-foreground mt-1">{formatDate(n.createdAt)}</p>
+                        <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1">
+                          <time>{formatDate(n.createdAt)}</time>
+                          {n.link && (
+                            <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700">
+                              <ExternalLink className="h-3 w-3" aria-hidden /> Open
+                            </span>
+                          )}
+                        </p>
                       </div>
                       {!n.isRead && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-label="Unread" />}
                     </div>

@@ -44,7 +44,11 @@ export const POST = route({ public: true }, async (ctx) => {
       req.headers.get('user-agent') ?? undefined
     );
 
-    const next = input.next === 'checkout' ? '/shop/checkout' : input.next === 'cart' ? '/shop/cart' : '/shop/account';
+    const next =
+      input.next === 'checkout' ? '/shop/checkout'
+      : input.next === 'cart' ? '/shop/cart'
+      : input.next === 'notifications' ? '/shop/notifications' // Task 60 — the bell's sign-in path
+      : '/shop/account';
     if (isForm) {
       const res = shopRedirect(req, next);
       setShopSessionCookie(res, token);
@@ -59,7 +63,7 @@ export const POST = route({ public: true }, async (ctx) => {
       // so the customer still lands on checkout after signing in.
       return shopRedirect(req, '/shop/login', {
         err: err.message,
-        next: input.next === 'checkout' || input.next === 'cart' ? input.next : undefined,
+        next: input.next === 'checkout' || input.next === 'cart' || input.next === 'notifications' ? input.next : undefined,
       });
     }
     throw err;

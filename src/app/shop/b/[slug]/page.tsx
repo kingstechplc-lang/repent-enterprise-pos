@@ -169,7 +169,7 @@ export default async function ShopBundlePage({ params }: { params: Promise<{ slu
             {/* Stage 3 conversion — the cart slug addresses the bundle
                 (`bundle:{slug}`); placement reserves each component's stock. */}
             <div className="mt-5">
-              <AddToCartForm slug={bundleCartSlug(bundle.slug)} inStock={bundle.inStock} />
+              <AddToCartForm slug={bundleCartSlug(bundle.slug)} inStock={bundle.inStock} prefix={prefix} />
             </div>
 
             {/* Link sharing — the bundle's own page link on every platform,

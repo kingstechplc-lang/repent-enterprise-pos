@@ -10,6 +10,7 @@ import { db } from '@/lib/db';
 import { smtpConfigured, smtpFromAddress } from '@/lib/email';
 import { smsConfigured, smsSenderId, smsMissingVars } from '@/lib/sms';
 import { NOTIFICATION_EVENTS, EVENT_META, DEFAULT_METHODS, getNotifyConfig } from '@/lib/notifications';
+import { normalizeGhanaPhone } from '@/lib/paystack';
 import {
   CUSTOMER_SMS_EVENTS,
   CUSTOMER_SMS_EVENT_LABELS,
@@ -36,6 +37,17 @@ export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
       defaults: DEFAULT_METHODS[ev],
     })),
     emailRecipients: config.emailRecipients,
+    // Task 60 — the admin SMS channel + the scheduled daily sales digest.
+    smsRecipients: config.smsRecipients,
+    digest: {
+      ...config.digest,
+      configured: {
+        sms: smsConfigured(),
+        smtp: smtpConfigured(),
+        // Task 60 — is the end-of-day Vercel-cron sweep armed? (CRON_SECRET set)
+        sweepArmed: Boolean(process.env.CRON_SECRET?.trim()),
+      },
+    },
     smtp: {
       configured: smtpConfigured(),
       host: smtpConfigured() ? process.env.SMTP_HOST!.trim() : null,
@@ -74,15 +86,26 @@ const customerSmsSchema = z.object({
   ),
 });
 
+const digestSchema = z.object({
+  enabled: z.boolean(),
+  time: z.string().trim().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Time must be HH:MM (24-hour).'),
+  sms: z.boolean(),
+  email: z.boolean(),
+});
+
 const patchSchema = z.object({
   events: z
-    .record(z.string(), z.object({ inApp: z.boolean(), email: z.boolean() }))
+    .record(z.string(), z.object({ inApp: z.boolean(), email: z.boolean(), sms: z.boolean() }))
     .refine((rec) => Object.keys(rec).every((k) => (NOTIFICATION_EVENTS as readonly string[]).includes(k)), {
       message: `Unknown event key. Allowed: ${NOTIFICATION_EVENTS.join(', ')}.`,
     })
     .refine((rec) => Object.keys(rec).length > 0, { message: 'Empty events object.' })
     .optional(),
   emailRecipients: z.array(z.string().trim().toLowerCase()).max(20, 'At most 20 email recipients.').optional(),
+  // Task 60 — the admin SMS channel recipients (Ghana phones, normalized).
+  smsRecipients: z.array(z.string().trim()).max(10, 'At most 10 SMS recipients.').optional(),
+  // Task 60 — the scheduled daily sales digest.
+  digest: digestSchema.optional(),
   // Task 48 — customer order-SMS lifecycle settings.
   customerSms: customerSmsSchema.optional(),
 });
@@ -90,7 +113,8 @@ const patchSchema = z.object({
 export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
   const data = validate(patchSchema, ctx.body);
-  if (data.events === undefined && data.emailRecipients === undefined && data.customerSms === undefined) {
+  if (data.events === undefined && data.emailRecipients === undefined && data.customerSms === undefined
+      && data.smsRecipients === undefined && data.digest === undefined) {
     throw new ApiError(400, 'NOTHING_TO_UPDATE', 'Nothing to update.');
   }
   // Validate recipients as real addresses (stored normalized lowercase).
@@ -103,24 +127,48 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
     }
   }
 
+  // Task 60 — SMS recipients must be real Ghana phone numbers (normalized).
+  let normalizedPhones: string[] | undefined;
+  if (data.smsRecipients) {
+    const bad: string[] = [];
+    normalizedPhones = [];
+    for (const raw of data.smsRecipients) {
+      const norm = normalizeGhanaPhone(raw);
+      if (!norm) bad.push(raw);
+      else if (!normalizedPhones.includes(norm)) normalizedPhones.push(norm);
+    }
+    if (bad.length > 0) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'One or more phone numbers are invalid.', {
+        details: [{ path: 'smsRecipients', message: `Invalid: ${bad.slice(0, 5).join(', ')} (use a Ghana number like 024 123 4567 or +233 24 123 4567)` }],
+      });
+    }
+  }
+
   // Load + merge into the stored 'notifications' row (preserving legacy
   // channel fields like smsProvider / digitalReceiptsEnabled untouched).
   const existing = await db.setting.findUnique({ where: { orgId_key: { orgId, key: 'notifications' } } });
   const base: Record<string, unknown> = existing
     ? (() => { try { const v = JSON.parse(existing.value); return v && typeof v === 'object' ? v : {}; } catch { return {}; } })()
     : {};
-  const baseEvents: Record<string, { inApp: boolean; email: boolean }> =
-    base.events && typeof base.events === 'object' ? (base.events as Record<string, { inApp: boolean; email: boolean }>) : {};
-  const mergedEvents: Record<string, { inApp: boolean; email: boolean }> = { ...baseEvents };
+  const baseEvents: Record<string, { inApp: boolean; email: boolean; sms?: boolean }> =
+    base.events && typeof base.events === 'object' ? (base.events as Record<string, { inApp: boolean; email: boolean; sms?: boolean }>) : {};
+  const mergedEvents: Record<string, { inApp: boolean; email: boolean; sms: boolean }> = {};
+  for (const [ev, methods] of Object.entries(baseEvents)) {
+    if ((NOTIFICATION_EVENTS as readonly string[]).includes(ev)) {
+      mergedEvents[ev] = { inApp: !!methods.inApp, email: !!methods.email, sms: methods.sms === true };
+    }
+  }
   if (data.events) {
     for (const [ev, methods] of Object.entries(data.events)) {
-      if ((NOTIFICATION_EVENTS as readonly string[]).includes(ev)) mergedEvents[ev] = { inApp: methods.inApp, email: methods.email };
+      if ((NOTIFICATION_EVENTS as readonly string[]).includes(ev)) mergedEvents[ev] = { inApp: methods.inApp, email: methods.email, sms: methods.sms };
     }
   }
   const merged: Record<string, unknown> = {
     ...base,
     ...(data.events !== undefined ? { events: mergedEvents } : {}),
     ...(data.emailRecipients !== undefined ? { emailRecipients: data.emailRecipients } : {}),
+    ...(normalizedPhones !== undefined ? { smsRecipients: normalizedPhones } : {}),
+    ...(data.digest !== undefined ? { digest: { enabled: data.digest.enabled, time: data.digest.time, sms: data.digest.sms, email: data.digest.email } } : {}),
   };
   await db.setting.upsert({
     where: { orgId_key: { orgId, key: 'notifications' } },
@@ -136,8 +184,10 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
     entityId: 'notifications',
     meta: {
       changed: [
-        ...(data.events ? [`events:${Object.entries(data.events).map(([k, v]) => `${k}(inApp=${v.inApp},email=${v.email})`).join('; ')}`] : []),
+        ...(data.events ? [`events:${Object.entries(data.events).map(([k, v]) => `${k}(inApp=${v.inApp},email=${v.email},sms=${v.sms})`).join('; ')}`] : []),
         ...(data.emailRecipients !== undefined ? [`emailRecipients:${data.emailRecipients.length}`] : []),
+        ...(normalizedPhones !== undefined ? [`smsRecipients:${normalizedPhones.length}`] : []),
+        ...(data.digest ? [`digest:${data.digest.enabled ? 'on' : 'off'}@${data.digest.time}(sms=${data.digest.sms},email=${data.digest.email})`] : []),
       ],
     },
   });

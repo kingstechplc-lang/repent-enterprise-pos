@@ -38,6 +38,7 @@ import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { paystackConfigured } from '@/lib/paystack';
 import { mintPaymentToken } from '@/lib/ecommerce/payments';
 import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
+import { notifyShopOrderCustomer } from '@/lib/ecommerce/customer-notifications';
 import { claimCouponRedemption, validateCouponForOrder } from '@/lib/ecommerce/coupons';
 import { voidParcelsForOrder } from '@/lib/ecommerce/parcels';
 import { flashPriceMap } from '@/lib/ecommerce/catalog';
@@ -336,6 +337,8 @@ export async function expirePendingShopOrders(orgId: string): Promise<number> {
       // Task 48: the customer must learn their reservation lapsed — same
       // CANCELLED lifecycle SMS as a staff cancellation (admin-managed).
       await sendOrderSmsByOrderId(orgId, s.id, 'CANCELLED');
+      // Task 60 — the same moment lands in the customer's in-app bell.
+      await notifyShopOrderCustomer(orgId, s.id, 'CANCELLED');
     }
   }
   return expired;
@@ -1031,6 +1034,10 @@ export async function transitionShopOrder(
   const smsKind: CustomerSmsEvent | null =
     toStatus === 'CONFIRMED' || toStatus === 'READY' || toStatus === 'COMPLETED' || toStatus === 'CANCELLED' ? toStatus : null;
   if (smsKind) await sendOrderSmsByOrderId(orgId, id, smsKind);
+  // Task 60 — every committed customer-visible step also lands in the
+  // customer's own in-app bell with a link to their order (guest orders
+  // no-op inside). The state machine guarantees each fires at most once.
+  if (smsKind) await notifyShopOrderCustomer(orgId, id, smsKind);
 
   return getShopOrder(orgId, id);
 }

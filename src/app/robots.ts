@@ -47,6 +47,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/shop/recover',
           '/shop/reset',
           '/shop/account',
+          '/shop/notifications', // Task 60 — the customer's private bell
           '/cart',
           '/checkout',
           '/thanks',
@@ -55,6 +56,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/recover',
           '/reset',
           '/account',
+          '/notifications',
         ],
       },
     ],

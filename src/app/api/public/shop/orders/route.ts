@@ -43,6 +43,7 @@ import {
 } from '@/lib/ecommerce/customers';
 import { notify } from '@/lib/notifications';
 import { sendOrderSmsByOrderId } from '@/lib/ecommerce/order-sms';
+import { notifyShopOrderCustomer } from '@/lib/ecommerce/customer-notifications';
 import { shopOrderTotal } from '@/lib/ecommerce/payments';
 import { isFormRequest, readFormOrJson, formFlag, shopPath, shopRedirect } from '@/lib/ecommerce/public-form';
 
@@ -170,6 +171,9 @@ export const POST = route({ public: true }, async (ctx) => {
       link: '#ecommerce',
     });
     await sendOrderSmsByOrderId(org.id, order.id, 'PLACED');
+    // Task 60 — the customer's own in-app bell: the placed-order row with a
+    // link to follow it (guest orders no-op inside).
+    await notifyShopOrderCustomer(org.id, order.id, 'PLACED');
   });
 
   if (isForm) {
