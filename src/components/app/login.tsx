@@ -50,13 +50,12 @@ export function LoginScreen() {
   }, []);
 
   /** Store this device's offline ticket for the signed-in staff member — the
-   *  snapshot comes from the fresh session the sign-in just established. */
+   *  snapshot comes from the fresh session the sign-in just established.
+   *  Flagged (starter-password) accounts get a FLAGGED ticket: it honestly
+   *  refuses offline sign-in until the change-password gate refreshes it. */
   async function rememberForOffline(ident: string, pw: string) {
     const snap = useApp.getState();
     if (!snap.user || !snap.org) return;
-    // Never remember admin-issued starter credentials as offline-ready: the
-    // gate will refresh the ticket after the staff member sets their own.
-    if (snap.user.mustChangePassword) return;
     await saveOfflineTicket({
       identifier: ident,
       password: pw,

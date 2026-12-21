@@ -64,12 +64,13 @@ export function PasswordGate() {
       await apiPost('/api/auth/change-password', { newPassword: pw1 });
       // Refresh this device's offline ticket with the NEW password when the
       // staff member opted in at sign-in (a ticket already exists for them).
+      // The flag is explicitly false — the password IS now their own.
       const snap = useApp.getState();
       if (user && listOfflineTickets().some((t) => t.userId === user.id)) {
         void saveOfflineTicket({
           identifier: user.username ?? user.email,
           password: pw1,
-          user: snap.user!,
+          user: snap.user ? { ...snap.user, mustChangePassword: false } : null!,
           org: snap.org!,
           branches: snap.branches,
           storefronts: snap.storefronts,

@@ -178,7 +178,10 @@ export async function saveOfflineTicket(args: SaveTicketArgs): Promise<void> {
     iterations: PBKDF2_ITERATIONS,
     hash,
     issuedAt: Date.now(),
-    mustChangePassword: false, // only saved after a usable state (the gate refreshes it)
+    // Task 65 — a flagged ticket (admin-issued starter password) honestly
+    // refuses offline sign-in; the gate refreshes it with the user's own
+    // password and a false flag once they have passed.
+    mustChangePassword: (args.user as { mustChangePassword?: boolean }).mustChangePassword === true,
   };
   const tickets = readTickets().filter((t) => t.userId !== ticket.userId);
   writeTickets([...tickets, ticket]);
