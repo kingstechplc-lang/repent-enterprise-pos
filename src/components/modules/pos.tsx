@@ -924,12 +924,14 @@ export default function POSModule() {
               )}
             </Button>
           )}
-          <Button
-            variant="ghost" size="sm" className="w-full text-muted-foreground"
-            onClick={() => setRegOpen(true)}
-          >
-            Register: cash movement / close
-          </Button>
+          {activeRegisterSession && (
+            <Button
+              variant="ghost" size="sm" className="w-full text-muted-foreground"
+              onClick={() => setRegOpen(true)}
+            >
+              Register: cash movement / close
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1009,12 +1011,15 @@ export default function POSModule() {
         </DialogContent>
       </Dialog>
 
-      {/* Register management dialog */}
-      <RegisterDialog
-        open={regOpen} onOpenChange={setRegOpen}
-        sessionId={activeRegisterSession.id}
-        onClosed={async () => { await refreshSession(); await loadBoot(); setRegOpen(false); }}
-      />
+      {/* Register management dialog — only meaningful with a live session
+          (offline no-register selling has none). */}
+      {activeRegisterSession && (
+        <RegisterDialog
+          open={regOpen} onOpenChange={setRegOpen}
+          sessionId={activeRegisterSession.id}
+          onClosed={async () => { await refreshSession(); await loadBoot(); setRegOpen(false); }}
+        />
+      )}
 
       {/* Clear-cart confirmation */}
       <ConfirmDialog
