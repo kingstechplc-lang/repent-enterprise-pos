@@ -287,7 +287,11 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
 
     const paymentRows: { method: string; amount: number; tendered: number | null; reference: string | null; status: string }[] = [];
     for (const pay of input.payments) {
-      if (pay.method !== 'LOYALTY' && !methodTypes.has(pay.method)) {
+      // CREDIT is a BUILT-IN receivable method (Task 61) — like LOYALTY, it is
+      // never a configured PaymentMethod row: the till only offers it against
+      // an admin-approved credit account, and the credit branch below owns
+      // every rule (customer, limit, approver credentials).
+      if (pay.method !== 'LOYALTY' && pay.method !== 'CREDIT' && !methodTypes.has(pay.method)) {
         throw new ApiError(400, 'METHOD_INVALID', `Payment method ${pay.method} is not available.`);
       }
       const requiresRef = pay.method === 'CARD' || pay.method === 'MOMO' || pay.method === 'BANK';
