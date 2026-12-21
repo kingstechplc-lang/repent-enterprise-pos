@@ -2380,3 +2380,30 @@ Session continued after Task 62 (roadmap Stages 0–10 all delivered). No new ow
 **Operational status: the deployment is healthy and trading under real traffic — every core module renders with live data, a real customer's order is flowing through the pipeline, and the one bug class that twice reached production is now guarded by a mechanical audit (`bun run audit:sql`, CLEAN) wired into the delivery pipeline. The roadmap remains complete; the owner's go-live actions (Paystack live keys, SMS/SMTP/CRON_SECRET, SHOP_HOST, real WhatsApp numbers — one is already live —, org details, second admin) are each one Go-Live Readiness row away.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+---
+
+## Task 64 — NOTIFICATION SETTINGS MOVE HOME TO SETTINGS + SETTINGS BECOMES A FIVE-TAB CONTROL CENTRE (owner request) — commit 08f24bb
+
+The owner asked for two things: (1) the notification preferences (built in Task 60, living on the Notifications page) must move to the Settings page — the notifications page should show notifications, not settings; (2) the Settings page itself should be improved. Both delivered in one coherent restructure.
+
+### A. Delivered — Settings is now a five-tab control centre (settings.tsx)
+- The former single-scroll stack (Organization → Devices → Tax → Payments → Loyalty → Offline → Wholesale → Images, eight cards deep) is now **five focused tabs**: **Organization** (profile + receipt + tax categories with the Ghana VAT advisory), **Sales & money** (payment methods, loyalty, wholesale), **Notifications** (the migrated preferences), **Devices** (receipt printer + barcode scanner, per terminal), **Data & policies** (offline policy, image storage). Every card keeps its own independent, audited save; the tab strip scrolls internally on narrow screens (same shadcn overflow-x-auto pattern the Online Shop's 13-tab strip uses).
+- The Notifications tab is **permission-honest**: holders of settings.manage get the full preferences block; anyone else sees an honest EmptyState naming the permission.
+
+### B. Delivered — the notification preferences moved (settings-notifications.tsx, moved from notifications.tsx)
+- The whole Task-60 block — **Delivery Methods** (per-event In-app/Email/SMS toggles, email + SMS recipients, live test), **Daily Sales Digest** (time + SMS/email channels + send-now, honest gateway/SMTP/sweep banners), **Customer Order SMS** (lifecycle master switch, per-event toggles, test send) — now lives in Settings → Notifications as `NotificationSettingsSection`. One shared `/api/notifications/config` fetch feeds all three cards and reloads after every save so they never drift out of sync.
+- **The Notifications page is the notice feed only**: unread highlighting, type filter, unread-only, per-item + mark-all read, announcements, per-row email/SMS delivery status, openable deep-links — and a dashed **"Notification settings have moved"** pointer card whose "Open notification settings" button lands the manager straight on Settings → Notifications via a one-shot `settingsFocus` store signal (consumed on mount, so later plain visits still open the default tab).
+- docs updated to the new locations: OWNER-HANDBOOK module map (Settings row now lists all five tabs' contents; the Notifications lever points at Settings → Notifications) + SMS-gateway section, USER-GUIDE §12.
+
+### C. Production E2E (repent-enterprise-pos.vercel.app, admin@repententerprise.com) — ALL VERIFIED LIVE on dpl_FNtCsUnF97bvtp3bHtxx36zgQykJ
+- Build gate passed (deployment READY for commit 08f24bb); lint CLEAN exit 0; `bun run audit:sql` CLEAN.
+- **Settings**: renders as the five-tab centre; Organization default (live profile + 3 tax categories), Sales & money (4 live till methods + loyalty + wholesale), **Notifications tab shows the live config — 8 event rows with real per-method states (e.g. New online order: In-app+SMS on, email off), email recipients ops@/owner@repententerprise.com, SMS recipient 0241234567, digest ON at 20:30 with SMS/email push off, customer-SMS master + all 5 lifecycle events on, honest SMTP/SMS NOT_CONFIGURED banners with the exact env vars**; Devices (printer methods + paper width + drawer + test), Data & policies (offline policy + image provider) — all with live data.
+- **Save path proven live**: "Save methods" (zero-impact re-save of the unchanged config) → "Delivery methods saved" toast on production.
+- **Notifications page**: feed only — zero settings switches on the page; the real feed (34 unread, KINGSLEY ADUSEI's REP-ORD000030-2026 at top, digests, reviews, returns) with the pointer card; **"Open notification settings" deep-linked straight into Settings with the Notifications tab pre-selected** (the one-shot focus consumed correctly).
+- **Overflow discipline: 0px at 390px on all five Settings tabs AND the Notifications page; 0px at 768px** on Settings → Notifications and the Notifications page. Console errors: zero. Page errors: zero. **Vercel runtime: zero new error groups** (the monitor's only group remains the documented pre-Task-59 fossil on the old dpl_FtTd… deployment). Sign-out left the session clean.
+- No schema changes (additive-none needed); no owner data touched (the save re-wrote the identical config); no test data created. Screenshots: /tmp/task64-settings-notifications-1280.png, /tmp/task64-settings-notif-390.png, /tmp/task64-notifications-page-390.png, /tmp/task64-settings-notif-768.png, /tmp/task64-notifications-page-768.png (session-local).
+
+**Operational status: the owner's two asks are one coherent thing now — Settings is the business's tabbed control centre (Organization / Sales & money / Notifications / Devices / Data & policies), the notification preferences live exactly where she expected to find them, and the Notifications page is a pure notice feed with a one-click jump to those preferences. Verified live on production end-to-end with zero overflow, zero console errors and zero new runtime errors.**
+
+*Developed and Powered by KINGSTECH PLC*
