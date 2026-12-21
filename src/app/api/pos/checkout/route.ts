@@ -409,6 +409,12 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
           status: 'UNPAID', total: creditAmount, amountPaid: 0, dueDate: creditDueDate,
         },
       });
+      // The Invoice↔Sale RELATION is declared on the SALE side (Sale.invoiceId,
+      // unique — "set when sale placed on credit account"): the plain
+      // saleId string above is the historical link, but every relation read
+      // (sale detail, Purchase Credits origin, receipt reprints) resolves
+      // through the FK — set it in the same transaction.
+      await tx.sale.update({ where: { id: sale.id }, data: { invoiceId: invoice.id } });
       await tx.creditApproval.create({
         data: {
           orgId, customerId: customer!.id, saleId: sale.id, invoiceId: invoice.id,

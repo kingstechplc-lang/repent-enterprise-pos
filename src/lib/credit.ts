@@ -62,11 +62,22 @@ export async function openInvoicesFor(orgId: string, customerId: string, tx?: Tx
   const rows = await runner.invoice.findMany({
     where: { orgId, customerId, status: { in: OPEN_INVOICE_STATUSES as unknown as string[] } },
     orderBy: [{ issuedAt: 'asc' }, { number: 'asc' }],
-    include: {
+    select: {
+      id: true, number: true, status: true, total: true, amountPaid: true, issuedAt: true, dueDate: true,
+      saleId: true, // the plain historical link (kept for invoices raised before the FK discipline)
       sale: { select: { code: true } },
       wholesaleOrder: { select: { code: true } },
     },
   });
+  // The Invoice↔Sale relation resolves through Sale.invoiceId (the unique FK
+  // — every sale now sets it at the till). Invoices raised before that
+  // discipline carry only the plain saleId string: resolve their receipt
+  // codes in one honest fallback lookup so no fulfilment ever loses its origin.
+  const orphanSaleIds = [...new Set(rows.filter((r) => !r.sale && r.saleId).map((r) => r.saleId as string))];
+  const fallbackSales = orphanSaleIds.length
+    ? await runner.sale.findMany({ where: { id: { in: orphanSaleIds } }, select: { id: true, code: true } })
+    : [];
+  const fallbackBy = new Map(fallbackSales.map((s) => [s.id, s.code]));
   return rows.map((r) => ({
     id: r.id,
     number: r.number,
@@ -76,7 +87,7 @@ export async function openInvoicesFor(orgId: string, customerId: string, tx?: Tx
     outstanding: r.total - r.amountPaid,
     issuedAt: r.issuedAt,
     dueDate: r.dueDate,
-    saleCode: r.sale?.code ?? null,
+    saleCode: r.sale?.code ?? (r.saleId ? fallbackBy.get(r.saleId) ?? null : null),
     wholesaleOrderCode: r.wholesaleOrder?.code ?? null,
   }));
 }
@@ -244,10 +255,22 @@ export async function customerCreditLedger(orgId: string, customerId: string) {
   // The invoice rows the approvals point at (kept as plain ids on the ledger).
   const invoiceIds = [...new Set(approvals.map((a) => a.invoiceId).filter((v): v is string => !!v))];
   const approvalInvoices = invoiceIds.length
-    ? await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, sale: { select: { code: true } } } })
+    ? await db.invoice.findMany({
+        where: { id: { in: invoiceIds } },
+        select: { id: true, number: true, saleId: true, sale: { select: { code: true } } },
+      })
     : [];
   const invoiceById = new Map(approvalInvoices.map((i) => [i.id, i]));
-  const saleByInvoice = new Map(approvalInvoices.map((i) => [i.id, i.sale?.code ?? null]));
+  // Same fallback discipline as openInvoicesFor: approvals whose invoice predates
+  // the Sale.invoiceId FK still resolve their receipt code via the plain link.
+  const orphanIds = [...new Set(approvalInvoices.filter((i) => !i.sale && i.saleId).map((i) => i.saleId as string))];
+  const orphanSales = orphanIds.length
+    ? await db.sale.findMany({ where: { id: { in: orphanIds } }, select: { id: true, code: true } })
+    : [];
+  const orphanSaleBy = new Map(orphanSales.map((s) => [s.id, s.code]));
+  const saleByInvoice = new Map(
+    approvalInvoices.map((i) => [i.id, i.sale?.code ?? (i.saleId ? orphanSaleBy.get(i.saleId) ?? null : null)])
+  );
 
   const now = new Date();
   const outstanding = openInvoices.reduce((s, i) => s + i.outstanding, 0);

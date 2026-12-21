@@ -42,6 +42,18 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
     throw new ApiError(403, 'BRANCH_FORBIDDEN', 'You do not have access to this branch.');
   }
 
+  // Task 61 — the credit receivable on this sale. The relation lives on the
+  // Sale side (Sale.invoiceId); invoices raised before that FK discipline
+  // carry only Invoice's plain saleId string — resolve those honestly too so
+  // no credit sale ever reprints without its balance-due lines.
+  let creditInvoice = sale.invoice;
+  if (!creditInvoice) {
+    creditInvoice = await db.invoice.findFirst({
+      where: { saleId: sale.id },
+      select: { number: true, total: true, dueDate: true, status: true },
+    });
+  }
+
   const saleLines = sale.lines;
   const lineById = new Map(saleLines.map((l) => [l.id, l]));
 
@@ -106,8 +118,8 @@ export const GET = route({ permission: 'sales.view' }, async (ctx) => {
       reference: p.reference,
       status: p.status,
     })),
-    invoice: sale.invoice
-      ? { number: sale.invoice.number, total: sale.invoice.total, dueDate: sale.invoice.dueDate, status: sale.invoice.status }
+    invoice: creditInvoice
+      ? { number: creditInvoice.number, total: creditInvoice.total, dueDate: creditInvoice.dueDate, status: creditInvoice.status }
       : null,
     returns: sale.returns.map((r) => ({
       id: r.id,
