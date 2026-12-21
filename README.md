@@ -96,6 +96,7 @@ Useful scripts: `bun run lint`, `bun run build` (standalone output), `bun run st
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Running here, Vercel + Neon, general Node hosts |
 | [docs/TESTING.md](docs/TESTING.md) | Honest verification approach and the 10 end-to-end scenarios (A–J) |
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Practical guide for Repent Enterprise staff, by role |
+| [docs/OWNER-HANDBOOK.md](docs/OWNER-HANDBOOK.md) | The owner's Stage 10 handover pack — module map, go-live action list, daily/weekly/monthly routines, credit rules, privacy, backups |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Integration adapter boundaries, env var contract, current status |
 
 ## Honest environment notes

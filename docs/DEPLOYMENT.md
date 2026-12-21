@@ -73,12 +73,15 @@ See [`.env.example`](../.env.example) for the full annotated contract. Summary:
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL/Neon pooled URL (`pgbouncer=true` for serverless) |
 | `DIRECT_URL` | yes | Direct (non-pooled) URL used by Prisma migrations |
-| `PAYMENT_GATEWAY_PROVIDER` / `_BASE_URL` / `_API_KEY` / `_API_SECRET` | no | Payment gateway (card & mobile money) |
-| `SMS_API_KEY`, `SMS_SENDER_ID` | no | SMS provider |
+| `PAYSTACK_SECRET_KEY` + `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | no | Paystack card & mobile money (`PAYSTACK_WEBHOOK_SECRET` optional). Test keys start `sk_test_`, live keys `sk_live_` |
+| `SMS_API_KEY`, `SMS_SENDER_ID` | no | SMS provider (`SMS_API_URL` optional custom endpoint) |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | no | WhatsApp Business |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | no | Email |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | no | Email (`SMTP_FROM`, `SMTP_SECURE` optional) |
+| `SHOP_HOST` | no | The shop's own domain (bare host) — arms clean URLs + SEO/sitemap |
+| `CRON_SECRET` | no | Authenticates the 23:58 UTC `/api/cron/digests` daily-digest sweep |
+| `NEXT_PUBLIC_SITE_URL` | no | Optional canonical site origin for SEO metadata |
 
-Unset integration variables leave the corresponding adapter honestly `NOT_CONFIGURED` — no simulated success (see [INTEGRATIONS.md](INTEGRATIONS.md)).
+Unset integration variables leave the corresponding adapter honestly `NOT_CONFIGURED` — no simulated success (see [INTEGRATIONS.md](INTEGRATIONS.md)). The **Go-Live Readiness** module (Administration in the app) shows the live status of every one of these against the running deployment, and [OWNER-HANDBOOK.md](OWNER-HANDBOOK.md) documents the full go-live runbook (keys, domain, support lines, routines).
 
 ---
 

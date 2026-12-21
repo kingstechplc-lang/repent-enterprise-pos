@@ -58,6 +58,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   sync: React.lazy(() => import('@/components/modules/sync')),
   audit: React.lazy(() => import('@/components/modules/audit')),
   integrations: React.lazy(() => import('@/components/modules/integrations')),
+  'go-live': React.lazy(() => import('@/components/modules/go-live')), // Stage 9 — live launch checklist
   settings: React.lazy(() => import('@/components/modules/settings')),
 };
 

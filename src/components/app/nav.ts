@@ -5,7 +5,7 @@ import {
   LayoutDashboard, ShoppingCart, Receipt, Undo2, Package, Boxes, Layers, Truck, ClipboardList,
   Warehouse, Users, Heart, Baby, Tags, Building2, UserCog, Wallet, CreditCard, BookOpen,
   BarChart3, Bell, ScrollText, Plug, Settings, Cloud, Store, Factory, ArrowLeftRight, Scale,
-  HandCoins, Gift, Sparkles, ShoppingBag, Route, Printer, ShieldCheck, Globe,
+  HandCoins, Gift, Sparkles, ShoppingBag, Route, Printer, ShieldCheck, Globe, Rocket,
 } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; icon: any; permission: string | string[]; group: string };
@@ -96,6 +96,7 @@ export const NAV: NavGroup[] = [
       { key: 'sync', label: 'Offline & Sync', icon: Cloud, permission: 'pos.access', group: 'Administration' },
       { key: 'audit', label: 'Audit Logs', icon: ScrollText, permission: 'audit.view', group: 'Administration' },
       { key: 'integrations', label: 'Integrations', icon: Plug, permission: 'integrations.manage', group: 'Administration' },
+      { key: 'go-live', label: 'Go-Live Readiness', icon: Rocket, permission: 'settings.manage', group: 'Administration' }, // Stage 9 — the owner's live launch checklist
       { key: 'settings', label: 'Settings', icon: Settings, permission: 'settings.manage', group: 'Administration' },
     ],
   },
