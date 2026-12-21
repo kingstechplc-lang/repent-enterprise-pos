@@ -22,6 +22,7 @@ import {
   Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, XAxis, YAxis,
 } from 'recharts';
 import { useToast } from '@/hooks/use-toast';
+import { exportBrandedPdf, fetchOrgLogo, PDF_PALETTE, type PdfChart } from './reports-pdf';
 import {
   BarChart3, Play, CalendarRange, Download, ChevronDown, FileSpreadsheet, FileText, Printer, Braces,
   Lightbulb, Receipt, Package, Boxes, Users, Wallet, TrendingUp, Tags, ShoppingCart, Repeat2, Landmark,
@@ -29,7 +30,7 @@ import {
 } from 'lucide-react';
 
 type Column = { key: string; label: string; kind: string; summarize?: boolean };
-type ReportData = {
+export type ReportData = {
   type: string; title: string; columns: Column[];
   rows: Record<string, string | number | null>[];
   totals: Record<string, number | null> | null;
@@ -463,7 +464,29 @@ function ExpiryBucketChart({ rows, ccy }: { rows: Row[]; ccy: string }) {
 
 // ============================== KPIs, charts and insights per report ==============================
 
-function reportKpis(data: ReportData, ccy: string): { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[] {
+/** One KPI in a render-neutral form (Task 59): the SAME descriptor feeds the
+ *  on-screen StatCards and the branded PDF export's "Key figures" boxes, so
+ *  the two can never drift apart. kind picks the formatter: 'money' = integer
+ *  pesewas, 'qty' = a plain integer, 'text' = a pre-formatted string. */
+export type KpiDesc = {
+  title: string;
+  kind: 'money' | 'qty' | 'text';
+  minor?: number;
+  number?: number;
+  text?: string;
+  sub?: string;
+  tone: any;
+  icon: React.ReactNode;
+};
+
+const kpiMoney = (title: string, minor: number, tone: any, icon: React.ReactNode, sub?: string): KpiDesc =>
+  ({ title, kind: 'money' as const, minor, tone, icon, sub });
+const kpiQty = (title: string, number: number, tone: any, icon: React.ReactNode, sub?: string): KpiDesc =>
+  ({ title, kind: 'qty' as const, number, tone, icon, sub });
+const kpiText = (title: string, text: string, tone: any, icon: React.ReactNode, sub?: string): KpiDesc =>
+  ({ title, kind: 'text' as const, text, tone, icon, sub });
+
+function reportKpiDescs(data: ReportData, ccy: string): KpiDesc[] {
   const t = data.totals ?? {};
   const rows = data.rows;
   const n = (k: string) => Number(t[k] ?? 0);
@@ -474,119 +497,119 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
         const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
         const f = (data.meta?.fulfilment ?? {}) as Record<string, number>;
         return [
-          { title: 'Net Payable', value: <Money minor={n('net')} />, sub: `${fmtInt(n('orders'))} orders placed`, tone: 'green', icon: <ShoppingBag className="h-4 w-4" /> },
-          { title: 'Orders', value: fmtInt(n('orders')), sub: `${fmtInt(f.PICKUP ?? 0)} pickup · ${fmtInt(f.DELIVERY ?? 0)} delivery`, tone: 'navy', icon: <ShoppingCart className="h-4 w-4" /> },
-          { title: 'Avg Order', value: <Money minor={n('orders') > 0 ? Math.round(n('net') / n('orders')) : 0} />, tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
-          { title: 'Best Day', value: <Money minor={Number(best?.net ?? 0)} />, sub: best?.date ? String(best.date).slice(0, 10) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
-          { title: 'Savings Given', value: <Money minor={n('discounts') + n('promoSavings')} />, sub: `coupons ${formatMoney(n('discounts'))} · promos ${formatMoney(n('promoSavings'))}`, tone: 'rose', icon: <Tags className="h-4 w-4" /> },
+          kpiMoney('Net Payable', n('net'), 'green', <ShoppingBag className="h-4 w-4" />, `${fmtInt(n('orders'))} orders placed`),
+          kpiQty('Orders', n('orders'), 'navy', <ShoppingCart className="h-4 w-4" />, `${fmtInt(f.PICKUP ?? 0)} pickup · ${fmtInt(f.DELIVERY ?? 0)} delivery`),
+          kpiMoney('Avg Order', n('orders') > 0 ? Math.round(n('net') / n('orders')) : 0, 'gold', <Receipt className="h-4 w-4" />),
+          kpiMoney('Best Day', Number(best?.net ?? 0), 'teal', <CalendarRange className="h-4 w-4" />, best?.date ? String(best.date).slice(0, 10) : '—'),
+          kpiMoney('Savings Given', n('discounts') + n('promoSavings'), 'rose', <Tags className="h-4 w-4" />, `coupons ${formatMoney(n('discounts'))} · promos ${formatMoney(n('promoSavings'))}`),
         ];
       }
       if (ch === 'all') {
         const c = (data.meta?.channels ?? {}) as { physical?: { net: number; transactions: number }; online?: { net: number; orders: number } };
         const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
         return [
-          { title: 'Combined Net', value: <Money minor={n('net')} />, sub: `in-store + online`, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-          { title: 'In-store Net', value: <Money minor={n('inStoreNet')} />, sub: `${fmtInt(c.physical?.transactions ?? n('inStoreTx'))} transactions`, tone: 'navy', icon: <Store className="h-4 w-4" /> },
-          { title: 'Online Net', value: <Money minor={n('onlineNet')} />, sub: `${fmtInt(c.online?.orders ?? n('onlineOrders'))} orders`, tone: 'sky', icon: <ShoppingBag className="h-4 w-4" /> },
-          { title: 'Discounts Given', value: <Money minor={n('discounts')} />, sub: 'both channels', tone: 'gold', icon: <Tags className="h-4 w-4" /> },
-          { title: 'Best Day', value: <Money minor={Number(best?.net ?? 0)} />, sub: best?.date ? String(best.date).slice(0, 10) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
+          kpiMoney('Combined Net', n('net'), 'green', <TrendingUp className="h-4 w-4" />, 'in-store + online'),
+          kpiMoney('In-store Net', n('inStoreNet'), 'navy', <Store className="h-4 w-4" />, `${fmtInt(c.physical?.transactions ?? n('inStoreTx'))} transactions`),
+          kpiMoney('Online Net', n('onlineNet'), 'sky', <ShoppingBag className="h-4 w-4" />, `${fmtInt(c.online?.orders ?? n('onlineOrders'))} orders`),
+          kpiMoney('Discounts Given', n('discounts'), 'gold', <Tags className="h-4 w-4" />, 'both channels'),
+          kpiMoney('Best Day', Number(best?.net ?? 0), 'teal', <CalendarRange className="h-4 w-4" />, best?.date ? String(best.date).slice(0, 10) : '—'),
         ];
       }
       const tx = n('transactions');
       const best = rows.reduce((a, b) => (Number(b.net ?? 0) > Number(a.net ?? 0) ? b : a), rows[0] ?? {});
       return [
-        { title: 'Net Sales', value: <Money minor={n('net')} />, sub: `${fmtInt(tx)} transactions`, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-        { title: 'Gross Sales', value: <Money minor={n('gross')} />, sub: `returns ${formatMoney(n('returns'))}`, tone: 'navy', icon: <Receipt className="h-4 w-4" /> },
-        { title: 'Avg Basket', value: <Money minor={tx > 0 ? Math.round(n('net') / tx) : 0} />, sub: 'per transaction', tone: 'gold', icon: <ShoppingCart className="h-4 w-4" /> },
-        { title: 'Best Day', value: <Money minor={Number(best?.net ?? 0)} />, sub: best?.date ? String(best.date).slice(0, 10) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
-        { title: 'Tax Collected', value: <Money minor={n('tax')} />, sub: `${n('returnsCount')} refunds`, tone: 'rose', icon: <Landmark className="h-4 w-4" /> },
+        kpiMoney('Net Sales', n('net'), 'green', <TrendingUp className="h-4 w-4" />, `${fmtInt(tx)} transactions`),
+        kpiMoney('Gross Sales', n('gross'), 'navy', <Receipt className="h-4 w-4" />, `returns ${formatMoney(n('returns'))}`),
+        kpiMoney('Avg Basket', tx > 0 ? Math.round(n('net') / tx) : 0, 'gold', <ShoppingCart className="h-4 w-4" />, 'per transaction'),
+        kpiMoney('Best Day', Number(best?.net ?? 0), 'teal', <CalendarRange className="h-4 w-4" />, best?.date ? String(best.date).slice(0, 10) : '—'),
+        kpiMoney('Tax Collected', n('tax'), 'rose', <Landmark className="h-4 w-4" />, `${n('returnsCount')} refunds`),
       ];
     }
     case 'sales_by_product': {
       const top = rows[0];
-      const base = [
-        { title: 'Products Sold', value: fmtInt(Number(data.meta?.total ?? rows.length)), sub: 'distinct SKUs', tone: 'navy', icon: <Package className="h-4 w-4" /> },
-        { title: 'Units Sold', value: fmtInt(n('qtySold')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
-        { title: 'Product Revenue', value: <Money minor={n('revenue')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
+      const base: KpiDesc[] = [
+        kpiQty('Products Sold', Number(data.meta?.total ?? rows.length), 'navy', <Package className="h-4 w-4" />, 'distinct SKUs'),
+        kpiQty('Units Sold', n('qtySold'), 'gold', <Boxes className="h-4 w-4" />),
+        kpiMoney('Product Revenue', n('revenue'), 'green', <TrendingUp className="h-4 w-4" />),
       ];
       if (ch === 'all') {
-        base.push({ title: 'In-store Revenue', value: <Money minor={n('inStoreRevenue')} />, tone: 'sky', icon: <Store className="h-4 w-4" /> } as any);
-        base.push({ title: 'Online Revenue', value: <Money minor={n('onlineRevenue')} />, tone: 'teal', icon: <ShoppingBag className="h-4 w-4" /> } as any);
+        base.push(kpiMoney('In-store Revenue', n('inStoreRevenue'), 'sky', <Store className="h-4 w-4" />));
+        base.push(kpiMoney('Online Revenue', n('onlineRevenue'), 'teal', <ShoppingBag className="h-4 w-4" />));
       }
       if (top && base.length < 5) {
-        base.push({ title: 'Top Product', value: <span className="text-base">{trunc(String(top.name), 20)}</span>, sub: `${ccy} ${fmtMaj(maj(top.revenue as number))} · ${fmtInt(Number(top.qtySold ?? 0))} units`, tone: 'sky', icon: <Package className="h-4 w-4" /> } as any);
+        base.push(kpiText('Top Product', trunc(String(top.name), 20), 'sky', <Package className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(top.revenue as number))} · ${fmtInt(Number(top.qtySold ?? 0))} units`));
       }
-      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
+      return base;
     }
     case 'sales_by_category': {
       const top = rows[0];
-      const base = [
-        { title: 'Categories', value: fmtInt(rows.length), sub: 'with sales', tone: 'navy', icon: <Tags className="h-4 w-4" /> },
-        { title: 'Units Sold', value: fmtInt(n('qty')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
-        { title: 'Revenue', value: <Money minor={n('revenue')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
+      const base: KpiDesc[] = [
+        kpiQty('Categories', rows.length, 'navy', <Tags className="h-4 w-4" />, 'with sales'),
+        kpiQty('Units Sold', n('qty'), 'gold', <Boxes className="h-4 w-4" />),
+        kpiMoney('Revenue', n('revenue'), 'green', <TrendingUp className="h-4 w-4" />),
       ];
       if (ch === 'all') {
-        base.push({ title: 'In-store Revenue', value: <Money minor={n('inStoreRevenue')} />, tone: 'sky', icon: <Store className="h-4 w-4" /> } as any);
-        base.push({ title: 'Online Revenue', value: <Money minor={n('onlineRevenue')} />, tone: 'teal', icon: <ShoppingBag className="h-4 w-4" /> } as any);
+        base.push(kpiMoney('In-store Revenue', n('inStoreRevenue'), 'sky', <Store className="h-4 w-4" />));
+        base.push(kpiMoney('Online Revenue', n('onlineRevenue'), 'teal', <ShoppingBag className="h-4 w-4" />));
       }
       if (top && base.length < 5) {
-        base.push({ title: 'Top Category', value: <span className="text-base">{trunc(String(top.category), 18)}</span>, sub: `${pct(maj(top.revenue as number), maj(n('revenue')))} of revenue`, tone: 'sky', icon: <Tags className="h-4 w-4" /> } as any);
+        base.push(kpiText('Top Category', trunc(String(top.category), 18), 'sky', <Tags className="h-4 w-4" />, `${pct(maj(top.revenue as number), maj(n('revenue')))} of revenue`));
       }
-      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
+      return base;
     }
     case 'sales_by_cashier': {
       const tx = n('transactions');
       const top = rows[0];
       return [
-        { title: 'Cashiers Selling', value: fmtInt(rows.length), tone: 'navy', icon: <Users className="h-4 w-4" /> },
-        { title: 'Transactions', value: fmtInt(tx), tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
-        { title: 'Revenue', value: <Money minor={n('revenue')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
-        { title: 'Avg Basket', value: <Money minor={tx > 0 ? Math.round(n('revenue') / tx) : 0} />, tone: 'teal', icon: <ShoppingCart className="h-4 w-4" /> },
-        ...(top ? [{ title: 'Top Cashier', value: <span className="text-base">{trunc(String(top.cashier), 18)}</span>, sub: `${ccy} ${fmtMaj(maj(top.revenue as number))}`, tone: 'sky', icon: <Users className="h-4 w-4" /> }] : []),
+        kpiQty('Cashiers Selling', rows.length, 'navy', <Users className="h-4 w-4" />),
+        kpiQty('Transactions', tx, 'gold', <Receipt className="h-4 w-4" />),
+        kpiMoney('Revenue', n('revenue'), 'green', <TrendingUp className="h-4 w-4" />),
+        kpiMoney('Avg Basket', tx > 0 ? Math.round(n('revenue') / tx) : 0, 'teal', <ShoppingCart className="h-4 w-4" />),
+        ...(top ? [kpiText('Top Cashier', trunc(String(top.cashier), 18), 'sky', <Users className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(top.revenue as number))}`)] : []),
       ];
     }
     case 'sales_by_payment': {
       const top = rows[0];
-      const base = [
-        { title: ch === 'online' ? 'Payment Choices' : 'Payment Methods', value: fmtInt(rows.length), sub: 'used in period', tone: 'navy', icon: <Wallet className="h-4 w-4" /> },
-        { title: ch === 'online' ? 'Orders' : 'Payments', value: fmtInt(n('transactions')), tone: 'gold', icon: <Receipt className="h-4 w-4" /> },
-        { title: ch === 'online' ? 'Payable Amount' : 'Amount Taken', value: <Money minor={n('amount')} />, tone: 'green', icon: <TrendingUp className="h-4 w-4" /> },
+      const base: KpiDesc[] = [
+        kpiQty(ch === 'online' ? 'Payment Choices' : 'Payment Methods', rows.length, 'navy', <Wallet className="h-4 w-4" />, 'used in period'),
+        kpiQty(ch === 'online' ? 'Orders' : 'Payments', n('transactions'), 'gold', <Receipt className="h-4 w-4" />),
+        kpiMoney(ch === 'online' ? 'Payable Amount' : 'Amount Taken', n('amount'), 'green', <TrendingUp className="h-4 w-4" />),
       ];
       if (ch === 'online') {
-        base.push({ title: 'Not yet Paid', value: fmtInt(n('pendingVerification')), sub: `paid ${fmtInt(n('paid'))}`, tone: 'rose', icon: <Wallet className="h-4 w-4" /> } as any);
+        base.push(kpiQty('Not yet Paid', n('pendingVerification'), 'rose', <Wallet className="h-4 w-4" />, `paid ${fmtInt(n('paid'))}`));
       }
       if (top && base.length < 5) {
-        base.push({ title: 'Top Method', value: <span className="text-base">{String(top.method)}</span>, sub: `${pct(maj(top.amount as number), maj(n('amount')))} of takings`, tone: 'sky', icon: <Wallet className="h-4 w-4" /> } as any);
+        base.push(kpiText('Top Method', String(top.method), 'sky', <Wallet className="h-4 w-4" />, `${pct(maj(top.amount as number), maj(n('amount')))} of takings`));
       }
-      return base as { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[];
+      return base;
     }
     case 'inventory_valuation': {
       const top = rows[0];
       const total = Number(data.meta?.grandTotalValue ?? n('value'));
       return [
-        { title: 'Stock Value (cost)', value: <Money minor={total} />, sub: 'all products', tone: 'green', icon: <Boxes className="h-4 w-4" /> },
-        { title: 'Units on Hand', value: fmtInt(Number(data.meta?.grandTotalUnits ?? n('onHand'))), tone: 'navy', icon: <Package className="h-4 w-4" /> },
-        ...(top ? [{ title: 'Highest Value Product', value: <span className="text-base">{trunc(String(top.name), 18)}</span>, sub: `${ccy} ${fmtMaj(maj(top.value as number))} · ${pct(maj(top.value as number), maj(total))} of value`, tone: 'gold', icon: <Package className="h-4 w-4" /> }] : []),
-        { title: 'Products Tracked', value: fmtInt(rows.length), sub: 'top 100 shown', tone: 'teal', icon: <Tags className="h-4 w-4" /> },
+        kpiMoney('Stock Value (cost)', total, 'green', <Boxes className="h-4 w-4" />, 'all products'),
+        kpiQty('Units on Hand', Number(data.meta?.grandTotalUnits ?? n('onHand')), 'navy', <Package className="h-4 w-4" />),
+        ...(top ? [kpiText('Highest Value Product', trunc(String(top.name), 18), 'gold', <Package className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(top.value as number))} · ${pct(maj(top.value as number), maj(total))} of value`)] : []),
+        kpiQty('Products Tracked', rows.length, 'teal', <Tags className="h-4 w-4" />, 'top 100 shown'),
       ];
     }
     case 'expiring': {
       const urgent = rows.filter((r) => Number(r.daysLeft ?? 999) <= 7);
       return [
-        { title: 'Batches Expiring', value: fmtInt(rows.length), sub: `within ${data.meta?.days ?? 30} days`, tone: 'navy', icon: <CalendarRange className="h-4 w-4" /> },
-        { title: 'Urgent (≤ 7 days)', value: fmtInt(urgent.length), sub: `${ccy} ${fmtMaj(maj(urgent.reduce((s, r) => s + Number(r.value ?? 0), 0)))} at risk`, tone: 'rose', icon: <Lightbulb className="h-4 w-4" /> },
-        { title: 'Units at Risk', value: fmtInt(n('qtyRemaining')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
-        { title: 'Value at Risk', value: <Money minor={n('value')} />, sub: 'at cost', tone: 'violet', icon: <Wallet className="h-4 w-4" /> },
+        kpiQty('Batches Expiring', rows.length, 'navy', <CalendarRange className="h-4 w-4" />, `within ${data.meta?.days ?? 30} days`),
+        kpiQty('Urgent (≤ 7 days)', urgent.length, 'rose', <Lightbulb className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(urgent.reduce((s, r) => s + Number(r.value ?? 0), 0)))} at risk`),
+        kpiQty('Units at Risk', n('qtyRemaining'), 'gold', <Boxes className="h-4 w-4" />),
+        kpiMoney('Value at Risk', n('value'), 'violet', <Wallet className="h-4 w-4" />, 'at cost'),
       ];
     }
     case 'slow_moving': {
       const last = rows.filter((r) => r.lastSaleAt).map((r) => new Date(String(r.lastSaleAt)).getTime());
       const oldest = last.length ? Math.max(...last) : null;
       return [
-        { title: 'Slow-moving Products', value: fmtInt(rows.length), sub: `no sales in ${data.meta?.days ?? 60} days`, tone: 'navy', icon: <Package className="h-4 w-4" /> },
-        { title: 'Units Tied Up', value: fmtInt(n('onHand')), tone: 'gold', icon: <Boxes className="h-4 w-4" /> },
-        { title: 'Never Sold', value: fmtInt(rows.length - last.length), sub: 'no sale history', tone: 'rose', icon: <Lightbulb className="h-4 w-4" /> },
-        { title: 'Oldest Last Sale', value: oldest ? new Date(oldest).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—', tone: 'teal', icon: <CalendarRange className="h-4 w-4" /> },
+        kpiQty('Slow-moving Products', rows.length, 'navy', <Package className="h-4 w-4" />, `no sales in ${data.meta?.days ?? 60} days`),
+        kpiQty('Units Tied Up', n('onHand'), 'gold', <Boxes className="h-4 w-4" />),
+        kpiQty('Never Sold', rows.length - last.length, 'rose', <Lightbulb className="h-4 w-4" />, 'no sale history'),
+        kpiText('Oldest Last Sale', oldest ? new Date(oldest).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—', 'teal', <CalendarRange className="h-4 w-4" />),
       ];
     }
     case 'customer_analytics': {
@@ -595,24 +618,48 @@ function reportKpis(data: ReportData, ccy: string): { title: string; value: Reac
         const s = (data.meta?.summary ?? {}) as Record<string, Record<string, number>>;
         const p = s.physical ?? {}, o = s.online ?? {};
         return [
-          { title: 'In-store Buyers', value: fmtInt(p.customersWithPurchases ?? 0), sub: `${ccy} ${fmtMaj(maj(p.totalSpend ?? 0))} total`, tone: 'navy', icon: <Store className="h-4 w-4" /> },
-          { title: 'Online Buyers', value: fmtInt(o.customersWithPurchases ?? 0), sub: `${ccy} ${fmtMaj(maj(o.totalSpend ?? 0))} total`, tone: 'sky', icon: <ShoppingBag className="h-4 w-4" /> },
-          { title: 'Repeat (both)', value: fmtInt((p.repeatCustomers ?? 0) + (o.repeatCustomers ?? 0)), sub: `in-store ${fmtInt(p.repeatCustomers ?? 0)} · online ${fmtInt(o.repeatCustomers ?? 0)}`, tone: 'green', icon: <Repeat2 className="h-4 w-4" /> },
-          { title: 'New Customers', value: fmtInt((p.newCustomers ?? 0) + (o.newCustomers ?? 0)), sub: 'both registers', tone: 'gold', icon: <Users className="h-4 w-4" /> },
-          { title: 'Avg Spend (in-store / online)', value: <span className="text-base">{ccy} {fmtMaj(maj(p.avgSpendPerCustomer ?? 0))} / {fmtMaj(maj(o.avgSpendPerCustomer ?? 0))}</span>, tone: 'teal', icon: <Wallet className="h-4 w-4" /> },
+          kpiQty('In-store Buyers', p.customersWithPurchases ?? 0, 'navy', <Store className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(p.totalSpend ?? 0))} total`),
+          kpiQty('Online Buyers', o.customersWithPurchases ?? 0, 'sky', <ShoppingBag className="h-4 w-4" />, `${ccy} ${fmtMaj(maj(o.totalSpend ?? 0))} total`),
+          kpiQty('Repeat (both)', (p.repeatCustomers ?? 0) + (o.repeatCustomers ?? 0), 'green', <Repeat2 className="h-4 w-4" />, `in-store ${fmtInt(p.repeatCustomers ?? 0)} · online ${fmtInt(o.repeatCustomers ?? 0)}`),
+          kpiQty('New Customers', (p.newCustomers ?? 0) + (o.newCustomers ?? 0), 'gold', <Users className="h-4 w-4" />, 'both registers'),
+          kpiText('Avg Spend (in-store / online)', `${ccy} ${fmtMaj(maj(p.avgSpendPerCustomer ?? 0))} / ${fmtMaj(maj(o.avgSpendPerCustomer ?? 0))}`, 'teal', <Wallet className="h-4 w-4" />),
         ];
       }
       const s = (data.meta?.summary ?? {}) as Record<string, number>;
       return [
-        { title: 'Buying Customers', value: fmtInt(s.customersWithPurchases ?? 0), tone: 'navy', icon: <Users className="h-4 w-4" /> },
-        { title: 'Repeat (2+ purchases)', value: fmtInt(s.repeatCustomers ?? 0), sub: pct(s.repeatCustomers ?? 0, s.customersWithPurchases ?? 0), tone: 'green', icon: <Repeat2 className="h-4 w-4" /> },
-        { title: 'New Customers', value: fmtInt(s.newCustomers ?? 0), sub: `${fmtInt(s.totalCustomers ?? 0)} total`, tone: 'gold', icon: <Users className="h-4 w-4" /> },
-        { title: 'Avg Spend / Customer', value: <Money minor={s.avgSpendPerCustomer ?? 0} />, tone: 'teal', icon: <Wallet className="h-4 w-4" /> },
-        { title: 'Total Spend', value: <Money minor={s.totalSpend ?? 0} />, tone: 'sky', icon: <TrendingUp className="h-4 w-4" /> },
+        kpiQty('Buying Customers', s.customersWithPurchases ?? 0, 'navy', <Users className="h-4 w-4" />),
+        kpiQty('Repeat (2+ purchases)', s.repeatCustomers ?? 0, 'green', <Repeat2 className="h-4 w-4" />, pct(s.repeatCustomers ?? 0, s.customersWithPurchases ?? 0)),
+        kpiQty('New Customers', s.newCustomers ?? 0, 'gold', <Users className="h-4 w-4" />, `${fmtInt(s.totalCustomers ?? 0)} total`),
+        kpiMoney('Avg Spend / Customer', s.avgSpendPerCustomer ?? 0, 'teal', <Wallet className="h-4 w-4" />),
+        kpiMoney('Total Spend', s.totalSpend ?? 0, 'sky', <TrendingUp className="h-4 w-4" />),
       ];
     }
     default: return [];
   }
+}
+
+/** The on-screen KPI cards (unchanged look — Money nodes for money, plain
+ *  formatted strings otherwise). */
+function reportKpis(data: ReportData, ccy: string): { title: string; value: React.ReactNode; sub?: string; tone: any; icon: React.ReactNode }[] {
+  return reportKpiDescs(data, ccy).map((d) => ({
+    title: d.title,
+    value: d.kind === 'money' ? <Money minor={d.minor ?? 0} /> : (
+      <span className={d.kind === 'text' ? 'text-base' : undefined}>{d.kind === 'qty' ? fmtInt(d.number ?? 0) : d.text}</span>
+    ),
+    sub: d.sub,
+    tone: d.tone,
+    icon: d.icon,
+  }));
+}
+
+/** The same KPIs as plain strings — consumed by the branded PDF export
+ *  (reports-pdf.ts) so the export's "Key figures" always match the screen. */
+export function reportKpisText(data: ReportData, ccy: string): { title: string; value: string; sub?: string }[] {
+  return reportKpiDescs(data, ccy).map((d) => ({
+    title: d.title,
+    value: d.kind === 'money' ? `${ccy} ${fmtMaj(maj(d.minor ?? 0))}` : d.kind === 'qty' ? fmtInt(d.number ?? 0) : String(d.text ?? ''),
+    sub: d.sub,
+  }));
 }
 
 function reportInsights(data: ReportData, ccy: string): string[] {
@@ -738,6 +785,39 @@ function chartFormats(data: ReportData): ChartFormat[] {
   }
 }
 
+/** The {name, value} pair a ranking-style chart plots for one row (shared by
+ *  the on-screen charts and the PDF chart capture). */
+function rankingKeyFor(type: string, r: Row): { name: string; value: number } {
+  switch (type) {
+    case 'sales_by_product': return { name: String(r.name), value: Number(r.revenue ?? 0) };
+    case 'sales_by_category': return { name: String(r.category), value: Number(r.revenue ?? 0) };
+    case 'sales_by_cashier': return { name: String(r.cashier), value: Number(r.revenue ?? 0) };
+    case 'inventory_valuation': return { name: String(r.name), value: Number(r.value ?? 0) };
+    case 'expiring': return { name: String(r.name ?? '—'), value: Number(r.value ?? 0) };
+    case 'slow_moving': return { name: String(r.name), value: Number(r.onHand ?? 0) };
+    case 'customer_analytics': return { name: String(r.name), value: Number(r.spend ?? 0) };
+    case 'sales_by_payment': return {
+      name: r.channel ? `${String(r.method)} (${String(r.channel)})` : String(r.method),
+      value: Number(r.amount ?? 0),
+    };
+    default: return { name: String(r.name ?? '—'), value: 0 };
+  }
+}
+
+/** The chart card's heading for a ranking-style report. */
+function rankingHeaderLabel(type: string): string {
+  return (
+    type === 'sales_by_product' ? 'Top 10 products by revenue' :
+    type === 'sales_by_category' ? 'Revenue share by category' :
+    type === 'sales_by_cashier' ? 'Revenue by cashier' :
+    type === 'sales_by_payment' ? 'Takings by payment method' :
+    type === 'inventory_valuation' ? 'Top 10 products by stock value' :
+    type === 'slow_moving' ? 'Top 10 slow movers by units held' :
+    type === 'expiring' ? 'Value at risk by expiring batch' :
+    type === 'customer_analytics' ? 'Top 10 customers by spend' : 'Chart'
+  );
+}
+
 /** The chart section for the current report type + channel + chosen format. */
 function ReportCharts({ data, ccy, format, onFormatChange }: { data: ReportData; ccy: string; format: ChartFormat; onFormatChange: (f: ChartFormat) => void }) {
   const rows = data.rows;
@@ -791,32 +871,10 @@ function ReportCharts({ data, ccy, format, onFormatChange }: { data: ReportData;
   }
 
   // ---- Ranking-style reports -------------------------------------------------
-  const rankingKey = (r: Row): { name: string; value: number } => {
-    switch (data.type) {
-      case 'sales_by_product': return { name: String(r.name), value: Number(r.revenue ?? 0) };
-      case 'sales_by_category': return { name: String(r.category), value: Number(r.revenue ?? 0) };
-      case 'sales_by_cashier': return { name: String(r.cashier), value: Number(r.revenue ?? 0) };
-      case 'inventory_valuation': return { name: String(r.name), value: Number(r.value ?? 0) };
-      case 'slow_moving': return { name: String(r.name), value: Number(r.onHand ?? 0) };
-      case 'customer_analytics': return { name: String(r.name), value: Number(r.spend ?? 0) };
-      case 'sales_by_payment': return {
-        name: r.channel ? `${String(r.method)} (${String(r.channel)})` : String(r.method),
-        value: Number(r.amount ?? 0),
-      };
-      default: return { name: String(r.name ?? '—'), value: 0 };
-    }
-  };
   const kind = data.type === 'slow_moving' ? 'qty' as const : 'money' as const;
-  const items = rows.slice(0, 10).map(rankingKey);
+  const items = rows.slice(0, 10).map((r) => rankingKeyFor(data.type, r));
 
-  const headerLabel =
-    data.type === 'sales_by_product' ? 'Top 10 products by revenue' :
-    data.type === 'sales_by_category' ? 'Revenue share by category' :
-    data.type === 'sales_by_cashier' ? 'Revenue by cashier' :
-    data.type === 'sales_by_payment' ? 'Takings by payment method' :
-    data.type === 'inventory_valuation' ? 'Top 10 products by stock value' :
-    data.type === 'slow_moving' ? 'Top 10 slow movers by units held' :
-    data.type === 'customer_analytics' ? 'Top 10 customers by spend' : 'Chart';
+  const headerLabel = rankingHeaderLabel(data.type);
 
   return (
     <div>
@@ -870,79 +928,171 @@ function FulfilmentMini({ meta, ccy }: { meta: Record<string, any>; ccy: string 
   );
 }
 
+// ============================== PDF chart capture (Task 59) ==============================
+
+const axisMoneyCcy = (ccy: string, v: number) => (Math.abs(v) >= 1000 ? `${ccy}${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `${ccy}${Math.round(v)}`);
+
+/** Value-bucket binning — the SAME math as the on-screen HistogramChart, so
+ *  the PDF's histogram is exactly the one the user selected on screen. */
+function binValues(vals: number[], money: boolean, ccy: string): { label: string; count: number }[] {
+  if (vals.length === 0) return [];
+  const max = Math.max(...vals);
+  const binCount = Math.min(8, Math.max(3, Math.ceil(Math.sqrt(vals.length))));
+  const size = max > 0 ? max / binCount : 1;
+  const counts = Array.from({ length: binCount }, () => 0);
+  for (const v of vals) {
+    let idx = Math.min(binCount - 1, Math.floor(v / (size || 1)));
+    if (v === max) idx = binCount - 1;
+    counts[idx] += 1;
+  }
+  const fmt = (v: number) => (money ? axisMoneyCcy(ccy, v) : fmtInt(Math.round(v)));
+  return counts.map((count, i) => ({ label: `${fmt(i * size)}–${fmt((i + 1) * size)}`, count }));
+}
+
+/** The charts the user currently sees, expressed for the vector PDF renderer
+ *  (reports-pdf.ts): the same report + channel + the SELECTED chart format,
+ *  figures in major units, colors from the light palette. `extra` is the
+ *  always-on companion visual (channel split) when the report shows one.
+ *  Nothing is re-computed — every figure is the server's own. */
+function pdfChartSpec(data: ReportData, ccy: string, format: ChartFormat): { chart: PdfChart | null; extra: PdfChart | null } {
+  const rows = data.rows;
+  const ch = (data.meta?.channel ?? 'physical') as Channel;
+  const dayLabel = (d: string | number | null) => new Date(String(d)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const [C1, C2, C3, C4, C5] = PDF_PALETTE;
+
+  // The companion visual the report shows above its main chart.
+  let extra: PdfChart | null = null;
+  if (data.type === 'sales_summary' && ch === 'all') {
+    const c = (data.meta?.channels ?? {}) as { physical?: { net: number; transactions: number }; online?: { net: number; orders: number } };
+    extra = {
+      kind: 'donut', title: 'Channel split — net revenue', ccy, valueLabel: 'Net revenue',
+      slices: [
+        { name: `In-store (POS) · ${fmtInt(c.physical?.transactions ?? 0)} tx`, value: maj(c.physical?.net ?? 0), color: C2 },
+        { name: `Online shop · ${fmtInt(c.online?.orders ?? 0)} orders`, value: maj(c.online?.net ?? 0), color: C1 },
+      ],
+    };
+  }
+
+  // ---- Summary: trend / bars / histogram (the format the user selected) ----
+  if (data.type === 'sales_summary') {
+    const active: ChartFormat = ['trend', 'bars', 'histogram'].includes(format) ? format : 'trend';
+    if (active === 'trend') {
+      if (ch === 'online') return { chart: {
+        kind: 'series', title: 'Online orders + payable per day', ccy,
+        series: [
+          { name: 'Net payable', color: C1, axis: 'money' },
+          { name: 'Items value', color: C5, axis: 'money' },
+          { name: 'Orders', color: C3, axis: 'count' },
+        ],
+        points: rows.map((r) => ({ label: dayLabel(r.date), values: [maj(r.net as number), maj(r.gross as number), Number(r.orders ?? 0)] })),
+      }, extra };
+      if (ch === 'all') return { chart: {
+        kind: 'series', title: 'Net per day by channel', ccy,
+        series: [
+          { name: 'In-store net', color: C2, axis: 'money' },
+          { name: 'Online net', color: C1, axis: 'money' },
+          { name: 'Combined net', color: C4, axis: 'money' },
+        ],
+        points: rows.map((r) => ({ label: dayLabel(r.date), values: [maj(r.inStoreNet as number), maj(r.onlineNet as number), maj(r.net as number)] })),
+      }, extra };
+      return { chart: {
+        kind: 'series', title: 'Sales trend', ccy,
+        series: [
+          { name: 'Gross Sales', color: C1, axis: 'money' },
+          { name: 'Net Sales', color: C2, axis: 'money' },
+          { name: 'Transactions', color: C3, axis: 'count' },
+        ],
+        points: rows.map((r) => ({ label: dayLabel(r.date), values: [maj(r.gross as number), maj(r.net as number), Number(r.transactions ?? 0)] })),
+      }, extra };
+    }
+    if (active === 'bars') return { chart: {
+      kind: 'vbars', title: ch === 'all' ? 'Combined net per day' : ch === 'online' ? 'Net payable per day' : 'Net sales per day',
+      unit: 'money', ccy,
+      bars: rows.map((r) => ({ name: dayLabel(r.date), value: maj(r.net as number), color: ch === 'online' ? C1 : C2 })),
+    }, extra };
+    return { chart: {
+      kind: 'histogram',
+      title: ch === 'all' ? 'Distribution of daily combined net' : ch === 'online' ? 'Distribution of daily net payable' : 'Distribution of daily net',
+      ccy, bucketLabel: ch === 'all' ? 'combined net' : ch === 'online' ? 'net payable' : 'net',
+      buckets: binValues(rows.map((r) => maj(r.net as number)).filter(Number.isFinite), true, ccy),
+    }, extra };
+  }
+
+  // ---- Expiring: bucket bars (its default) or a value-share donut ----
+  if (data.type === 'expiring') {
+    if (format === 'donut') {
+      const slices = rows.slice(0, 6).map((r, i) => {
+        const it = rankingKeyFor('expiring', r);
+        return { name: it.name, value: maj(it.value), color: PDF_PALETTE[i % PDF_PALETTE.length] };
+      });
+      return { chart: { kind: 'donut', title: 'Value at risk by expiring batch', ccy, valueLabel: 'Value at risk', slices }, extra };
+    }
+    const BUCKETS = [
+      { key: '0–7 days', max: 7, color: C4 },
+      { key: '8–14 days', max: 14, color: C2 },
+      { key: '15–30 days', max: 30, color: C5 },
+      { key: '31–60 days', max: 60, color: C3 },
+      { key: '60+ days', max: Infinity, color: C1 },
+    ];
+    const bars = BUCKETS.map((b, i) => {
+      const min = i === 0 ? -999999 : BUCKETS[i - 1].max;
+      const inBucket = rows.filter((r) => Number(r.daysLeft ?? 0) > min && Number(r.daysLeft ?? 0) <= b.max);
+      return { name: b.key, value: maj(inBucket.reduce((s, r) => s + Number(r.value ?? 0), 0)), color: b.color };
+    });
+    return { chart: { kind: 'vbars', title: 'Value at risk by expiry bucket', unit: 'money', ccy, bars }, extra };
+  }
+
+  // ---- Ranking-style reports: donut / ranked bars / vertical bars / histogram ----
+  const formats = chartFormats(data);
+  const active = formats.includes(format) ? format : formats[0];
+  const kind = data.type === 'slow_moving' ? 'qty' : 'money';
+  const items = rows.slice(0, 10).map((r) => rankingKeyFor(data.type, r));
+  const title = rankingHeaderLabel(data.type);
+  const barColor = data.type === 'sales_by_cashier' ? C2 : data.type === 'customer_analytics' ? C3 : C1;
+  if (active === 'donut') {
+    return { chart: {
+      kind: 'donut', title, ccy,
+      valueLabel: data.type === 'slow_moving' ? 'Units' : data.type === 'sales_by_payment' ? 'Amount' : data.type === 'inventory_valuation' ? 'Stock value (cost)' : 'Revenue',
+      slices: items.slice(0, 6).map((it, i) => ({ name: it.name, value: kind === 'money' ? maj(it.value) : it.value, color: PDF_PALETTE[i % PDF_PALETTE.length] })),
+    }, extra };
+  }
+  if (active === 'vbars') {
+    return { chart: { kind: 'vbars', title, unit: kind, ccy, bars: items.map((it) => ({ name: it.name, value: kind === 'money' ? maj(it.value) : it.value, color: C1 })) }, extra };
+  }
+  if (active === 'histogram') {
+    const label = data.type === 'slow_moving' ? 'units on hand' : data.type === 'sales_by_payment' ? 'amount' : data.type === 'inventory_valuation' ? 'stock value' : 'revenue';
+    return { chart: {
+      kind: 'histogram', title: `${title} — distribution`, ccy, bucketLabel: label,
+      buckets: binValues(items.map((it) => (kind === 'money' ? maj(it.value) : it.value)).filter(Number.isFinite), kind === 'money', ccy),
+    }, extra };
+  }
+  // ranked horizontal bars (the default for ranking reports)
+  return { chart: { kind: 'hbars', title, unit: kind, ccy, bars: items.map((it) => ({ name: it.name, value: kind === 'money' ? maj(it.value) : it.value, color: barColor })) }, extra };
+}
+
 // ============================== Branded PDF export ==============================
 
-async function exportPdf(data: ReportData, opts: { orgName: string; ccy: string; rangeLabel: string; filename: string }) {
-  const { jsPDF } = await import('jspdf');
-  const autoTable = (await import('jspdf-autotable')).default;
-  const landscape = data.columns.length > 6;
-  const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
-  const W = doc.internal.pageSize.getWidth();
-
-  // Brand band (page 1).
-  doc.setFillColor(15, 29, 58);
-  doc.rect(0, 0, W, 72, 'F');
-  doc.setFillColor(201, 152, 31);
-  doc.rect(0, 70, W, 2.5, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text(opts.orgName, 40, 30);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(227, 195, 92);
-  doc.text('Reports & Analytics', 40, 46);
-  doc.setTextColor(255, 255, 255);
-  doc.text(`Generated ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Accra' })}`, W - 40, 30, { align: 'right' });
-  doc.text('Repent Enterprise POS', W - 40, 46, { align: 'right' });
-
-  doc.setTextColor(15, 29, 58);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(data.title, 40, 96);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(90, 98, 116);
-  doc.text(`${opts.rangeLabel} · All amounts in ${opts.ccy}`, 40, 112);
-
-  const body = data.rows.map((row) => data.columns.map((c) => cellText(c, row[c.key])));
-  const foot: string[][] = [];
-  if (data.totals) {
-    foot.push(data.columns.map((c, idx) => (idx === 0 ? 'TOTAL' : cellText(c, data.totals![c.key] ?? null))));
-  }
-  if (data.type === 'inventory_valuation' && typeof data.meta?.grandTotalValue === 'number') {
-    foot.push(['GRAND TOTAL (all products)', '', fmtInt(Number(data.meta.grandTotalUnits ?? 0)), '', fmtMaj(maj(Number(data.meta.grandTotalValue)))]);
-  }
-
-  autoTable(doc, {
-    startY: 126,
-    head: [data.columns.map((c) => c.label)],
-    body,
-    foot: foot.length ? foot : undefined,
-    styles: { fontSize: 8, cellPadding: 4, textColor: [31, 41, 55], lineColor: [226, 232, 240], lineWidth: 0.5 },
-    headStyles: { fillColor: [21, 42, 76], textColor: 255, fontStyle: 'bold', fontSize: 8 },
-    footStyles: { fillColor: [242, 245, 251], textColor: [15, 29, 58], fontStyle: 'bold', fontSize: 8 },
-    alternateRowStyles: { fillColor: [247, 250, 253] },
-    margin: { left: 40, right: 40, bottom: 44 },
-    didDrawPage: () => {
-      const H = doc.internal.pageSize.getHeight();
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(120, 128, 144);
-      doc.text('Developed and Powered by KINGSTECH PLC', 40, H - 22);
-    },
+/** Thin wrapper (Task 59): captures what the user sees — org logo, KPI key
+ *  figures, the SELECTED chart(s) and the auto insights — then hands over to
+ *  the vector renderer in reports-pdf.ts. jsPDF itself stays lazily loaded. */
+async function exportPdf(data: ReportData, opts: {
+  orgName: string; ccy: string; rangeLabel: string; filename: string;
+  format: ChartFormat; kpis: { title: string; value: string; sub?: string }[]; insights: string[];
+}) {
+  const { chart, extra } = pdfChartSpec(data, opts.ccy, opts.format);
+  const logo = await fetchOrgLogo();
+  await exportBrandedPdf({
+    data,
+    orgName: opts.orgName,
+    ccy: opts.ccy,
+    rangeLabel: opts.rangeLabel,
+    filename: opts.filename,
+    chart,
+    extraChart: extra,
+    kpis: opts.kpis,
+    insights: opts.insights,
+    logo,
   });
-
-  const pages = doc.getNumberOfPages();
-  for (let p = 1; p <= pages; p++) {
-    doc.setPage(p);
-    const H = doc.internal.pageSize.getHeight();
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(120, 128, 144);
-    doc.text(`Page ${p} of ${pages}`, W - 40, H - 22, { align: 'right' });
-  }
-  doc.save(`${opts.filename}.pdf`);
 }
 
 // ============================== Module ==============================
@@ -1131,8 +1281,9 @@ export default function ReportsModule() {
                     <DropdownMenuItem disabled={pdfBusy} onClick={() => {
                       setPdfBusy(true);
                       const orgName = org?.name ?? 'Repent Enterprise';
-                      exportPdf(data!, { orgName, ccy, rangeLabel, filename: baseName })
-                        .then(() => toast({ title: 'PDF exported', description: `${data!.title} saved as ${baseName}.pdf` }))
+                      const kpis = reportKpisText(data!, ccy);
+                      exportPdf(data!, { orgName, ccy, rangeLabel, filename: baseName, format: chartFormat, kpis, insights })
+                        .then(() => toast({ title: 'PDF exported', description: `${data!.title} — logo, key figures, the ${FORMAT_META[chartFormat].label.toLowerCase()} chart and insights included.` }))
                         .catch((e) => toast({ title: 'PDF export failed', description: (e as Error)?.message ?? 'Please try again.', variant: 'destructive' }))
                         .finally(() => setPdfBusy(false));
                     }}>
@@ -1277,10 +1428,13 @@ export default function ReportsModule() {
       {/* Hidden print sheet — revealed alone by window.print() via #report-print CSS. */}
       {data && hasRows && (
         <div id="report-print" className="absolute left-[-10000px] top-0 w-[794px] bg-white text-slate-900 p-2" aria-hidden>
-          <div className="border-b-4 border-double border-slate-800 pb-2 mb-3">
-            <p className="text-lg font-bold">{org?.name ?? 'Repent Enterprise'}</p>
-            <p className="text-sm font-semibold">{data.title}</p>
-            <p className="text-xs text-slate-600">{rangeLabel} · All amounts in {ccy}</p>
+          <div className="flex items-center gap-3 border-b-4 border-double border-slate-800 pb-2 mb-3">
+            <img src="/brand/logo-emblem-192.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-slate-200" />
+            <div className="min-w-0">
+              <p className="text-lg font-bold">{org?.name ?? 'Repent Enterprise'}</p>
+              <p className="text-sm font-semibold">{data.title}</p>
+              <p className="text-xs text-slate-600">{rangeLabel} · All amounts in {ccy}</p>
+            </div>
           </div>
           <table className="w-full text-[11px]">
             <thead>

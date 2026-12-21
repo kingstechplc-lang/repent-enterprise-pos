@@ -119,33 +119,36 @@ export async function ShopHeader({
           default; every share button on the page reads it at click time). */}
       <ShareOrgBrand orgName={org.name} />
       <div className="mx-auto w-full max-w-6xl px-4">
-        <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <Link href={`${prefix}/`} className="group flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300">
+        {/* Task 59 — ONE compact row on every screen size: brand + live search +
+            account + cart side by side (the name text hides only under 420px,
+            where the emblem alone carries the brand). On small screens this
+            reclaims the tall stacked brand/search rows. */}
+        <div className="flex items-center gap-2 py-2 sm:gap-3 sm:py-3">
+          <Link href={`${prefix}/`} className="group flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300">
             { }
             <img
               src="/brand/logo-emblem-192.png"
               alt=""
               width={36}
               height={36}
-              className="h-9 w-9 rounded-md bg-white/95 object-contain p-0.5"
+              className="h-8 w-8 rounded-md bg-white/95 object-contain p-0.5 sm:h-9 sm:w-9"
             />
-            <span>
-              <span className="block text-base font-bold leading-tight sm:text-lg">{org.name}</span>
+            <span className="hidden min-[420px]:block">
+              <span className="block text-sm font-bold leading-tight sm:text-lg">{org.name}</span>
               <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-400">
                 Online Shop
               </span>
             </span>
           </Link>
 
-          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1 sm:justify-end">
-            {/* Search — a plain GET form under the hood (works with or without
-                JavaScript); with JS it gains live suggestions from the real
-                public catalog API (client-ui.tsx). */}
-            <SearchSuggest action={`${prefix}/search`} prefix={prefix} symbol={org.currencySymbol || 'GH₵'} />
+          {/* Search — a plain GET form under the hood (works with or without
+              JavaScript); with JS it gains live suggestions from the real
+              public catalog API (client-ui.tsx). Fills the row's middle. */}
+          <SearchSuggest action={`${prefix}/search`} prefix={prefix} symbol={org.currencySymbol || 'GH₵'} />
 
-            {/* Account — Stage 4: server-rendered state (signed in or not), a
-                plain link either way. */}
-            <Link
+          {/* Account — Stage 4: server-rendered state (signed in or not), a
+              plain link either way. */}
+          <Link
               href={`${prefix}/account`}
               className="flex flex-shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium text-white ring-1 ring-white/15 transition hover:bg-emerald-400 hover:text-[#0F1D3A] hover:ring-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
               aria-label={customer ? 'Your account' : 'Sign in to your account'}
@@ -155,23 +158,22 @@ export async function ShopHeader({
                 <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" strokeLinecap="round" />
               </svg>
               <span className="hidden sm:inline">{customer ? customer.name.split(' ')[0] : 'Sign in'}</span>
-            </Link>
+          </Link>
 
-            {/* Cart — a plain link to the cart page without JS; with JS it
-                opens the live cart drawer (client-ui.tsx). The count is
-                server-rendered from the httpOnly cookie cart. */}
-            <CartButton
-              cartHref={`${prefix}/cart`}
-              checkoutHref={`${prefix}/checkout`}
-              count={cartCount ?? 0}
-              symbol={org.currencySymbol || 'GH₵'}
-            />
-          </div>
+          {/* Cart — a plain link to the cart page without JS; with JS it
+              opens the live cart drawer (client-ui.tsx). The count is
+              server-rendered from the httpOnly cookie cart. */}
+          <CartButton
+            cartHref={`${prefix}/cart`}
+            checkoutHref={`${prefix}/checkout`}
+            count={cartCount ?? 0}
+            symbol={org.currencySymbol || 'GH₵'}
+          />
         </div>
 
         {/* Category chips — published categories only; linked when a slug exists. */}
         {categories.length > 0 && (
-          <nav aria-label="Product categories" className="-mx-1 flex flex-wrap items-center gap-1 overflow-x-auto pb-2.5">
+          <nav aria-label="Product categories" className="-mx-1 flex flex-nowrap items-center gap-1 overflow-x-auto pb-2 sm:pb-2.5">
             <Link
               href={`${prefix}/`}
               className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition ${

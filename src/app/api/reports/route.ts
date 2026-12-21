@@ -604,7 +604,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
     // Task 58 — ALL: both payment ledgers side by side with a channel column.
     if (channel === 'all') {
       const rowsRaw = await db.$queryRaw`
-        SELECT method, 'In-store' AS channel, transactions, amount, pendingVerification FROM (
+        SELECT method, 'In-store' AS channel, transactions, amount, "pendingVerification" FROM (
           SELECT sp.method,
                  COUNT(*) AS transactions,
                  COALESCE(SUM(sp.amount), 0) AS amount,
@@ -617,7 +617,7 @@ export const GET = route({ permission: 'reports.view' }, async (ctx) => {
           GROUP BY sp.method
         ) pos
         UNION ALL
-        SELECT method, 'Online shop' AS channel, transactions, amount, pendingVerification FROM (
+        SELECT method, 'Online shop' AS channel, transactions, amount, "pendingVerification" FROM (
           SELECT CASE WHEN o."paymentMethod" = 'PAYSTACK' THEN 'Pay online (Paystack)' ELSE 'Pay on collection/delivery' END AS method,
                  COUNT(*) AS transactions,
                  COALESCE(SUM(GREATEST(0, o."itemsTotal" + GREATEST(0, o."deliveryFee") - GREATEST(0, o."discountAmount") - COALESCE(o."promotionDiscount", 0))), 0) AS amount,

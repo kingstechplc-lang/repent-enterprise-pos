@@ -423,7 +423,7 @@ export function SearchSuggest({
       action={action}
       method="get"
       role="search"
-      className="relative flex w-full flex-1 items-center gap-2 rounded-full bg-white py-1.5 pl-4 pr-1.5 shadow-lg ring-1 ring-black/5"
+      className="relative flex min-w-0 w-full flex-1 items-center gap-2 rounded-full bg-white py-1.5 pl-4 pr-1.5 shadow-lg ring-1 ring-black/5"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
@@ -442,7 +442,7 @@ export function SearchSuggest({
         }}
         placeholder={placeholder}
         autoComplete="off"
-        className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+        className="w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
         role="combobox"
         aria-expanded={open}
         aria-controls="shop-suggest-panel"
