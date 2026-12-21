@@ -40,6 +40,15 @@ export const PDF_PALETTE: PdfColor[] = [
   [227, 195, 92],   // gold-300
 ];
 
+/** jsPDF's built-in fonts are WinAnsi-only: the cedi sign (\u20B5) falls back
+ *  to a wrong glyph ("\u00b5") and a few math symbols are missing. Everything
+ *  drawn through doc.text (incl. autoTable cells) goes through this map, so
+ *  money reads "GHS 1,467.30" — the ISO code — instead of a garbled symbol. */
+const PDF_TEXT_MAP: Record<string, string> = { '\u20B5': 'S', '\u2264': '<=', '\u2265': '>=' };
+function safePdfText(s: string): string {
+  return s.replace(/[\u20B5\u2264\u2265]/g, (ch) => PDF_TEXT_MAP[ch] ?? ch);
+}
+
 const fmtMaj = (n: number) => n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtInt = (n: number) => n.toLocaleString('en-GH');
 const axisMoney = (ccy: string, v: number) => (Math.abs(v) >= 1000 ? `${ccy}${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `${ccy}${Math.round(v)}`);
@@ -358,6 +367,12 @@ export async function exportBrandedPdf(opts: {
   const { data } = opts;
   const landscape = data.columns.length > 6;
   const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+  // WinAnsi-safe text for EVERY draw call (this doc instance only): strings
+  // and string arrays both pass through safePdfText — autoTable draws its
+  // cells through doc.text too, so table content is covered as well.
+  const rawText = doc.text.bind(doc);
+  (doc as unknown as { text: typeof rawText }).text = ((s: string | string[], x: number, y: number, options?: unknown) =>
+    rawText(typeof s === 'string' ? safePdfText(s) : s.map(safePdfText), x, y, options as never)) as typeof rawText;
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 40;
