@@ -43,6 +43,13 @@ ALTER TABLE "Bundle" ADD COLUMN IF NOT EXISTS "slug" TEXT;
 ALTER TABLE "ShopCartItem" ADD COLUMN IF NOT EXISTS "bundleId" TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS "Bundle_slug_key" ON "Bundle"("slug");
 CREATE UNIQUE INDEX IF NOT EXISTS "ShopCartItem_cartId_bundleId_key" ON "ShopCartItem"("cartId", "bundleId");
+
+-- Task 65 transition (same class: a NEW unique index on the existing User
+-- table refuses under the data-loss guard even though the column is all-NULL;
+-- created here idempotently first so db push sees it already in place):
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "username" TEXT;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username");
 `;
 
 console.log('[schema] pre-apply: creating transition unique indexes if missing…');
