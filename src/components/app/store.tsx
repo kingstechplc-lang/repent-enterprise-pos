@@ -196,9 +196,21 @@ export const useApp = create<AppState>((set, get) => ({
     if (!stash) return;
     try {
       await apiPost('/api/auth/login', { identifier: stash.identifier, password: stash.password });
-      // Success: the stash is spent; the real session takes over.
+      // Success: the stash is spent and the offline era is over — the moment
+      // the server accepts us, the stored offline session must never be
+      // re-adopted, even if the very first /me probe hiccups on a connection
+      // still settling (live-caught in the Task 65 production E2E: the re-login
+      // succeeded but a flapping probe re-adopted the stale offline session).
       clearReauthStash();
-      await get().refreshSession();
+      clearOfflineSession();
+      // Small retry loop: the cookie is real, a settling connection may make the
+      // first probe fail; the second or third lands the real session.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await get().refreshSession();
+        const u = useApp.getState().user;
+        if (u && !u.offline) break;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
     } catch (err: any) {
       if (err?.status && typeof err.status === 'number') {
         // The SERVER answered and rejected the offline credentials (password
