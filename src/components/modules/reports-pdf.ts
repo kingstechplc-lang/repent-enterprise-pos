@@ -134,8 +134,8 @@ function tint(color: PdfColor, amount: number): PdfColor {
 // ------------------------------ chart renderers ------------------------------
 
 function drawSeriesChart(doc: Doc, c: Extract<PdfChart, { kind: 'series' }>, x0: number, y0: number, w: number): number {
-  const H = 148;
-  const padL = 48, padR = 10, padT = 8, padB = 20;
+  const H = 166;
+  const padL = 48, padR = 10, padT = 8, padB = 26;
   const plotW = w - padL - padR;
   const plotH = H - padT - padB;
   const moneyIdx = c.series.map((s, i) => ({ i, axis: s.axis })).filter((s) => s.axis === 'money').map((s) => s.i);
@@ -162,23 +162,24 @@ function drawSeriesChart(doc: Doc, c: Extract<PdfChart, { kind: 'series' }>, x0:
       const v = Number(p.values[i] ?? 0);
       if (v <= 0) return;
       const bh = (v / countMax) * plotH * 0.45;
-      doc.rect(x0 + padL + k * step - bw / 2, y0 + padT + plotH - bh, bw, bh, 'F');
+      const bx = Math.max(x0 + padL, x0 + padL + k * step - bw / 2);
+      doc.rect(bx, y0 + padT + plotH - bh, Math.min(bw, x0 + padL + plotW - bx), bh, 'F');
     });
     // one honest scale marker for the count axis
     doc.setFontSize(6); doc.setTextColor(150, 156, 170);
     doc.text(fmtInt(countMax), x0 + padL + plotW + 4, y0 + padT + 2.5);
     doc.text('0', x0 + padL + plotW + 4, y0 + padT + plotH);
   }
-  // money lines on top
+  // money lines on top — continuous: each segment joins point k-1's value to
+  // point k's value (a chain, never detached steps).
+  const px = (k: number) => x0 + padL + (plotW * k) / Math.max(1, c.points.length - 1);
+  const py = (v: number) => y0 + padT + plotH - (v / moneyMax) * plotH;
   for (const i of moneyIdx) {
     const color = c.series[i].color;
     doc.setDrawColor(color[0], color[1], color[2]); doc.setLineWidth(1.6);
-    c.points.forEach((p, k) => {
-      if (k === 0) return;
-      const px = (x: number) => x0 + padL + (plotW * x) / Math.max(1, c.points.length - 1);
-      const py = (v: number) => y0 + padT + plotH - (v / moneyMax) * plotH;
-      doc.line(px(k - 1), py(Number(p.values[i] ?? 0)), px(k), py(Number(c.points[k]?.values[i] ?? p.values[i] ?? 0)));
-    });
+    for (let k = 1; k < c.points.length; k++) {
+      doc.line(px(k - 1), py(Number(c.points[k - 1].values[i] ?? 0)), px(k), py(Number(c.points[k].values[i] ?? 0)));
+    }
   }
   // x labels — subsampled to ≤ 10
   doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(107, 114, 128);
@@ -188,9 +189,9 @@ function drawSeriesChart(doc: Doc, c: Extract<PdfChart, { kind: 'series' }>, x0:
     const px = x0 + padL + (plotW * k) / Math.max(1, c.points.length - 1);
     doc.text(p.label, px, y0 + padT + plotH + 11, { align: k === 0 ? 'left' : k === c.points.length - 1 ? 'right' : 'center' });
   });
-  // legend under the plot
+  // legend under the plot — clear of the date labels row
   let lx = x0 + padL;
-  const ly = y0 + H - 4;
+  const ly = y0 + H - 3;
   doc.setFontSize(7);
   for (const s of c.series) {
     doc.setFillColor(s.color[0], s.color[1], s.color[2]);
