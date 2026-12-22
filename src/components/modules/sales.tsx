@@ -964,7 +964,7 @@ export default function SalesModule() {
   // OFFLINE- row without any manual action.
   const [queue, setQueue] = useState<QueuedSale[]>([]);
   const refreshRef = useRef(list.refresh);
-  refreshRef.current = list.refresh;
+  useEffect(() => { refreshRef.current = list.refresh; }); // latest loader for the queue-drain callback
   const prevSynced = useRef<number | null>(null);
   useEffect(() => {
     let alive = true;
