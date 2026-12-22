@@ -711,12 +711,19 @@ export default function POSModule() {
   if (!boot) return null;
 
   if (!activeRegisterSession && !(offlineSellingNoRegister && !online)) {
-    return <RegisterGate
-      registers={boot.registers}
-      shopName={boot.storefront?.name ?? null}
-      onOpened={async () => { await refreshSession(); await loadBoot(); }}
-      onSellOffline={!online ? () => setOfflineSellingNoRegister(true) : undefined}
-    />;
+    return <>
+      <RegisterGate
+        registers={boot.registers}
+        shopName={boot.storefront?.name ?? null}
+        onOpened={async () => { await refreshSession(); await loadBoot(); }}
+        onSellOffline={!online ? () => setOfflineSellingNoRegister(true) : undefined}
+      />
+      {/* Task 67 — completing an offline sale reloads the boot snapshot, whose
+          register sessions are honestly absent, so the gate reappears — but the
+          receipt of the sale that JUST completed must still reach the cashier
+          (print / hand over). It floats above the gate until dismissed. */}
+      {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} offlinePending={receiptOffline} currencySymbol={boot.org.currencySymbol} onClose={() => { setReceipt(null); setReceiptOffline(false); }} />}
+    </>;
   }
 
   return (

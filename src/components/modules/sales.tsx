@@ -964,7 +964,9 @@ export default function SalesModule() {
     return () => { alive = false; off(); };
   }, []);
   const pendingOffline = useMemo(
-    () => queue.filter((q) => q.state === 'PENDING_SYNC' || q.state === 'SYNCING' || q.state === 'CONFLICT' || q.state === 'REJECTED'),
+    () => queue
+      .filter((q) => q.state === 'PENDING_SYNC' || q.state === 'SYNCING' || q.state === 'CONFLICT' || q.state === 'REJECTED')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), // newest sale first, matching the register
     [queue],
   );
   const offlineRows = useMemo<SaleRow[]>(() => pendingOffline.map((q) => ({
