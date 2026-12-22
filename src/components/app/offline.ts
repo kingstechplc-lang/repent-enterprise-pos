@@ -257,6 +257,71 @@ export async function cacheSaleDetail(saleId: string, detail: unknown): Promise<
   }
 }
 
+/** Task 69 — a checkout receipt (the raw Prisma sale the POS checkout API
+ *  returns) adapted into the Sales History detail shape, ready for the
+ *  sale-detail cache: a receipt completed at THIS till — or an offline sale
+ *  the moment it syncs — becomes offline-reprint material immediately, with
+ *  its true server numbers and official RCP- code. At completion the sale is
+ *  COMPLETED with nothing returned, so returnable qty = qty and returns are
+ *  empty — accurate for the moment it is cached, and the offline view always
+ *  carries its honest "last seen" banner when it serves this snapshot. */
+export function receiptToCachedDetail(sale: any): any {
+  if (!sale || typeof sale !== 'object') return null;
+  return {
+    id: sale.id,
+    code: sale.code,
+    createdAt: sale.createdAt,
+    channel: sale.channel ?? 'RETAIL',
+    status: sale.status ?? 'COMPLETED',
+    source: sale.source ?? 'ONLINE',
+    note: sale.note ?? null,
+    subtotal: sale.subtotal ?? 0,
+    discountTotal: sale.discountTotal ?? 0,
+    taxTotal: sale.taxTotal ?? 0,
+    total: sale.total ?? 0,
+    paidTotal: sale.paidTotal ?? 0,
+    changeDue: sale.changeDue ?? 0,
+    loyaltyPointsEarned: sale.loyaltyPointsEarned ?? sale.pointsEarned ?? 0,
+    loyaltyPointsRedeemed: sale.loyaltyPointsRedeemed ?? 0,
+    branch: {
+      id: sale.branch?.id ?? '',
+      name: sale.branch?.name ?? '',
+      code: sale.branch?.code ?? '',
+      address: sale.branch?.address ?? null,
+      phone: sale.branch?.phone ?? null,
+    },
+    storefrontName: sale.storefront?.name ?? null,
+    cashier: { id: '', name: sale.user?.name ?? '' },
+    customer: sale.customer
+      ? { id: sale.customer.id ?? '', code: sale.customer.code ?? '', name: sale.customer.name, phone: sale.customer.phone ?? null, email: sale.customer.email ?? null }
+      : null,
+    registerSession: null, // not part of the checkout response — honestly absent
+    lines: (sale.lines ?? []).map((l: any) => ({
+      id: l.id, productId: l.productId, productName: l.productName, sku: l.sku,
+      qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, lineTotal: l.lineTotal,
+      qtyReturned: l.qtyReturned ?? 0,
+      returnableQty: Math.max(0, l.qty - (l.qtyReturned ?? 0)),
+      batchTracked: l.batchId != null,
+    })),
+    payments: (sale.payments ?? []).map((p: any) => ({
+      id: p.id, method: p.method, amount: p.amount,
+      tendered: p.tendered ?? null, reference: p.reference ?? null, status: p.status,
+    })),
+    invoice: sale.invoice ?? null,
+    returns: [],
+    returnedTotal: 0,
+    netTotal: sale.total ?? 0,
+  };
+}
+
+/** Task 69 — cache a just-completed (or just-synced) checkout receipt for
+ *  offline reprint. Best-effort: a failed cache write never breaks a sale. */
+export async function cacheCheckoutReceipt(sale: any): Promise<void> {
+  const detail = receiptToCachedDetail(sale);
+  if (!detail?.id) return;
+  await cacheSaleDetail(detail.id, detail);
+}
+
 export async function loadSaleDetail<T = any>(saleId: string): Promise<{ data: T; cachedAt: string } | null> {
   try {
     const snap = await tx<any>(META_STORE, 'readonly', (s) => s.get(`${SALE_DETAIL_PREFIX}${saleId}`));
@@ -264,6 +329,48 @@ export async function loadSaleDetail<T = any>(saleId: string): Promise<{ data: T
   } catch {
     return null;
   }
+}
+
+/** Task 69 — the ids of every sale receipt cached on this device (the index
+ *  cacheSaleDetail maintains). Lets the proactive prefetch below skip
+ *  receipts that are already offline-printable. */
+export async function getCachedSaleDetailIds(): Promise<Set<string>> {
+  try {
+    const idx = await tx<string[] | undefined>(META_STORE, 'readonly', (s) => s.get(SALE_DETAIL_INDEX_KEY));
+    return new Set(Array.isArray(idx) ? idx : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Task 69 — proactive offline receipts: quietly fetch and cache the details
+ *  of the given sale ids — ONLY the ones not already cached. Called after an
+ *  ONLINE sales-register load for the newest page, so the receipts a till is
+ *  most likely to reprint survive an outage without being opened one by one.
+ *  Bounded concurrency, best-effort, always silent. */
+export async function prefetchSaleDetails(ids: string[], concurrency = 3): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0))];
+  if (unique.length === 0) return;
+  let cachedIds = new Set<string>();
+  try { cachedIds = await getCachedSaleDetailIds(); } catch { /* treat as nothing cached */ }
+  const todo = unique.filter((id) => !cachedIds.has(id));
+  if (todo.length === 0) return;
+  let i = 0;
+  const worker = async () => {
+    while (i < todo.length) {
+      const id = todo[i++];
+      try {
+        const res = await fetch(`/api/sales/${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+        if (!res.ok) continue;
+        const body = await res.json().catch(() => null);
+        if (body?.ok && body?.data) await cacheSaleDetail(id, body.data);
+      } catch {
+        /* offline mid-prefetch — harmless; the next online pass retries */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, worker));
 }
 
 /** Wipes every Task 67 read snapshot (logout). */
@@ -333,6 +440,11 @@ export async function syncQueue(force = false): Promise<{ synced: number; confli
         if (res.ok && body?.ok) {
           await updateQueued({ ...item, state: 'SYNCHRONIZED', serverResult: body.data?.sale ?? null, attempts: item.attempts + 1 });
           synced++;
+          // Task 69 — the moment an offline sale reaches the server, its
+          // OFFICIAL receipt (server id, RCP- code, true numbers) is cached on
+          // this device for offline reprint — the cashier never has to open it
+          // online first to keep it printable through the next outage.
+          if (body.data?.sale) cacheCheckoutReceipt(body.data.sale).catch(() => {});
         } else {
           const code = body?.error?.code ?? 'NETWORK';
           const msg = body?.error?.message ?? 'Sync failed';

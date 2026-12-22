@@ -8,7 +8,7 @@ import { apiGet, apiPost, errorMessage } from '@/lib/api-client';
 import { formatMoney, parseMoney, CURRENCY_SYMBOL } from '@/lib/money';
 import { useApp } from '../app/store';
 import { Money, MoneyInput, Loading, EmptyState, Badge2, GradientHeader, ConfirmDialog } from '../app/shared';
-import { enqueueSale, newClientRef, onQueueChange, getQueue, cachePosBoot, loadPosBoot } from '../app/offline';
+import { enqueueSale, newClientRef, onQueueChange, getQueue, cachePosBoot, loadPosBoot, cacheCheckoutReceipt } from '../app/offline';
 import { printReceipt } from '@/lib/print-receipt';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { kickCashDrawer, loadPrinterConfig, printReceiptRaw, usePrinterConfig } from '@/lib/peripherals/printer';
@@ -18,12 +18,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
   ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
-  Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio, HandCoins,
+  Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio, HandCoins, ShoppingCart,
 } from 'lucide-react';
 
 type Boot = {
@@ -147,6 +148,10 @@ export default function POSModule() {
   const [queueCount, setQueueCount] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
   const [resumeTarget, setResumeTarget] = useState<any | null>(null);
+  // Task 69 — the full cart in a bottom sheet on tablet/phone: below lg the
+  // cart panel is replaced by a sticky summary bar, so the cart is ALWAYS one
+  // tap away instead of a scroll past every product (the owner's live report).
+  const [cartSheetOpen, setCartSheetOpen] = useState(false);
 
   // ---- Paystack online payment state ----
   const [gatewayCfg, setGatewayCfg] = useState<GatewayConfig | null>(null);
@@ -394,7 +399,10 @@ export default function POSModule() {
     setReceipt(sale);
     setReceiptQueued(!!queuedForCentralPrinting);
     setCart([]); setCustomer(null); setLoyaltyRedeem(0);
-    setPayOpen(false); setGateway(null); setPendingTrayOpen(false);
+    setPayOpen(false); setGateway(null); setPendingTrayOpen(false); setCartSheetOpen(false);
+    // Task 69 — the receipt of a sale completed at THIS till is cached for
+    // offline reprint immediately (server id + official code, true numbers).
+    cacheCheckoutReceipt(sale).catch(() => {});
     // Peripheral auto-actions — same behaviour as a cash sale.
     const dev = loadPrinterConfig();
     if (dev.autoPrint && !queuedForCentralPrinting) {
@@ -537,6 +545,10 @@ export default function POSModule() {
         setReceipt(res.sale);
         setReceiptQueued(!!res.queuedForCentralPrinting);
         setReceiptOffline(false);
+        // Task 69 — the receipt of a sale completed at THIS till is cached
+        // for offline reprint immediately: an outage right after checkout
+        // never costs the cashier the receipt they just handed over.
+        cacheCheckoutReceipt(res.sale).catch(() => {});
         // Task 61 — the honest credit feedback at the till: which invoice was
         // raised, for how much, and who approved it (their own record).
         if (res.credit) {
@@ -641,6 +653,7 @@ export default function POSModule() {
       setCustomer(null);
       setLoyaltyRedeem(0);
       setPayOpen(false);
+      setCartSheetOpen(false); // Task 69 — the mobile cart sheet never lingers over an empty cart
       loadBoot();
     } catch (err) {
       toast({ title: 'Checkout failed', description: errorMessage(err), variant: 'destructive' });
@@ -664,7 +677,7 @@ export default function POSModule() {
         branchId, reference: parkRef || null, customerName: customer?.name ?? null,
         cart: cart.map((l) => ({ productId: l.productId, variantId: l.variantId, name: l.name, qty: l.qty, discount: l.discount })),
       });
-      setCart([]); setCustomer(null); setParkRef(''); setParkOpen(false);
+      setCart([]); setCustomer(null); setParkRef(''); setParkOpen(false); setCartSheetOpen(false);
       toast({ title: 'Sale parked', description: 'Retrieve it any time from the parked sales list.' });
     } catch (err) {
       toast({ title: 'Could not park sale', description: errorMessage(err), variant: 'destructive' });
@@ -694,6 +707,9 @@ export default function POSModule() {
       }
       setCart(lines);
       setParkOpen(false);
+      // Task 69 — the resumed sale lands straight in the cart sheet on
+      // tablet/phone so the cashier sees it without hunting for the panel.
+      setCartSheetOpen(true);
       searchRef.current?.focus();
     } catch (err) {
       toast({ title: 'Could not resume', description: errorMessage(err), variant: 'destructive' });
@@ -725,6 +741,204 @@ export default function POSModule() {
       {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} offlinePending={receiptOffline} currencySymbol={boot.org.currencySymbol} onClose={() => { setReceipt(null); setReceiptOffline(false); }} />}
     </>;
   }
+
+  const cartItemCount = cart.reduce((s, l) => s + l.qty, 0);
+
+  // Task 69 — ONE cart body serves both its homes: the desktop side panel
+  // (lg+) and the tablet/phone bottom sheet opened from the sticky summary
+  // bar. Below lg the old inline panel is gone entirely — it sat UNDER every
+  // product, so phone and tablet cashiers had to scroll the whole catalog
+  // just to reach their cart (the owner's live report). The sheet variant
+  // pads its header right so the sheet's built-in close never covers the
+  // badges.
+  const renderCartPanel = (inSheet: boolean) => (
+    <>
+      <div className="p-3 border-b flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold text-sm truncate flex items-center gap-1.5">
+            {activeRegisterSession?.registerName ?? 'No register session (offline)'}
+            {boot.storefront && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-navy-100 dark:bg-navy-500/30 text-navy-800 dark:text-navy-100 px-2 py-0.5 text-[10px] font-semibold" title={`Selling for ${boot.storefront.name}`}>
+                <Store className="h-3 w-3" aria-hidden />{boot.storefront.name}
+              </span>
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground truncate">Cashier: {user?.name}</p>
+        </div>
+        <div className={`flex items-center gap-1.5 shrink-0${inSheet ? ' pr-9' : ''}`}>
+          {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1 inline" />Offline</Badge2>}
+          {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
+        </div>
+      </div>
+      {boot.categoryScope && (
+        <div className="px-3 py-1.5 border-b bg-gold-500/10" title={`Your account is limited to: ${boot.categoryScope.join(', ')}`}>
+          <p className="text-[11px] leading-snug text-gold-800 dark:text-gold-300">
+            <ShieldCheck className="h-3 w-3 inline mr-1 -mt-0.5" />
+            Category access: <span className="font-semibold">{boot.categoryScope.join(', ')}</span>
+          </p>
+        </div>
+      )}
+      {offlineCatalogAt !== null && (
+        <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
+          <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+            <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
+            Offline catalog{offlineCatalogAt ? ` — snapshot from ${new Date(offlineCatalogAt).toLocaleString()}` : ''}. Cash sales queue and sync when the internet returns; stock levels may be behind.
+          </p>
+        </div>
+      )}
+      {offlineSellingNoRegister && !activeRegisterSession && (
+        <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
+          <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+            <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
+            Selling without a register session (offline) — cash sales record against your name and cannot be attached to a register cash-up.
+          </p>
+        </div>
+      )}
+
+      {/* Customer */}
+      <div className="p-3 border-b">
+        {customer ? (
+          <div className="flex items-center justify-between text-sm">
+            <div>
+              <p className="font-medium">{customer.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {customer.phone ?? 'No phone'}
+                {boot.loyalty.enabled && customer.loyaltyPoints > 0 && <> · {customer.loyaltyPoints} pts</>}
+                {customer.credit.limit > 0 && (
+                  <> · <span className="font-medium text-amber-700">Credit: {formatMoney(customer.credit.available)} available</span></>
+                )}
+              </p>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => { setCustomer(null); setLoyaltyRedeem(0); }} aria-label="Remove customer">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="relative">
+            <UserPlus className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-8" placeholder="Attach customer (name / phone)…" value={custQuery}
+              onChange={(e) => setCustQuery(e.target.value)} aria-label="Attach customer"
+            />
+            {custResults.length > 0 && (
+              <div className="absolute z-20 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-48 overflow-y-auto">
+                {custResults.map((c) => (
+                  <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted"
+                    onClick={() => { setCustomer(c); setCustQuery(''); setCustResults([]); }}>
+                    <span className="font-medium">{c.name}</span>
+                    <span className="text-muted-foreground text-xs"> {c.phone ?? ''} {c.loyaltyPoints ? `· ${c.loyaltyPoints} pts` : ''}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Lines */}
+      <div className="flex-1 overflow-y-auto min-h-[120px] max-h-[40vh] lg:max-h-none lg:min-h-0" style={{ scrollbarWidth: 'thin' }}>
+        {cart.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-sm text-muted-foreground p-6 text-center">
+            Cart is empty. Scan a barcode or tap a product to begin.
+          </div>
+        ) : (
+          <ul className="divide-y">
+            {cart.map((l) => {
+              const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap);
+              const over = l.stock < l.qty;
+              return (
+                <li key={l.key} className="p-2.5">
+                  <div className="flex justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{l.name}</p>
+                      <p className="text-xs text-muted-foreground">{formatMoney(l.unitPrice)} × {l.qty}
+                        {promo > 0 && <span className="text-emerald-700"> · promo −{formatMoney(promo)}</span>}
+                        {over && <span className="text-amber-600 font-medium"> · exceeds local stock ({l.stock})</span>}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
+                      {formatMoney(l.unitPrice * l.qty - l.discount - promo)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty - 1)} aria-label="Decrease quantity"><Minus className="h-3 w-3" /></Button>
+                    <Input
+                      className="h-7 w-14 text-center" value={l.qty}
+                      onChange={(e) => setQty(l.key, Math.max(0, parseInt(e.target.value || '0', 10)))}
+                      aria-label={`Quantity for ${l.name}`}
+                    />
+                    <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty + 1)} aria-label="Increase quantity"><Plus className="h-3 w-3" /></Button>
+                    <div className="flex-1" />
+                    {canDiscount && (
+                      <Input
+                        className="h-7 w-20 text-right text-xs" placeholder="Discount"
+                        value={l.discount ? (l.discount / 100).toString() : ''}
+                        onChange={(e) => setDiscount(l.key, parseMoney(e.target.value))}
+                        aria-label={`Discount for ${l.name}`}
+                      />
+                    )}
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-600" onClick={() => setQty(l.key, 0)} aria-label="Remove line"><Trash2 className="h-3.5 w-3.5" /></Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Totals + actions */}
+      <div className="border-t p-3 space-y-2">
+        <div className="text-sm space-y-1">
+          <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span><Money minor={totals.subtotal} /></span></div>
+          {totals.discount > 0 && <div className="flex justify-between text-emerald-700"><span>Discounts</span><span>−<Money minor={totals.discount} /></span></div>}
+          {totals.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{boot.org.taxInclusive ? 'Tax (included)' : 'Tax'}</span><span><Money minor={totals.tax} /></span></div>}
+          <div className="flex justify-between font-semibold text-base pt-1 border-t"><span>Total</span><span><Money minor={totals.total} /></span></div>
+        </div>
+        {boot.loyalty.enabled && customer && customer.loyaltyPoints >= boot.loyalty.minRedeemPoints && (
+          <div className="flex items-center gap-2 text-sm">
+            <Label className="text-xs whitespace-nowrap">Redeem pts</Label>
+            <Input
+              type="number" min={0} max={customer.loyaltyPoints} value={loyaltyRedeem || ''}
+              onChange={(e) => setLoyaltyRedeem(Math.min(customer.loyaltyPoints, Math.max(0, parseInt(e.target.value || '0', 10))))}
+              className="h-8" aria-label="Loyalty points to redeem"
+            />
+            <span className="text-xs text-muted-foreground whitespace-nowrap">= {formatMoney(loyaltyRedeem * boot.loyalty.pointValueMinor)}</span>
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-2">
+          <Button variant="outline" onClick={() => { setParkOpen(true); loadParked(); }} disabled={cart.length === 0}>Park</Button>
+          <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" onClick={() => setConfirmClear(true)} disabled={cart.length === 0}>Clear</Button>
+          <Button
+            className="bg-emerald-600 hover:bg-emerald-700"
+            disabled={cart.length === 0 || submitting}
+            onClick={() => setPayOpen(true)}
+          >
+            <CreditCard className="h-4 w-4 mr-1" /> Pay
+          </Button>
+        </div>
+        {gatewayCfg?.configured && online && (
+          <Button
+            variant="outline" size="sm" className="w-full text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
+            onClick={() => { setPendingTrayOpen(true); setPendingLoading(true); void loadPendingSales().finally(() => setPendingLoading(false)); }}
+          >
+            <Radio className="h-3.5 w-3.5 mr-1.5" aria-hidden />
+            Online payments pending
+            {pendingSales.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">{pendingSales.length}</span>
+            )}
+          </Button>
+        )}
+        {activeRegisterSession && (
+          <Button
+            variant="ghost" size="sm" className="w-full text-muted-foreground"
+            onClick={() => setRegOpen(true)}
+          >
+            Register: cash movement / close
+          </Button>
+        )}
+      </div>
+    </>
+  );
 
   return (
     <div className="flex flex-col lg:flex-row gap-4 lg:h-full">
@@ -823,193 +1037,80 @@ export default function POSModule() {
         </div>
       </div>
 
-      {/* Right: cart */}
-      <div className="w-full lg:w-96 shrink-0 flex flex-col rounded-xl border bg-card lg:h-full lg:min-h-0">
-        <div className="p-3 border-b flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-semibold text-sm truncate flex items-center gap-1.5">
-              {activeRegisterSession?.registerName ?? 'No register session (offline)'}
-              {boot.storefront && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-navy-100 dark:bg-navy-500/30 text-navy-800 dark:text-navy-100 px-2 py-0.5 text-[10px] font-semibold" title={`Selling for ${boot.storefront.name}`}>
-                  <Store className="h-3 w-3" aria-hidden />{boot.storefront.name}
+      {/* Right: cart — the classic fixed side panel, desktop (lg+) only.
+          Task 69: tablet and phone get the sticky summary bar + bottom sheet
+          below instead. The panel used to sit UNDER every product on small
+          screens, so cashiers had to scroll the whole catalog to reach it
+          (the owner's live report). */}
+      <div className="hidden lg:flex w-96 shrink-0 flex-col rounded-xl border bg-card h-full min-h-0">
+        {renderCartPanel(false)}
+      </div>
+
+      {/* Task 69 — tablet/phone sticky cart bar: while the cashier browses
+          the catalog the cart summary stays pinned within reach at the bottom
+          of the screen. One tap opens the full cart (sheet below); Pay jumps
+          straight to payment. Hidden on desktop (the side panel is there). */}
+      {cart.length > 0 && (
+        <div
+          className="lg:hidden sticky bottom-0 z-30"
+          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="flex items-center gap-2 rounded-xl border bg-card/95 p-2 pl-3 shadow-lg backdrop-blur">
+            <button
+              type="button"
+              onClick={() => setCartSheetOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1 text-left transition-colors hover:bg-muted/60"
+              aria-label={`Open cart — ${cartItemCount} item${cartItemCount === 1 ? '' : 's'}, total ${formatMoney(totals.total)}`}
+            >
+              <span className="relative shrink-0">
+                <ShoppingCart className="h-5 w-5 text-emerald-700" aria-hidden />
+                <span
+                  key={cartItemCount}
+                  className="animate-in zoom-in duration-200 absolute -right-2 -top-2 rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold leading-4 text-white"
+                >
+                  {cartItemCount}
                 </span>
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">Cashier: {user?.name}</p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1 inline" />Offline</Badge2>}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                  {cartItemCount} item{cartItemCount === 1 ? '' : 's'} · tap to open cart
+                </span>
+                <span className="block font-bold leading-tight tabular-nums"><Money minor={totals.total} /></span>
+              </span>
+            </button>
+            {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1" />Offline</Badge2>}
             {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
-          </div>
-        </div>
-        {boot.categoryScope && (
-          <div className="px-3 py-1.5 border-b bg-gold-500/10" title={`Your account is limited to: ${boot.categoryScope.join(', ')}`}>
-            <p className="text-[11px] leading-snug text-gold-800 dark:text-gold-300">
-              <ShieldCheck className="h-3 w-3 inline mr-1 -mt-0.5" />
-              Category access: <span className="font-semibold">{boot.categoryScope.join(', ')}</span>
-            </p>
-          </div>
-        )}
-        {offlineCatalogAt !== null && (
-          <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
-            <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
-              <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
-              Offline catalog{offlineCatalogAt ? ` — snapshot from ${new Date(offlineCatalogAt).toLocaleString()}` : ''}. Cash sales queue and sync when the internet returns; stock levels may be behind.
-            </p>
-          </div>
-        )}
-        {offlineSellingNoRegister && !activeRegisterSession && (
-          <div className="px-3 py-1.5 border-b bg-amber-50 dark:bg-amber-500/10" role="status">
-            <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
-              <CloudOff className="h-3 w-3 inline mr-1 -mt-0.5" aria-hidden />
-              Selling without a register session (offline) — cash sales record against your name and cannot be attached to a register cash-up.
-            </p>
-          </div>
-        )}
-
-        {/* Customer */}
-        <div className="p-3 border-b">
-          {customer ? (
-            <div className="flex items-center justify-between text-sm">
-              <div>
-                <p className="font-medium">{customer.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {customer.phone ?? 'No phone'}
-                  {boot.loyalty.enabled && customer.loyaltyPoints > 0 && <> · {customer.loyaltyPoints} pts</>}
-                  {customer.credit.limit > 0 && (
-                    <> · <span className="font-medium text-amber-700">Credit: {formatMoney(customer.credit.available)} available</span></>
-                  )}
-                </p>
-              </div>
-              <Button variant="ghost" size="icon" onClick={() => { setCustomer(null); setLoyaltyRedeem(0); }} aria-label="Remove customer">
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          ) : (
-            <div className="relative">
-              <UserPlus className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-8" placeholder="Attach customer (name / phone)…" value={custQuery}
-                onChange={(e) => setCustQuery(e.target.value)} aria-label="Attach customer"
-              />
-              {custResults.length > 0 && (
-                <div className="absolute z-20 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-48 overflow-y-auto">
-                  {custResults.map((c) => (
-                    <button key={c.id} className="w-full text-left px-3 py-2 text-sm hover:bg-muted"
-                      onClick={() => { setCustomer(c); setCustQuery(''); setCustResults([]); }}>
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-muted-foreground text-xs"> {c.phone ?? ''} {c.loyaltyPoints ? `· ${c.loyaltyPoints} pts` : ''}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Lines */}
-        <div className="flex-1 overflow-y-auto min-h-[120px] max-h-[40vh] lg:max-h-none lg:min-h-0" style={{ scrollbarWidth: 'thin' }}>
-          {cart.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-sm text-muted-foreground p-6 text-center">
-              Cart is empty. Scan a barcode or tap a product to begin.
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {cart.map((l) => {
-                const promo = promoDiscountFor(boot.promotions, boot.products.find((p) => p.id === l.productId)!, l.qty, l.unitPrice, subtreeMap);
-                const over = l.stock < l.qty;
-                return (
-                  <li key={l.key} className="p-2.5">
-                    <div className="flex justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{l.name}</p>
-                        <p className="text-xs text-muted-foreground">{formatMoney(l.unitPrice)} × {l.qty}
-                          {promo > 0 && <span className="text-emerald-700"> · promo −{formatMoney(promo)}</span>}
-                          {over && <span className="text-amber-600 font-medium"> · exceeds local stock ({l.stock})</span>}
-                        </p>
-                      </div>
-                      <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
-                        {formatMoney(l.unitPrice * l.qty - l.discount - promo)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-1.5">
-                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty - 1)} aria-label="Decrease quantity"><Minus className="h-3 w-3" /></Button>
-                      <Input
-                        className="h-7 w-14 text-center" value={l.qty}
-                        onChange={(e) => setQty(l.key, Math.max(0, parseInt(e.target.value || '0', 10)))}
-                        aria-label={`Quantity for ${l.name}`}
-                      />
-                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setQty(l.key, l.qty + 1)} aria-label="Increase quantity"><Plus className="h-3 w-3" /></Button>
-                      <div className="flex-1" />
-                      {canDiscount && (
-                        <Input
-                          className="h-7 w-20 text-right text-xs" placeholder="Discount"
-                          value={l.discount ? (l.discount / 100).toString() : ''}
-                          onChange={(e) => setDiscount(l.key, parseMoney(e.target.value))}
-                          aria-label={`Discount for ${l.name}`}
-                        />
-                      )}
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-600" onClick={() => setQty(l.key, 0)} aria-label="Remove line"><Trash2 className="h-3.5 w-3.5" /></Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        {/* Totals + actions */}
-        <div className="border-t p-3 space-y-2">
-          <div className="text-sm space-y-1">
-            <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span><Money minor={totals.subtotal} /></span></div>
-            {totals.discount > 0 && <div className="flex justify-between text-emerald-700"><span>Discounts</span><span>−<Money minor={totals.discount} /></span></div>}
-            {totals.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{boot.org.taxInclusive ? 'Tax (included)' : 'Tax'}</span><span><Money minor={totals.tax} /></span></div>}
-            <div className="flex justify-between font-semibold text-base pt-1 border-t"><span>Total</span><span><Money minor={totals.total} /></span></div>
-          </div>
-          {boot.loyalty.enabled && customer && customer.loyaltyPoints >= boot.loyalty.minRedeemPoints && (
-            <div className="flex items-center gap-2 text-sm">
-              <Label className="text-xs whitespace-nowrap">Redeem pts</Label>
-              <Input
-                type="number" min={0} max={customer.loyaltyPoints} value={loyaltyRedeem || ''}
-                onChange={(e) => setLoyaltyRedeem(Math.min(customer.loyaltyPoints, Math.max(0, parseInt(e.target.value || '0', 10))))}
-                className="h-8" aria-label="Loyalty points to redeem"
-              />
-              <span className="text-xs text-muted-foreground whitespace-nowrap">= {formatMoney(loyaltyRedeem * boot.loyalty.pointValueMinor)}</span>
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-2">
-            <Button variant="outline" onClick={() => { setParkOpen(true); loadParked(); }} disabled={cart.length === 0}>Park</Button>
-            <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" onClick={() => setConfirmClear(true)} disabled={cart.length === 0}>Clear</Button>
             <Button
-              className="bg-emerald-600 hover:bg-emerald-700"
-              disabled={cart.length === 0 || submitting}
+              className="shrink-0 bg-emerald-600 hover:bg-emerald-700"
+              disabled={submitting}
               onClick={() => setPayOpen(true)}
             >
               <CreditCard className="h-4 w-4 mr-1" /> Pay
             </Button>
           </div>
-          {gatewayCfg?.configured && online && (
-            <Button
-              variant="outline" size="sm" className="w-full text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
-              onClick={() => { setPendingTrayOpen(true); setPendingLoading(true); void loadPendingSales().finally(() => setPendingLoading(false)); }}
-            >
-              <Radio className="h-3.5 w-3.5 mr-1.5" aria-hidden />
-              Online payments pending
-              {pendingSales.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">{pendingSales.length}</span>
-              )}
-            </Button>
-          )}
-          {activeRegisterSession && (
-            <Button
-              variant="ghost" size="sm" className="w-full text-muted-foreground"
-              onClick={() => setRegOpen(true)}
-            >
-              Register: cash movement / close
-            </Button>
-          )}
         </div>
-      </div>
+      )}
+
+      {/* Task 69 — the same cart panel, in a bottom sheet on tablet/phone.
+          One body (renderCartPanel) serves the desktop panel and this sheet,
+          so both are always identical: header + status banners, customer,
+          lines, totals, Park/Clear/Pay. */}
+      <Sheet open={cartSheetOpen} onOpenChange={setCartSheetOpen}>
+        <SheetContent
+          side="bottom"
+          className="lg:hidden flex h-auto max-h-[88dvh] flex-col gap-0 overflow-y-auto rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)]"
+        >
+          <SheetHeader className="sr-only">
+            <SheetTitle>Cart</SheetTitle>
+            <SheetDescription className="sr-only">
+              {cartItemCount} item{cartItemCount === 1 ? '' : 's'} — review lines, totals and take payment.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col bg-card">
+            {renderCartPanel(true)}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Payment dialog (remounts fresh each time it opens) */}
       {payOpen && (
@@ -1105,7 +1206,7 @@ export default function POSModule() {
         description={`All ${cart.length} line${cart.length === 1 ? '' : 's'} (${formatMoney(totals.subtotal)}) will be removed. This cannot be undone — park the sale instead if you want to keep it.`}
         confirmLabel="Clear cart"
         destructive
-        onConfirm={() => { setCart([]); toast({ title: 'Cart cleared' }); }}
+        onConfirm={() => { setCart([]); setCartSheetOpen(false); toast({ title: 'Cart cleared' }); }}
       />
 
       {/* Resume-over-current-cart confirmation */}

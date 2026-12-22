@@ -9,7 +9,7 @@ import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { useApp, can } from '../app/store';
-import { getQueue, onQueueChange, loadSaleDetail, cacheSaleDetail, syncQueue, loadListSnapshotsByPath, type QueuedSale } from '../app/offline';
+import { getQueue, onQueueChange, loadSaleDetail, cacheSaleDetail, prefetchSaleDetails, syncQueue, loadListSnapshotsByPath, type QueuedSale } from '../app/offline';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
   StatusBadge, formatDate, formatQty, EmptyState, useList, type Column,
@@ -267,7 +267,17 @@ export function SaleDetailDialog({
         setSale(snap.data);
         setCachedAt(snap.cachedAt);
       } else {
-        toast({ title: 'Could not load receipt', description: errorMessage(err), variant: 'destructive' });
+        // Task 69 — the honest offline answer when THIS receipt was never
+        // cached: explains what IS offline-printable instead of a bare
+        // network error (receipts opened online, every sale completed at this
+        // till, and the newest register page are all cached automatically).
+        toast({
+          title: 'Could not load receipt',
+          description: unreachable
+            ? 'You are offline and this receipt has not been cached on this device yet. Receipts opened while online — plus every sale completed at this till and the newest register page — are cached automatically and stay printable through outages.'
+            : errorMessage(err),
+          variant: 'destructive',
+        });
         onOpenChange(false);
       }
     } finally {
@@ -1097,6 +1107,16 @@ export default function SalesModule() {
   // The connection returning flips the useList path back to /api/sales (null →
   // live), which re-fires the load automatically — the official RCP- rows
   // replace the OFFLINE- rows with no manual refresh.
+
+  // Task 69 — receipts proactively become offline-accessible: after an online
+  // register load, the newest page's receipts are quietly fetched and cached
+  // (only the ones not already on this device), so an outage never costs the
+  // till the receipts it is most likely to reprint. Best-effort and silent —
+  // the offline fallback banner still tells the truth about provenance.
+  useEffect(() => {
+    if (!fetchingServer || list.loading || list.items.length === 0) return;
+    void prefetchSaleDetails(list.items.slice(0, 10).map((r) => r.id));
+  }, [fetchingServer, list.loading, list.items]);
 
   // Debounced search
   useEffect(() => {
