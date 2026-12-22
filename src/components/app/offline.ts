@@ -27,6 +27,11 @@ export interface QueuedSale {
   lastError?: string;
   payload: any; // checkout payload
   serverResult?: any;
+  // Task 67 — the receipt as it was rendered AT THE TILL when this sale was
+  // completed offline (same shape as the POS ReceiptData). Lets Sales History
+  // and the Offline & Sync screen show/print the true receipt — with the true
+  // sale time — while the sale is still queued and after it syncs.
+  localReceipt?: any;
 }
 
 function openDB(): Promise<IDBDatabase> {
@@ -58,13 +63,14 @@ export function newClientRef(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export async function enqueueSale(payload: any): Promise<QueuedSale> {
+export async function enqueueSale(payload: any, localReceipt?: any): Promise<QueuedSale> {
   const item: QueuedSale = {
     id: payload.clientRef ?? newClientRef(),
     createdAt: new Date().toISOString(),
     state: 'PENDING_SYNC',
     attempts: 0,
     payload,
+    ...(localReceipt ? { localReceipt } : {}),
   };
   await tx(QUEUE_STORE, 'readwrite', (s) => s.put(item));
   window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
@@ -94,6 +100,9 @@ export async function clearSyncedAndLocalData(): Promise<void> {
   }
   // Task 65 — the POS catalog snapshot is user/org-scoped; it never outlives sign-out.
   await clearPosBootCache();
+  // Task 67 — list snapshots and cached sale receipts are scoped to the signed-in
+  // user's data (the server filtered them); they never outlive sign-out either.
+  await clearSnapshotCaches();
   window.dispatchEvent(new CustomEvent('re-offline-queue-changed'));
 }
 
@@ -149,6 +158,93 @@ function backoffMs(attempts: number): number {
   return base + Math.random() * 1000; // jitter
 }
 
+// ------------------ Task 67 — offline snapshots for read paths ------------------
+// The offline queue covers WRITES. Reads (lists, sale receipts) need their own
+// answer for a till that lost the server: every successful fetch is snapshotted
+// into the same IndexedDB, and when a request can't reach the server the last
+// snapshot is served with its age — an honest "cached" view instead of an
+// empty screen. All keys carry a user-independent prefix and are wiped on
+// logout (the server scoped the data, so it must never cross accounts).
+
+const LIST_SNAPSHOT_PREFIX = 'list:';
+const SALE_DETAIL_PREFIX = 'sale-detail:';
+const SALE_DETAIL_INDEX_KEY = 'sale-detail-index';
+const SALE_DETAIL_CACHE_MAX = 60; // most recent receipts stay printable offline
+
+export async function cacheListSnapshot(key: string, data: unknown): Promise<void> {
+  try {
+    await tx(META_STORE, 'readwrite', (s) => s.put({ data, cachedAt: new Date().toISOString() }, `${LIST_SNAPSHOT_PREFIX}${key}`));
+  } catch {
+    /* snapshot best-effort — a failed cache write must never break a load */
+  }
+}
+
+export async function loadListSnapshot<T = any>(key: string): Promise<{ data: T; cachedAt: string } | null> {
+  try {
+    const snap = await tx<any>(META_STORE, 'readonly', (s) => s.get(`${LIST_SNAPSHOT_PREFIX}${key}`));
+    return snap ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Snapshots of sale receipts recently opened online — offline reprint material. */
+export async function cacheSaleDetail(saleId: string, detail: unknown): Promise<void> {
+  try {
+    const db = await openDB();
+    const t = db.transaction(META_STORE, 'readwrite');
+    const store = t.objectStore(META_STORE);
+    store.put({ data: detail, cachedAt: new Date().toISOString() }, `${SALE_DETAIL_PREFIX}${saleId}`);
+    const idxReq = store.get(SALE_DETAIL_INDEX_KEY);
+    idxReq.onsuccess = () => {
+      const idx: string[] = Array.isArray(idxReq.result) ? idxReq.result : [];
+      const next = [saleId, ...idx.filter((id) => id !== saleId)];
+      while (next.length > SALE_DETAIL_CACHE_MAX) {
+        const evict = next.pop()!;
+        store.delete(`${SALE_DETAIL_PREFIX}${evict}`);
+      }
+      store.put(next, SALE_DETAIL_INDEX_KEY);
+    };
+    await new Promise<void>((resolve, reject) => {
+      t.oncomplete = () => { db.close(); resolve(); };
+      t.onerror = () => { db.close(); reject(t.error); };
+    });
+  } catch {
+    /* best-effort */
+  }
+}
+
+export async function loadSaleDetail<T = any>(saleId: string): Promise<{ data: T; cachedAt: string } | null> {
+  try {
+    const snap = await tx<any>(META_STORE, 'readonly', (s) => s.get(`${SALE_DETAIL_PREFIX}${saleId}`));
+    return snap ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Wipes every Task 67 read snapshot (logout). */
+export async function clearSnapshotCaches(): Promise<void> {
+  try {
+    const db = await openDB();
+    const t = db.transaction(META_STORE, 'readwrite');
+    const store = t.objectStore(META_STORE);
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = store.getAllKeys();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    for (const k of keys) {
+      if (typeof k === 'string' && (k.startsWith(LIST_SNAPSHOT_PREFIX) || k.startsWith(SALE_DETAIL_PREFIX) || k === SALE_DETAIL_INDEX_KEY)) {
+        store.delete(k);
+      }
+    }
+    await new Promise<void>((resolve) => { t.oncomplete = () => { db.close(); resolve(); }; });
+  } catch {
+    /* nothing cached yet */
+  }
+}
+
 let syncing = false;
 let listeners: Array<(queue: QueuedSale[]) => void> = [];
 
@@ -175,11 +271,20 @@ export async function syncQueue(force = false): Promise<{ synced: number; confli
       if (item.nextAttemptAt && item.nextAttemptAt > now) continue;
       await updateQueued({ ...item, state: 'SYNCING' });
       try {
+        // Task 67 — the server must record the moment this sale was MADE, not
+        // the moment the queue drained. New payloads carry soldAt already;
+        // sales queued before that field existed fall back to item.createdAt
+        // (the enqueue time IS the sale time), and the server still guards
+        // against nonsense timestamps.
+        const syncBody = {
+          ...item.payload,
+          soldAt: item.payload?.soldAt ?? item.createdAt,
+        };
         const res = await fetch('/api/pos/checkout?offline=1', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
-          body: JSON.stringify(item.payload),
+          body: JSON.stringify(syncBody),
         });
         const body = await res.json().catch(() => null);
         if (res.ok && body?.ok) {

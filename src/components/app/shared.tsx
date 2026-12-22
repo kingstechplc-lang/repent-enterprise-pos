@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { cacheListSnapshot, loadListSnapshot } from './offline';
 import { Search, Inbox, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowRight } from 'lucide-react';
 
 export { formatMoney };
@@ -352,7 +353,11 @@ export function StatCard({ title, value, sub, icon, tone }: {
   );
 }
 
-/** Generic list hook with search + pagination. */
+/** Generic list hook with search + pagination.
+ * Task 67 — offline reads: every successful fetch is snapshotted into
+ * IndexedDB; when the server is unreachable the last snapshot is served with
+ * its age (offlineAt) instead of collapsing to an empty table. Modules surface
+ * `offlineAt` as an honest "cached" banner. */
 export function useList<T>(path: string | null, params: Record<string, string | number | boolean | null | undefined> = {}, deps: any[] = []) {
   const [items, setItems] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
@@ -361,18 +366,38 @@ export function useList<T>(path: string | null, params: Record<string, string | 
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [offlineAt, setOfflineAt] = useState<string | null>(null);
   const { toast } = useToast();
 
   const load = useCallback(async (p?: number) => {
     if (!path) return;
     setLoading(true);
     setError(null);
+    const query = qs({ ...params, page: p ?? page, pageSize, q });
+    const cacheKey = `${path}${query}`;
     try {
-      const data = await apiGet<any>(`${path}${qs({ ...params, page: p ?? page, pageSize, q })}`);
+      const data = await apiGet<any>(cacheKey);
       setItems(data.items ?? []);
       setTotal(data.total ?? 0);
+      setOfflineAt(null);
+      // Snapshot for the next time this exact query runs offline.
+      cacheListSnapshot(cacheKey, { items: data.items ?? [], total: data.total ?? 0 }).catch(() => {});
     } catch (err) {
-      setError(errorMessage(err));
+      // fetch throws TypeError when the server is unreachable — that is the
+      // offline signature (and the honest fallback below), not a server error.
+      const unreachable = err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+      if (unreachable) {
+        const snap = await loadListSnapshot<{ items: T[]; total: number }>(cacheKey).catch(() => null);
+        if (snap) {
+          setItems(snap.data?.items ?? []);
+          setTotal(snap.data?.total ?? 0);
+          setOfflineAt(snap.cachedAt);
+          return; // loading=false via finally; error stays null — cached data IS the view
+        }
+        setError('You are offline and this list has not been cached on this device yet. It will load the moment the connection returns.');
+      } else {
+        setError(errorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -392,7 +417,7 @@ export function useList<T>(path: string | null, params: Record<string, string | 
   const to = Math.min(page * pageSize, total);
 
   return {
-    items, total, page, pageSize, q, loading, error, totalPages, from, to,
+    items, total, page, pageSize, q, loading, error, offlineAt, totalPages, from, to,
     setPage, setPageSize: setPageSizeFirst, setQ: setQFirst, refresh: () => load(page), reload: load,
     // Convenience spread for <PaginationBar {...list.pagination} /> — full-power
     // bar (numbered pages, jump-to-page, page-size selector, range summary).

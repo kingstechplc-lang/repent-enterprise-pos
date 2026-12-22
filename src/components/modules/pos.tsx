@@ -115,7 +115,7 @@ function taxPortion(amount: number, rateBp: number) {
 }
 
 export default function POSModule() {
-  const { user, activeBranchId, activeStorefrontId, online, activeRegisterSession, setActiveRegisterSession, refreshSession } = useApp();
+  const { user, branches, activeBranchId, activeStorefrontId, online, activeRegisterSession, setActiveRegisterSession, refreshSession } = useApp();
   const { toast } = useToast();
   const [boot, setBoot] = useState<Boot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -136,6 +136,9 @@ export default function POSModule() {
   const [payOpen, setPayOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [receiptQueued, setReceiptQueued] = useState(false);
+  // Task 67 — this receipt was completed OFFLINE: show the pending-sync note
+  // and the provisional OFFLINE- code instead of the central-printing note.
+  const [receiptOffline, setReceiptOffline] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [parkOpen, setParkOpen] = useState(false);
   const [parkedList, setParkedList] = useState<any[]>([]);
@@ -509,6 +512,12 @@ export default function POSModule() {
   ) {
     if (!boot || !branchId) return;
     setSubmitting(true);
+    // Task 67 — the exact moment this sale is completed at the till. Online it
+    // reaches the server within milliseconds; offline it rides the queue and
+    // the server records THIS time (guarded server-side) — receipts, sales
+    // history and reports always show when the sale actually HAPPENED, never
+    // the moment the sync drained the queue.
+    const soldAt = new Date().toISOString();
     const payload = {
       branchId,
       storefrontId: boot.storefront?.id ?? null,
@@ -520,12 +529,14 @@ export default function POSModule() {
       payments,
       loyaltyRedeemPoints: loyaltyRedeem || null,
       credit: credit ?? null,
+      soldAt,
     };
     try {
       if (online) {
         const res = await apiPost<{ replayed: boolean; sale: any; queuedForCentralPrinting?: boolean; credit?: { invoiceNumber: string; amount: number; approverName: string | null } | null }>('/api/pos/checkout', payload);
         setReceipt(res.sale);
         setReceiptQueued(!!res.queuedForCentralPrinting);
+        setReceiptOffline(false);
         // Task 61 — the honest credit feedback at the till: which invoice was
         // raised, for how much, and who approved it (their own record).
         if (res.credit) {
@@ -565,8 +576,66 @@ export default function POSModule() {
           return line ? { ...p, stock: p.stock - line.qty } : p;
         }) } : b);
       } else {
-        await enqueueSale(payload);
-        toast({ title: 'Sale queued offline', description: 'It will sync automatically when connection returns.' });
+        // Task 67 — genuine offline checkout: the customer gets their receipt
+        // NOW, printed with the true sale time. The receipt is built from the
+        // same line math the server will recompute at sync (server-priced
+        // totals, promo + manual discounts, tax), carries a temporary OFFLINE-
+        // code, and is stored with the queue item so Sales History and Offline
+        // & Sync can show/print it before and after sync.
+        const loyaltyRedeemAmount = Math.min(loyaltyRedeem * (boot.loyalty.pointValueMinor ?? 5), totals.total);
+        const receiptLines = cart.map((l, i) => {
+          const product = boot.products.find((p) => p.id === l.productId);
+          const promo = product ? promoDiscountFor(boot.promotions, product, l.qty, l.unitPrice, subtreeMap) : 0;
+          const gross = l.unitPrice * l.qty;
+          const net = gross - l.discount - promo;
+          const tax = boot.org.taxInclusive ? taxPortion(net, l.taxRateBp) : Math.round((net * l.taxRateBp) / 10000);
+          return {
+            id: `l${i}`, productName: l.name, sku: l.sku, qty: l.qty, unitPrice: l.unitPrice,
+            discount: l.discount + promo, lineTotal: boot.org.taxInclusive ? net : net + tax,
+          };
+        });
+        const localReceipt: ReceiptData = {
+          id: `offline:${payload.clientRef}`,
+          code: `OFFLINE-${String(payload.clientRef).slice(0, 8).toUpperCase()}`,
+          createdAt: soldAt,
+          subtotal: totals.subtotal, discountTotal: totals.discount, taxTotal: totals.tax, total: totals.total,
+          paidTotal: payments.reduce((s, p) => s + p.amount, 0) + (loyaltyRedeemAmount > 0 ? loyaltyRedeemAmount : 0),
+          changeDue: Math.max(0, payments.reduce((s, p) => s + (p.tendered ? p.tendered - p.amount : 0), 0)),
+          note: null, pointsEarned: 0,
+          lines: receiptLines,
+          payments: [
+            ...payments.map((p, i) => ({ id: `p${i}`, method: p.method, amount: p.amount, tendered: p.tendered ?? null, reference: p.reference ?? null, status: 'CONFIRMED' })),
+            ...(loyaltyRedeemAmount > 0 ? [{ id: 'pl', method: 'LOYALTY', amount: loyaltyRedeemAmount, tendered: null, reference: null, status: 'CONFIRMED' }] : []),
+          ],
+          branch: { name: branches.find((b) => b.id === branchId)?.name ?? '', address: null, phone: null },
+          storefront: boot.storefront,
+          user: { name: user?.name ?? '' },
+          customer: customer ? { name: customer.name } : null,
+          invoice: null,
+          org: { name: boot.org.name, receiptFooter: boot.org.receiptFooter, taxInclusive: boot.org.taxInclusive },
+        };
+        await enqueueSale(payload, localReceipt);
+        setReceipt(localReceipt);
+        setReceiptQueued(false);
+        setReceiptOffline(true);
+        toast({ title: 'Sale queued offline', description: 'Receipt printed with the true sale time — it syncs automatically when the connection returns.' });
+        // Peripheral auto-actions identical to online sales: printers and cash
+        // drawers are LOCAL hardware — the customer leaves with paper in hand.
+        const dev = loadPrinterConfig();
+        if (dev.autoPrint) {
+          if (dev.method === 'browser') {
+            window.setTimeout(() => printReceipt(), 500);
+          } else {
+            void printReceiptRaw(localReceipt, dev, boot.org.currencySymbol).then((out) => {
+              if (!out.ok) toast({ title: 'Receipt printer', description: out.message, variant: 'destructive' });
+            });
+          }
+        }
+        if (dev.method !== 'browser' && dev.openDrawerOnCash && payments.some((p) => p.method === 'CASH')) {
+          void kickCashDrawer(dev).then((out) => {
+            if (!out.ok) toast({ title: 'Cash drawer', description: out.message, variant: 'destructive' });
+          });
+        }
       }
       setCart([]);
       setCustomer(null);
@@ -980,7 +1049,7 @@ export default function POSModule() {
       />
 
       {/* Receipt dialog */}
-      {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} currencySymbol={boot.org.currencySymbol} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptDialog sale={receipt} queued={receiptQueued} offlinePending={receiptOffline} currencySymbol={boot.org.currencySymbol} onClose={() => { setReceipt(null); setReceiptOffline(false); }} />}
 
       {/* Park dialog */}
       <Dialog open={parkOpen} onOpenChange={setParkOpen}>
@@ -1585,7 +1654,7 @@ function PaymentDialog({
 }
 
 // ======================= Receipt dialog =======================
-function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: ReceiptData; queued?: boolean; currencySymbol?: string; onClose: () => void }) {
+function ReceiptDialog({ sale, queued, offlinePending, currencySymbol, onClose }: { sale: ReceiptData; queued?: boolean; offlinePending?: boolean; currencySymbol?: string; onClose: () => void }) {
   const [pcfg] = usePrinterConfig();
   const [printing, setPrinting] = useState(false);
   const { toast } = useToast();
@@ -1618,6 +1687,14 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             <p className="mt-0.5 text-gold-800/90">The main shop can print it (with the other shops&rsquo; receipts) from the Receipt Print Center — or print it here if a printer is connected.</p>
           </div>
         )}
+        {/* Task 67 — offline sales complete WITH a receipt at the till; this is
+            the honest note that the official RCP- code arrives at sync. */}
+        {offlinePending && (
+          <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+            <p className="font-semibold flex items-center gap-1.5"><CloudOff className="h-3.5 w-3.5" /> Offline sale — saved on this till with the exact sale time</p>
+            <p className="mt-0.5 text-amber-800/90">It syncs automatically when the connection returns. The official receipt number (RCP-…) then replaces the temporary {sale.code} — the date and time on this receipt are the true moment of sale.</p>
+          </div>
+        )}
         {/* maxWidth follows the terminal's configured paper width (Settings → Devices). */}
         <div id="receipt-print" className="receipt-print text-xs font-mono bg-white text-slate-900 border rounded-lg p-4 mx-auto" style={{ maxWidth: `${pcfg.paper}mm` }}>
           <div className="text-center">
@@ -1627,6 +1704,7 @@ function ReceiptDialog({ sale, queued, currencySymbol, onClose }: { sale: Receip
             {sale.branch.address && <p>{sale.branch.address}</p>}
             {sale.branch.phone && <p>Tel: {sale.branch.phone}</p>}
             <p>Receipt: {sale.code}</p>
+            {offlinePending && <p className="font-semibold">OFFLINE SALE — sync pending</p>}
             <p>{new Date(sale.createdAt).toLocaleString('en-GB')}</p>
             <p>Cashier: {sale.user.name}</p>
             <p>Customer: {sale.customer?.name ?? 'Walk-in'}</p>

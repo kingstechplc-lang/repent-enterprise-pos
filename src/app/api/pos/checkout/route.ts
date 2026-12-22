@@ -37,6 +37,11 @@ const schema = z.object({
   })).min(1, 'At least one payment is required'),
   loyaltyRedeemPoints: z.number().int().min(0).nullish(),
   note: z.string().max(500).nullish(),
+  // Task 67 — the moment this sale was actually completed AT THE TILL (ISO 8601).
+  // Offline sales sync minutes or hours after the customer walked away; the
+  // receipt, sales history and reports must show the TRUE sale time, not the
+  // moment the sync happened. Sanitized below (future-drift / stale guards).
+  soldAt: z.string().refine((v) => !Number.isNaN(new Date(v).getTime()), 'Invalid sale timestamp').nullish(),
   // Task 61 — purchase credits (physical shops): required whenever a payment
   // row carries method CREDIT. The APPROVER is an admin (wholesale.credit.manage
   // or super admin) who unlocks this specific credit sale with their own
@@ -90,6 +95,23 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
   }
 
   const offline = !!ctx.searchParams.get('offline');
+
+  // ---- Task 67 — true sale time ----
+  // soldAt is captured the instant the cashier completes the sale (even while
+  // offline). It becomes the sale's permanent createdAt — the timestamp every
+  // receipt, list and report reads — unless it fails the sanity guards: garbage
+  // input, a clock more than 5 minutes ahead of the server, or a timestamp
+  // older than 45 days (beyond any honest outage). Failing guards fall back to
+  // the server's now, exactly the pre-Task-67 behaviour.
+  const soldAt = (() => {
+    if (!input.soldAt) return null;
+    const t = new Date(input.soldAt);
+    if (Number.isNaN(t.getTime())) return null;
+    const skew = t.getTime() - Date.now();
+    if (skew > 5 * 60_000) return null; // >5 min in the future — client clock drift; don't trust it
+    if (skew < -45 * 86_400_000) return null; // >45 days old — stale beyond any honest offline period
+    return t;
+  })();
 
   const result = await db.$transaction(async (tx) => {
     const org = await tx.organization.findUnique({ where: { id: orgId } });
@@ -376,6 +398,10 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
     const sale = await tx.sale.create({
       data: {
         orgId, branchId, storefrontId: sf?.id ?? null, registerSessionId, userId, code,
+        // Task 67 — the receipt reads the moment the sale was MADE, not the
+        // moment the offline queue drained. Safe: guards above, server-priced
+        // amounts, idempotent clientRef — only the timestamp is client-declared.
+        createdAt: soldAt ?? undefined,
         customerId: customer?.id ?? null,
         channel: 'RETAIL',
         status: 'COMPLETED',

@@ -3,12 +3,13 @@
 // full receipt detail dialog, printable receipts, and the return processing
 // dialog (shared with the Returns module).
 // Developed and Powered by KINGSTECH PLC.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { useApp, can } from '../app/store';
+import { getQueue, onQueueChange, loadSaleDetail, cacheSaleDetail, syncQueue, type QueuedSale } from '../app/offline';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
   StatusBadge, formatDate, formatQty, EmptyState, useList, type Column,
@@ -25,7 +26,7 @@ import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
   Receipt, Printer, Undo2, Loader2, CalendarRange, Store, User, CreditCard, Wallet,
-  CheckCircle2, CalendarClock, Users, Ban, Clock3, ShoppingBag,
+  CheckCircle2, CalendarClock, Users, Ban, Clock3, ShoppingBag, CloudOff, RefreshCw,
 } from 'lucide-react';
 
 // ============================== Types =====================================
@@ -43,6 +44,10 @@ type SaleRow = {
   total: number;
   paymentSummary: string;
   itemCount: number;
+  // Task 67 — set on rows built from this till's offline queue (not on the
+  // server list): the sale is not on the server yet, so its detail dialog is
+  // the local receipt and its badge is the pending-sync state.
+  offlineState?: 'PENDING' | 'CONFLICT' | 'REJECTED';
 };
 
 export type SaleLineDetail = {
@@ -240,15 +245,31 @@ export function SaleDetailDialog({
   const [sale, setSale] = useState<SaleDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  // Task 67 — set while this receipt is shown from the offline snapshot (the
+  // server was unreachable): the receipt stays readable AND printable at the till.
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!saleId) return;
     setLoading(true);
     try {
-      setSale(await apiGet<SaleDetail>(`/api/sales/${saleId}`));
+      const data = await apiGet<SaleDetail>(`/api/sales/${saleId}`);
+      setSale(data);
+      setCachedAt(null);
+      // Task 67 — snapshot this receipt so it survives the next outage.
+      cacheSaleDetail(saleId, data).catch(() => {});
     } catch (err) {
-      toast({ title: 'Could not load receipt', description: errorMessage(err), variant: 'destructive' });
-      onOpenChange(false);
+      // Task 67 — offline: serve this receipt's last snapshot (from when it was
+      // opened online) instead of closing the dialog on the cashier.
+      const unreachable = err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+      const snap = unreachable ? await loadSaleDetail<SaleDetail>(saleId).catch(() => null) : null;
+      if (snap) {
+        setSale(snap.data);
+        setCachedAt(snap.cachedAt);
+      } else {
+        toast({ title: 'Could not load receipt', description: errorMessage(err), variant: 'destructive' });
+        onOpenChange(false);
+      }
     } finally {
       setLoading(false);
     }
@@ -273,6 +294,14 @@ export function SaleDetailDialog({
             icon={<Receipt className="h-5 w-5" />}
           />
           <PrintStyles />
+
+          {/* Task 67 — honest marker while this receipt comes from the offline snapshot */}
+          {cachedAt && (
+            <div className="flex items-center gap-1.5 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+              <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              Offline — showing this receipt as last seen {new Date(cachedAt).toLocaleString('en-GB')}. Printing works from this till; refunds wait for the connection.
+            </div>
+          )}
 
           <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 md:grid md:grid-cols-[1.2fr_1fr]" style={{ scrollbarWidth: 'thin' }}>
             {loading && !sale ? (
@@ -468,6 +497,148 @@ export function SaleDetailDialog({
         }}
       />
     </>
+  );
+}
+
+// ============================== Offline (queued) sale detail =================
+// Task 67 — a sale completed offline, still waiting to sync. Rendered from the
+// LOCAL receipt captured at the till (same numbers the server will recompute
+// at sync, with the TRUE sale time) — full detail and printing work offline.
+
+function OfflineSaleDetailDialog({ item, open, onOpenChange }: {
+  item: QueuedSale | null;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const { org } = useApp();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const r = item?.localReceipt;
+  const state = item?.state ?? 'PENDING_SYNC';
+
+  async function onSyncNow() {
+    setBusy(true);
+    try {
+      const res = await syncQueue(true);
+      if (res.synced > 0) {
+        toast({ title: `Synced ${res.synced} sale${res.synced === 1 ? '' : 's'}`, description: 'The official receipt number is now on the server — refresh the list to see it.' });
+      } else if (res.failed > 0) {
+        toast({ title: 'Still not synced', description: 'The connection or the server is not ready — it will retry automatically.', variant: 'destructive' });
+      } else {
+        toast({ title: 'Nothing to sync', description: 'The queue is already clear.' });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const stateNote = state === 'CONFLICT'
+    ? { tone: 'rose' as const, title: 'Sync conflict — manager review needed', body: 'The server recorded a conflict for this sale. A manager resolves it in Offline & Sync.' }
+    : state === 'REJECTED'
+      ? { tone: 'rose' as const, title: 'The server refused this sale', body: 'It needs correction in Offline & Sync before it can be recorded.' }
+      : state === 'SYNCING'
+        ? { tone: 'amber' as const, title: 'Syncing…', body: 'This sale is being sent to the server right now.' }
+        : { tone: 'amber' as const, title: 'Waiting to sync', body: 'Saved on this till with the exact sale time. It reaches the server automatically when the connection returns.' };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent aria-describedby={undefined} className="flex max-h-[92vh] w-full sm:max-w-md flex-col overflow-hidden p-0 gap-0 [&_[data-slot=dialog-close]]:text-white/80 [&_[data-slot=dialog-close]]:hover:text-white">
+        <GradientHeader
+          title={`Offline sale ${r?.code ?? ''}`}
+          description={r ? `${r.storefront?.name ?? r.branch.name} · ${formatDate(r.createdAt)} · true sale time` : undefined}
+          icon={<CloudOff className="h-5 w-5" />}
+          tone="gold"
+        />
+        <PrintStyles />
+
+        <div className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-4 sm:px-5" style={{ scrollbarWidth: 'thin' }}>
+          <div className={`mb-3 rounded-lg border px-3 py-2.5 text-xs ${stateNote.tone === 'rose' ? 'border-rose-300 bg-rose-50 text-rose-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+            <p className="font-semibold">{stateNote.title}</p>
+            <p className="mt-0.5 opacity-90">{stateNote.body}</p>
+            {item?.lastError && <p className="mt-1 opacity-80">Last error: {item.lastError}</p>}
+          </div>
+
+          {!r ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CloudOff className="h-10 w-10 text-muted-foreground/50 mb-3" aria-hidden />
+              <p className="font-medium">Offline sale from an older session</p>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                This sale was queued before offline receipts were captured on this till. Its full details appear here once it syncs — the amount and time are already recorded safely in the queue.
+              </p>
+            </div>
+          ) : (
+            <div id="receipt-print" className="receipt-print mx-auto rounded-lg border bg-white p-5 text-sm shadow-sm">
+              <div className="text-center">
+                <Image src="/brand/logo-emblem-192.png" alt="Repent Enterprise" width={192} height={110} className="mx-auto mb-2 h-14 w-auto" />
+                <p className="text-sm font-bold uppercase tracking-widest">{org?.name ?? r.org?.name ?? 'Repent Enterprise'}</p>
+                {r.storefront && <p className="text-xs text-muted-foreground mt-0.5">{r.storefront.name}</p>}
+                <p className="text-xs text-muted-foreground">{r.branch.name}</p>
+              </div>
+              <Separator className="my-3" />
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Receipt</span><span className="font-semibold">{r.code}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Date</span><span className="font-medium">{formatDate(r.createdAt)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Cashier</span><span className="font-medium">{r.user?.name ?? '—'}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Customer</span><span className="font-medium">{r.customer?.name ?? 'Walk-in'}</span></div>
+              </div>
+              <Separator className="my-3" />
+              <table className="w-full text-xs">
+                <tbody>
+                  {(r.lines ?? []).map((l: any) => (
+                    <tr key={l.id} className="border-b last:border-0 align-top">
+                      <td className="py-1.5">
+                        <p className="font-medium">{l.productName}</p>
+                        <p className="text-muted-foreground">{l.sku}</p>
+                      </td>
+                      <td className="py-1.5 text-center tabular-nums">{l.qty}</td>
+                      <td className="py-1.5 text-right tabular-nums"><Money minor={l.unitPrice} /></td>
+                      <td className="py-1.5 text-right tabular-nums font-medium"><Money minor={l.lineTotal} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="my-3 border-t border-dashed" />
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums"><Money minor={r.subtotal} /></span></div>
+                {r.discountTotal > 0 && <div className="flex justify-between text-rose-700"><span>Discounts</span><span className="tabular-nums">−<Money minor={r.discountTotal} /></span></div>}
+                {r.taxTotal > 0 && <div className="flex justify-between"><span className="text-muted-foreground">{r.org?.taxInclusive ? 'Tax (incl.)' : 'Tax'}</span><span className="tabular-nums"><Money minor={r.taxTotal} /></span></div>}
+                <div className="flex justify-between pt-1 text-sm font-bold"><span>TOTAL</span><span className="tabular-nums"><Money minor={r.total} /></span></div>
+                {(r.payments ?? []).map((p: any) => (
+                  <div key={p.id} className="flex justify-between">
+                    <span className="text-muted-foreground">{p.method === 'CASH' && p.tendered != null && p.tendered > p.amount ? 'Cash tendered' : p.method === 'MOMO' ? 'Mobile money' : p.method === 'CARD' ? 'Card' : p.method === 'LOYALTY' ? 'Loyalty points' : p.method}</span>
+                    <span className="tabular-nums font-medium"><Money minor={p.method === 'CASH' && p.tendered != null && p.tendered > p.amount ? p.tendered : p.amount} /></span>
+                  </div>
+                ))}
+                {r.changeDue > 0 && <div className="flex justify-between pt-0.5 text-sm font-semibold"><span>CHANGE</span><span className="tabular-nums"><Money minor={r.changeDue} /></span></div>}
+              </div>
+              <div className="my-3 border-t border-dashed" />
+              <p className="text-center text-[10px] font-semibold uppercase tracking-wide">Offline sale — official receipt number is assigned when it syncs</p>
+              <p className="mt-1 text-center text-xs italic text-muted-foreground">Thank you for shopping with us!</p>
+              {customFooterLines(org?.receiptFooter ?? r.org?.receiptFooter).map((l) => (
+                <p key={l} className="text-center text-[10px] text-muted-foreground">{l}</p>
+              ))}
+              <p className="mt-1 text-center text-[10px] font-medium text-muted-foreground">{BRAND_CREDIT}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="shrink-0 border-t bg-muted/60 px-5 sm:px-6 py-4">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+            {r && (
+              <Button variant="outline" onClick={printReceipt}>
+                <Printer className="h-4 w-4" /> Print
+              </Button>
+            )}
+            {(state === 'PENDING_SYNC' || state === 'SYNCING') && (
+              <Button className="bg-gold-600 hover:bg-gold-700 text-gold-950" disabled={busy} onClick={() => { void onSyncNow(); }}>
+                {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}Sync now
+              </Button>
+            )}
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -756,7 +927,7 @@ export function ReturnFormDialog({
 // ============================== Sales history module ========================
 
 export default function SalesModule() {
-  const { user, branches, storefronts, activeStorefrontId } = useApp();
+  const { user, branches, storefronts, activeStorefrontId, online } = useApp();
   const multiBranch = !user?.branchId && branches.length > 1;
   const [search, setSearch] = useState('');
   const [branchId, setBranchId] = useState('');
@@ -765,6 +936,9 @@ export default function SalesModule() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Task 67 — the offline sale whose local receipt dialog is open (queue item,
+  // not a server sale — its id in the table is `offline:<clientRef>`).
+  const [offlineDetail, setOfflineDetail] = useState<QueuedSale | null>(null);
   // Shop context from the header selector (shop-bound users are forced server-side).
   const shopFilter = !user?.storefrontId && activeStorefrontId ? activeStorefrontId : undefined;
   const activeShop = storefronts.find((s) => s.id === ((user?.storefrontId ?? activeStorefrontId) || ''));
@@ -777,6 +951,45 @@ export default function SalesModule() {
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   });
+
+  // Task 67 — this till's offline queue: sales made offline that have not
+  // reached the server yet. They sit at the TOP of the register with a
+  // pending badge (their createdAt IS the true sale time), keep their full
+  // local receipt, and drop out of the list the moment they sync.
+  const [queue, setQueue] = useState<QueuedSale[]>([]);
+  useEffect(() => {
+    let alive = true;
+    getQueue().then((q) => { if (alive) setQueue(q); }).catch(() => {});
+    const off = onQueueChange((q) => { if (alive) setQueue(q); });
+    return () => { alive = false; off(); };
+  }, []);
+  const pendingOffline = useMemo(
+    () => queue.filter((q) => q.state === 'PENDING_SYNC' || q.state === 'SYNCING' || q.state === 'CONFLICT' || q.state === 'REJECTED'),
+    [queue],
+  );
+  const offlineRows = useMemo<SaleRow[]>(() => pendingOffline.map((q) => ({
+    id: `offline:${q.id}`,
+    code: q.localReceipt?.code ?? `OFFLINE-${String(q.id).slice(0, 8).toUpperCase()}`,
+    createdAt: q.createdAt, // the moment the cashier completed the sale
+    branchName: q.localReceipt?.branch?.name ?? branches.find((b) => b.id === (q.payload?.branchId ?? ''))?.name ?? 'This till',
+    storefrontName: q.localReceipt?.storefront?.name ?? null,
+    cashierName: q.localReceipt?.user?.name ?? user?.name ?? '—',
+    customerName: q.localReceipt?.customer?.name ?? null,
+    channel: 'RETAIL',
+    status: 'OFFLINE',
+    total: q.localReceipt?.total ?? (q.payload?.payments ?? []).reduce((s: number, p: any) => s + (p?.amount ?? 0), 0),
+    paymentSummary: (q.localReceipt?.payments ?? q.payload?.payments ?? []).map((p: any) => (p?.method === 'CASH' ? 'Cash' : p?.method ?? '?')).join('+') || '—',
+    itemCount: q.localReceipt?.lines?.length ?? q.payload?.lines?.length ?? 0,
+    offlineState: q.state === 'CONFLICT' ? 'CONFLICT' : q.state === 'REJECTED' ? 'REJECTED' : 'PENDING',
+  })), [pendingOffline, branches, user]);
+
+  // The connection returning means queued sales just drained to the server —
+  // pull the fresh list so they appear with their official receipt numbers.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (!wasOnline.current && online) list.refresh();
+    wasOnline.current = online;
+  }, [online]);
 
   // Debounced search
   useEffect(() => {
@@ -804,7 +1017,15 @@ export default function SalesModule() {
     { key: 'cashier', header: 'Cashier', className: 'hidden lg:table-cell', render: (r) => <span className="text-sm">{r.cashierName}</span> },
     { key: 'items', header: 'Items', className: 'text-center', render: (r) => <span className="tabular-nums text-sm">{formatQty(r.itemCount)}</span> },
     { key: 'paymentSummary', header: 'Paid via', className: 'hidden sm:table-cell', render: (r) => <Badge2 tone="sky">{r.paymentSummary}</Badge2> },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: 'status', header: 'Status',
+      render: (r) => r.offlineState ? (
+        <Badge2 tone={r.offlineState === 'PENDING' ? 'amber' : 'rose'}>
+          <CloudOff className="mr-1 h-3 w-3" aria-hidden />
+          {r.offlineState === 'PENDING' ? 'Offline — pending sync' : r.offlineState === 'CONFLICT' ? 'Sync conflict' : 'Sync rejected'}
+        </Badge2>
+      ) : <StatusBadge status={r.status} />,
+    },
     { key: 'total', header: 'Total', className: 'text-right', render: (r) => <span className="font-semibold tabular-nums"><Money minor={r.total} /></span> },
   ];
 
@@ -815,7 +1036,7 @@ export default function SalesModule() {
         description={activeShop
           ? `Every receipt from ${activeShop.name} — other shops' sales stay private to their own cashiers.`
           : 'Every receipt across your branches, with returns and refunds.'}
-        actions={<Badge2 tone="slate"><Receipt className="h-3.5 w-3.5 mr-1" />{list.total} receipt{list.total === 1 ? '' : 's'}</Badge2>}
+        actions={<Badge2 tone="slate"><Receipt className="h-3.5 w-3.5 mr-1" />{list.total + offlineRows.length} receipt{list.total + offlineRows.length === 1 ? '' : 's'}</Badge2>}
       />
 
       <Card className="mb-4">
@@ -876,11 +1097,45 @@ export default function SalesModule() {
         </CardContent>
       </Card>
 
+      {/* Task 67 — offline status: cached server list + this till's queued sales.
+          The banner is honest about WHAT is shown and WHERE new sales go. */}
+      {(!online || list.offlineAt || offlineRows.length > 0) && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <div>
+            <p className="font-medium">
+              {!online || list.offlineAt
+                ? `Offline — ${list.offlineAt ? `showing sales as cached ${new Date(list.offlineAt).toLocaleString('en-GB')}` : 'you are offline'}`
+                : 'Offline sales waiting to sync'}
+            </p>
+            <p className="mt-0.5 text-xs text-amber-800/90">
+              {offlineRows.length > 0
+                ? `${offlineRows.length} sale${offlineRows.length === 1 ? '' : 's'} completed offline on this till ${offlineRows.length === 1 ? 'is' : 'are'} listed first with the true sale time — full receipts print now; the official RCP- number arrives when they sync.`
+                : !online || list.offlineAt
+                  ? 'This till\u2019s last cached receipts are shown. New offline sales appear at the top and sync automatically when the connection returns.'
+                  : ''}
+            </p>
+          </div>
+        </div>
+      )}
+      {list.error && (
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+          {list.error}
+        </div>
+      )}
+
       <DataTable
         columns={columns}
-        rows={list.items} disablePagination pagination={list.pagination}
+        rows={[...offlineRows, ...list.items]} disablePagination pagination={list.pagination}
         loading={list.loading}
-        onRowClick={(r) => setDetailId(r.id)}
+        onRowClick={(r) => {
+          if (r.id.startsWith('offline:')) {
+            const qid = r.id.slice('offline:'.length);
+            setOfflineDetail(queue.find((q) => q.id === qid) ?? null);
+          } else {
+            setDetailId(r.id);
+          }
+        }}
         empty={<EmptyState title="No sales found" description="No receipts match these filters yet. Sales appear here the moment they are completed at the POS." />}
       />
 
@@ -889,6 +1144,13 @@ export default function SalesModule() {
         open={!!detailId}
         onOpenChange={(o) => { if (!o) setDetailId(null); }}
         onChanged={list.refresh}
+      />
+
+      {/* Task 67 — local receipt for a sale still waiting to sync */}
+      <OfflineSaleDetailDialog
+        item={offlineDetail}
+        open={!!offlineDetail}
+        onOpenChange={(o) => { if (!o) setOfflineDetail(null); }}
       />
     </div>
   );
