@@ -77,7 +77,17 @@ These limits apply to **Layer 1** (the browser queue). They are deliberately rev
 - Only cash sales queue offline — by design, since card/MoMo need online verification and no payment gateway is configured in this deployment. *(On a Layer 2 local install this limit does not apply: the browser can always reach its local server, so non-cash payments record exactly as they do at head office.)*
 - Product/pricing catalogues are loaded when online; the offline till sells from its last bootstrap, and the server re-prices every line at sync time. *(A Layer 2 local install holds the full replicated catalogue in its own database — as fresh as the last sync cycle, typically 20 seconds.)*
 - The queue is per-device (per browser profile). A shared till shares one queue; logout clears finished items.
-- Offline sales do not print server receipt codes until synced (the queue shows the client UUID meanwhile). *(On a Layer 2 local install receipts print immediately with the branch tag, e.g. `RCP-TEMA-000123` — the sale is posted to the local server, which is reachable regardless of internet.)*
+- Offline sales print a receipt AT THE TILL immediately (Task 67) with a temporary `OFFLINE-` code; the official `RCP-` code is assigned when the sale syncs and the receipt is re-printable from Sales History with the same date and time.
+- **The time on an offline receipt is the TRUE sale time, never the sync time (Task 67).** The till stamps every checkout with `soldAt` — the instant the cashier completes the sale — and the server records it as the sale's permanent `createdAt` (guarded: garbage, a clock > 5 min ahead, or a timestamp older than 45 days falls back to server time). Receipts, Sales History, reports and dashboards all read that one timestamp. Sales queued before Task 67 inherit the queue's enqueue time, which is also the sale moment.
+
+## 6b. Offline reads — Sales History without a server (Task 67)
+
+The offline queue always covered WRITES. Task 67 added the read path for the receipt register:
+
+- Every successful list fetch (any module using the shared `useList` hook) is snapshotted into IndexedDB per exact query; when the server is unreachable the last snapshot is served with its age on an honest amber banner — "Offline — showing sales as cached …" — instead of an empty table.
+- Sales completed offline on this till sit at the TOP of the register with an "Offline — pending sync" badge and their true sale time; opening one renders the full local receipt captured at the till (printable, with a Sync now action). Synced sales move under the official `RCP-` code automatically when the queue drains.
+- Sale receipts opened online are snapshotted (60 most recent) — offline, they open and print with an "as last seen" marker.
+- All read-path snapshots are user-scoped and wiped at sign-out together with the synced queue items and the POS catalog snapshot (PENDING sales always survive — a till never discards a sale waiting to sync).
 
 ## 7. Layer 2 — server-to-server replication (branch laptops)
 
