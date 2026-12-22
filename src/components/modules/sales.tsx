@@ -956,11 +956,27 @@ export default function SalesModule() {
   // reached the server yet. They sit at the TOP of the register with a
   // pending badge (their createdAt IS the true sale time), keep their full
   // local receipt, and drop out of the list the moment they sync.
+  // When an item drains to SYNCHRONIZED the list refreshes again — the 'online'
+  // event fires the sync POST and the first refresh at the SAME instant, so the
+  // first GET can land before the sale commits (live-caught: the official row
+  // appeared only after a reload). The queue event is the drain's completion
+  // signal — it re-pulls the list so the official RCP- row replaces the
+  // OFFLINE- row without any manual action.
   const [queue, setQueue] = useState<QueuedSale[]>([]);
+  const refreshRef = useRef(list.refresh);
+  refreshRef.current = list.refresh;
+  const prevSynced = useRef<number | null>(null);
   useEffect(() => {
     let alive = true;
-    getQueue().then((q) => { if (alive) setQueue(q); }).catch(() => {});
-    const off = onQueueChange((q) => { if (alive) setQueue(q); });
+    const apply = (q: QueuedSale[]) => {
+      if (!alive) return;
+      setQueue(q);
+      const synced = q.filter((x) => x.state === 'SYNCHRONIZED').length;
+      if (prevSynced.current !== null && synced > prevSynced.current) refreshRef.current();
+      prevSynced.current = synced;
+    };
+    getQueue().then(apply).catch(() => {});
+    const off = onQueueChange(apply);
     return () => { alive = false; off(); };
   }, []);
   const pendingOffline = useMemo(
