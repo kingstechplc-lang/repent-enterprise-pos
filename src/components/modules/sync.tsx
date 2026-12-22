@@ -5,14 +5,16 @@
 // laptop status on local installs; infrastructure + branch devices on the
 // cloud hub). Explains the offline policy in plain language.
 // Developed and Powered by KINGSTECH PLC.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, qs } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import {
   PageHeader, Loading, EmptyState, formatDate, Badge2, PaginationBar, StatCard, DataTable, type Column,
+  SearchInput, Money,
 } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormDialog, Field, ConfirmDialog } from '../app/shared';
@@ -23,7 +25,7 @@ import { getQueue, onQueueChange, syncQueue, updateQueued, acknowledgeQueued, ty
 import { listOfflineTickets, removeOfflineTicket, OFFLINE_TICKET_MAX_AGE_MS, type TicketSummary } from '@/lib/offline-auth';
 import {
   CloudOff, RefreshCw, RotateCcw, CheckCheck, AlertTriangle, Info, CloudCog, Plus, Power, Trash2,
-  Copy, KeyRound, Server, Smartphone, ArrowUpFromLine, UserCircle2, ShieldCheck,
+  Copy, KeyRound, Server, Smartphone, ArrowUpFromLine, UserCircle2, ShieldCheck, X,
 } from 'lucide-react';
 
 type ConflictRow = {
@@ -85,10 +87,20 @@ export default function SyncModule() {
 
   const [queue, setQueue] = useState<QueuedSale[]>([]);
   const [syncing, setSyncing] = useState(false);
+  // Task 68 — queue explorer filters. The queue lives in IndexedDB on THIS
+  // device, so search, state and date filters are pure client-side facts —
+  // they keep working through outages, exactly when the queue matters most.
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueState, setQueueState] = useState('ALL');
+  const [queueFrom, setQueueFrom] = useState('');
+  const [queueTo, setQueueTo] = useState('');
 
   const [conflicts, setConflicts] = useState<ConflictRow[]>([]);
   const [conflictTotal, setConflictTotal] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  // Task 68 — the server conflict register gets the same exploring affordance;
+  // the API already filters by status server-side, so this is a real query.
+  const [conflictStatus, setConflictStatus] = useState('ALL');
   const [conflictPage, setConflictPage] = useState(1);
   const [conflictPageSize, setConflictPageSize] = useState(10);
   const [conflictsLoading, setConflictsLoading] = useState(true);
@@ -102,7 +114,7 @@ export default function SyncModule() {
   const loadConflicts = useCallback(async (p = 1) => {
     setConflictsLoading(true);
     try {
-      const d = await apiGet<{ items: ConflictRow[]; total: number; pendingCount: number }>(`/api/sync/conflicts${qs({ page: p, pageSize: conflictPageSize })}`);
+      const d = await apiGet<{ items: ConflictRow[]; total: number; pendingCount: number }>(`/api/sync/conflicts${qs({ page: p, pageSize: conflictPageSize, status: conflictStatus === 'ALL' ? undefined : conflictStatus })}`);
       setConflicts(d.items ?? []);
       setConflictTotal(d.total ?? 0);
       setPendingCount(d.pendingCount ?? 0);
@@ -111,10 +123,41 @@ export default function SyncModule() {
     } finally {
       setConflictsLoading(false);
     }
-  }, [conflictPageSize]);
+  }, [conflictPageSize, conflictStatus]);
   useEffect(() => { void loadConflicts(conflictPage); }, [loadConflicts, conflictPage]);
 
   const summary = queueSummary(queue);
+
+  // Task 68 — the queue explorer predicate: search across every identity the
+  // sale carries (client ref, OFFLINE- code, official RCP- code after sync,
+  // customer, cashier, branch, shop, last error), plus state and created-date
+  // range. All client-side — the queue is device data.
+  const filteredQueue = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    const fromTs = queueFrom ? new Date(`${queueFrom}T00:00:00`).getTime() : null;
+    const toTs = queueTo ? new Date(`${queueTo}T23:59:59.999`).getTime() : null;
+    return queue.filter((it) => {
+      if (queueState !== 'ALL' && it.state !== queueState) return false;
+      const ts = new Date(it.createdAt).getTime();
+      if (fromTs != null && ts < fromTs) return false;
+      if (toTs != null && ts > toTs) return false;
+      if (q) {
+        const lr = it.localReceipt as any;
+        const sr = it.serverResult as any;
+        const hay = [
+          it.id, it.payload?.clientRef,
+          lr?.code, lr?.customer?.name, lr?.user?.name, lr?.branch?.name, lr?.storefront?.name,
+          sr?.code, sr?.customer?.name,
+          it.lastError,
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [queue, queueSearch, queueState, queueFrom, queueTo]);
+  const queueFiltersActive = queueSearch.trim() !== '' || queueState !== 'ALL' || queueFrom !== '' || queueTo !== '';
+  const clearQueueFilters = () => { setQueueSearch(''); setQueueState('ALL'); setQueueFrom(''); setQueueTo(''); };
+
   const totalPages = Math.max(1, Math.ceil(conflictTotal / conflictPageSize));
 
   const syncNow = async () => {
@@ -192,17 +235,70 @@ export default function SyncModule() {
             <StatCard title="Server conflicts" value={pendingCount} icon={<CloudOff className="h-5 w-5" />} tone={pendingCount > 0 ? 'rose' : 'navy'} />
           </div>
 
+          {/* Task 68 — queue explorer: search across every identity a queued
+              sale carries, filter by state (with live counts) and by the day it
+              was created. All on-device — the queue keeps working offline. */}
+          <Card className="mb-4">
+            <CardContent className="p-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+              <div className="xl:col-span-2">
+                <Label htmlFor="queue-search">Search queue</Label>
+                <div className="mt-1.5">
+                  <SearchInput value={queueSearch} onChange={setQueueSearch} placeholder="Receipt, client ref, customer, cashier…" />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="queue-state">State</Label>
+                <Select value={queueState} onValueChange={setQueueState}>
+                  <SelectTrigger id="queue-state" className="mt-1.5 bg-background w-full" aria-label="Queue state filter"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All states ({queue.length})</SelectItem>
+                    <SelectItem value="PENDING_SYNC">Pending sync ({summary.counts.PENDING_SYNC ?? 0})</SelectItem>
+                    <SelectItem value="SYNCING">Syncing ({summary.counts.SYNCING ?? 0})</SelectItem>
+                    <SelectItem value="SYNCHRONIZED">Synced ({summary.counts.SYNCHRONIZED ?? 0})</SelectItem>
+                    <SelectItem value="CONFLICT">Conflict ({summary.counts.CONFLICT ?? 0})</SelectItem>
+                    <SelectItem value="REJECTED">Rejected ({summary.counts.REJECTED ?? 0})</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="queue-dates">Date range</Label>
+                <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                  <Input id="queue-dates" type="date" className="bg-background" value={queueFrom} max={queueTo || undefined}
+                    onChange={(e) => setQueueFrom(e.target.value)} aria-label="Queue from date" />
+                  <span className="text-muted-foreground text-sm">→</span>
+                  <Input type="date" className="bg-background" value={queueTo} min={queueFrom || undefined}
+                    onChange={(e) => setQueueTo(e.target.value)} aria-label="Queue to date" />
+                </div>
+              </div>
+              <div className="flex items-end">
+                <Button variant="outline" className="w-full" disabled={!queueFiltersActive} onClick={clearQueueFilters}>
+                  <X className="h-3.5 w-3.5 mr-1" />Clear filters
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Device queue table */}
-          <h2 className="text-sm font-semibold mb-2">Offline queue (this device)</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 className="text-sm font-semibold">Offline queue (this device)</h2>
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {queueFiltersActive
+                ? `Showing ${filteredQueue.length} of ${queue.length} queued sale${queue.length === 1 ? '' : 's'}`
+                : `${queue.length} sale${queue.length === 1 ? '' : 's'} on this device`}
+            </p>
+          </div>
           {queue.length === 0 ? (
             <EmptyState title="No offline sales queued" description="Sales made while online are recorded directly on the server." />
+          ) : filteredQueue.length === 0 ? (
+            <EmptyState title="No queued sales match these filters" description="Adjust the search, state or date range to see the rest of this device's queue." />
           ) : (
             <div className="border rounded-lg overflow-auto mb-6 max-h-96" style={{ scrollbarWidth: 'thin' }}>
               <table className="w-full text-sm">
                 <thead className="thead-brand sticky top-0">
                   <tr>
-                    <th className="text-left font-medium px-3 py-2.5">Sale ref</th>
+                    <th className="text-left font-medium px-3 py-2.5">Sale</th>
                     <th className="text-left font-medium px-3 py-2.5">Created</th>
+                    <th className="text-right font-medium px-3 py-2.5">Amount</th>
                     <th className="text-left font-medium px-3 py-2.5 hidden sm:table-cell">State</th>
                     <th className="text-left font-medium px-3 py-2.5">Attempts</th>
                     <th className="text-left font-medium px-3 py-2.5 hidden md:table-cell">Last error</th>
@@ -210,10 +306,20 @@ export default function SyncModule() {
                   </tr>
                 </thead>
                 <tbody>
-                  {queue.map((q) => (
+                  {filteredQueue.map((q) => (
                     <tr key={q.id} className="border-t">
-                      <td className="px-3 py-2.5 font-mono text-xs">{q.payload?.clientRef?.slice(0, 13) ?? q.id.slice(0, 13)}…</td>
+                      <td className="px-3 py-2.5 min-w-0">
+                        <p className="font-mono text-xs truncate">{q.localReceipt?.code ?? q.payload?.clientRef?.slice(0, 13) ?? q.id.slice(0, 13)}</p>
+                        <p className="text-xs text-muted-foreground truncate max-w-[200px]">
+                          {q.serverResult?.code
+                            ? <>→ <span className="font-medium text-foreground">{q.serverResult.code}</span> on server</>
+                            : q.localReceipt?.customer?.name ?? q.localReceipt?.user?.name ?? q.localReceipt?.branch?.name ?? '—'}
+                        </p>
+                      </td>
                       <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{formatDate(q.createdAt)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-right font-medium tabular-nums">
+                        {q.localReceipt?.total != null ? <Money minor={q.localReceipt.total} /> : '—'}
+                      </td>
                       <td className="px-3 py-2.5 hidden sm:table-cell"><Badge2 tone={STATE_TONES[q.state] ?? 'slate'}>{q.state.replaceAll('_', ' ').toLowerCase()}</Badge2></td>
                       <td className="px-3 py-2.5 tabular-nums">{q.attempts}</td>
                       <td className="px-3 py-2.5 hidden md:table-cell text-muted-foreground">{q.lastError ?? '—'}</td>
@@ -238,8 +344,18 @@ export default function SyncModule() {
             </div>
           )}
 
-          {/* Server conflicts */}
-          <h2 className="text-sm font-semibold mb-2">Sync conflicts (server)</h2>
+          {/* Server conflicts — Task 68: the status filter is a real server query */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 className="text-sm font-semibold">Sync conflicts (server)</h2>
+            <Select value={conflictStatus} onValueChange={(v) => { setConflictStatus(v); setConflictPage(1); }}>
+              <SelectTrigger className="h-8 w-[170px] text-xs bg-background" aria-label="Conflict status filter"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="PENDING">Pending review</SelectItem>
+                <SelectItem value="RESOLVED">Resolved</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {!canResolve ? (
             <EmptyState title="Requires sync permission" description="Ask a manager to review conflicts — this is restricted to staff with sync.manage." />
           ) : conflictsLoading ? (

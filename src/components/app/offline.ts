@@ -188,6 +188,49 @@ export async function loadListSnapshot<T = any>(key: string): Promise<{ data: T;
   }
 }
 
+/** Task 68 — every snapshot cached for one API path (e.g. ALL /api/sales
+ *  queries this device ever fetched, each with its own filters/page). Search
+ *  and filters stop being server questions offline: the Sales register merges
+ *  these snapshots client-side (deduped by row id, freshest snapshot wins) so
+ *  exploring the register keeps working through an outage. Key match is exact
+ *  on the path plus its '?' — '/api/sales' never matches '/api/sales/xyz'. */
+export async function loadListSnapshotsByPath(path: string): Promise<Array<{ key: string; data: unknown; cachedAt: string }>> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (out: Array<{ key: string; data: unknown; cachedAt: string }>) => {
+      if (!settled) { settled = true; resolve(out); }
+    };
+    openDB().then((db) => {
+      const t = db.transaction(META_STORE, 'readonly');
+      const store = t.objectStore(META_STORE);
+      const prefix = `${LIST_SNAPSHOT_PREFIX}${path}`;
+      // Both requests are issued synchronously inside the transaction (an
+      // await between them would let IndexedDB auto-commit and invalidate
+      // the second request); results are read in oncomplete, where every
+      // request's result is still accessible.
+      const keysReq = store.getAllKeys();
+      const valsReq = store.getAll();
+      t.oncomplete = () => {
+        const keys = (keysReq.result ?? []) as IDBValidKey[];
+        const vals = (valsReq.result ?? []) as unknown[];
+        const out: Array<{ key: string; data: unknown; cachedAt: string }> = [];
+        keys.forEach((k, i) => {
+          if (typeof k !== 'string' || !k.startsWith(prefix)) return;
+          if (k.length !== prefix.length && k[prefix.length] !== '?') return;
+          const v = vals[i] as { data?: unknown; cachedAt?: string } | undefined;
+          if (v && typeof v === 'object' && typeof v.cachedAt === 'string') {
+            out.push({ key: k, data: v.data, cachedAt: v.cachedAt });
+          }
+        });
+        db.close();
+        finish(out);
+      };
+      t.onerror = () => { db.close(); finish([]); };
+      t.onabort = () => { db.close(); finish([]); };
+    }).catch(() => finish([]));
+  });
+}
+
 /** Snapshots of sale receipts recently opened online — offline reprint material. */
 export async function cacheSaleDetail(saleId: string, detail: unknown): Promise<void> {
   try {

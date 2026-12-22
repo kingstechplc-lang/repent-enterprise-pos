@@ -9,7 +9,7 @@ import { apiGet, apiPost, qs, errorMessage } from '@/lib/api-client';
 import { printReceipt } from '@/lib/print-receipt';
 import { BRAND_CREDIT, customFooterLines } from '@/lib/branding';
 import { useApp, can } from '../app/store';
-import { getQueue, onQueueChange, loadSaleDetail, cacheSaleDetail, syncQueue, type QueuedSale } from '../app/offline';
+import { getQueue, onQueueChange, loadSaleDetail, cacheSaleDetail, syncQueue, loadListSnapshotsByPath, type QueuedSale } from '../app/offline';
 import {
   PageHeader, DataTable, Badge2, SearchInput, FormDialog, Field, Money, GradientHeader,
   StatusBadge, formatDate, formatQty, EmptyState, useList, type Column,
@@ -943,11 +943,23 @@ export default function SalesModule() {
   const shopFilter = !user?.storefrontId && activeStorefrontId ? activeStorefrontId : undefined;
   const activeShop = storefronts.find((s) => s.id === ((user?.storefrontId ?? activeStorefrontId) || ''));
 
-  const list = useList<SaleRow>('/api/sales', {
+  // Task 68 — offline, the register runs ENTIRELY on this device: every cached
+  // /api/sales snapshot merged with this till's queued sales, filtered and
+  // paginated client-side. Search and filters stay live through the outage
+  // instead of becoming doomed server queries (the old behavior: any filter
+  // change offline looked for a snapshot of THAT exact query — which never
+  // existed — and the register answered "not cached" while the filters did
+  // nothing). The "Offline — pending sync" status works online too: it needs
+  // no server round-trip, so the list stops fetching while it is selected.
+  const clientMode = !online;
+  const offlineStatusOnly = status === 'OFFLINE';
+  const fetchingServer = online && !offlineStatusOnly;
+
+  const list = useList<SaleRow>(fetchingServer ? '/api/sales' : null, {
     branchId: branchId || undefined,
     storefrontId: shopFilter,
     channel: channel === 'ALL' ? undefined : channel,
-    status: status === 'ALL' ? undefined : status,
+    status: status === 'ALL' || status === 'OFFLINE' ? undefined : status,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   });
@@ -1001,13 +1013,90 @@ export default function SalesModule() {
     offlineState: q.state === 'CONFLICT' ? 'CONFLICT' : q.state === 'REJECTED' ? 'REJECTED' : 'PENDING',
   })), [pendingOffline, branches, user]);
 
-  // The connection returning means queued sales just drained to the server —
-  // pull the fresh list so they appear with their official receipt numbers.
-  const wasOnline = useRef(online);
+  // ============================== Task 68 — offline exploration ==============
+  // ONE predicate drives every queued/cached row (offline it drives the whole
+  // register): search text, branch, channel, status and date range all work
+  // offline because they are evaluated on the device. Queued sales obey the
+  // same predicate ONLINE too — they previously ignored the filter bar
+  // entirely.
+  const clientFilter = useCallback((r: SaleRow): boolean => {
+    if (channel !== 'ALL' && r.channel !== channel) return false;
+    if (status !== 'ALL') {
+      if (status === 'OFFLINE') {
+        if (!r.offlineState) return false;
+      } else if (r.offlineState || r.status !== status) return false;
+    }
+    if (multiBranch && branchId) {
+      // Cached rows carry branch NAME (not id) — match via the selected branch.
+      const name = branches.find((b) => b.id === branchId)?.name;
+      if (!name || r.branchName !== name) return false;
+    }
+    const ts = new Date(r.createdAt).getTime();
+    if (dateFrom && ts < new Date(`${dateFrom}T00:00:00`).getTime()) return false;
+    if (dateTo && ts > new Date(`${dateTo}T23:59:59.999`).getTime()) return false;
+    const q = search.trim().toLowerCase();
+    if (q) {
+      const hay = [r.code, r.customerName, r.cashierName, r.branchName, r.paymentSummary]
+        .filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }, [channel, status, multiBranch, branchId, branches, dateFrom, dateTo, search]);
+
+  const filteredOfflineRows = useMemo(() => offlineRows.filter(clientFilter), [offlineRows, clientFilter]);
+
+  // The offline register body: every /api/sales snapshot cached on this device
+  // (any filters/page ever fetched online), deduped by receipt id — freshest
+  // snapshot wins — newest first. Loaded the moment the till goes offline;
+  // while online the server list stays the source of truth and the snapshots
+  // keep refreshing on every successful fetch.
+  const [cachedRows, setCachedRows] = useState<SaleRow[]>([]);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [cacheLoaded, setCacheLoaded] = useState(false); // snapshot merge completed at least once
   useEffect(() => {
-    if (!wasOnline.current && online) list.refresh();
-    wasOnline.current = online;
+    if (online) return; // snapshots are only the view while the server is unreachable
+    let alive = true;
+    void loadListSnapshotsByPath('/api/sales').then((snaps) => {
+      if (!alive) return;
+      const byId = new Map<string, SaleRow>();
+      let freshest: string | null = null;
+      for (const s of [...snaps].sort((a, b) => a.cachedAt.localeCompare(b.cachedAt))) {
+        if (s.cachedAt > (freshest ?? '')) freshest = s.cachedAt;
+        const items = (s.data as { items?: unknown } | null)?.items;
+        if (!Array.isArray(items)) continue;
+        for (const r of items as SaleRow[]) {
+          if (r && typeof r.id === 'string' && !r.id.startsWith('offline:')) byId.set(r.id, r);
+        }
+      }
+      setCachedRows([...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      setCachedAt(freshest);
+      setCacheLoaded(true);
+    });
+    return () => { alive = false; };
   }, [online]);
+  const cachedLoading = clientMode && !cacheLoaded;
+  const filteredCachedRows = useMemo(
+    () => (clientMode ? cachedRows.filter(clientFilter) : []),
+    [clientMode, cachedRows, clientFilter],
+  );
+
+  // The register rows for the CURRENT mode — queued sales always obey the
+  // client predicate; the body is the server list online, the merged local
+  // register offline, and queued sales alone for the OFFLINE status.
+  const displayRows = offlineStatusOnly
+    ? filteredOfflineRows
+    : clientMode
+      ? [...filteredOfflineRows, ...filteredCachedRows]
+      : [...filteredOfflineRows, ...list.items];
+  const badgeTotal = clientMode
+    ? filteredOfflineRows.length + filteredCachedRows.length
+    : offlineStatusOnly
+      ? filteredOfflineRows.length
+      : list.total + filteredOfflineRows.length;
+
+  // The connection returning flips the useList path back to /api/sales (null →
+  // live), which re-fires the load automatically — the official RCP- rows
+  // replace the OFFLINE- rows with no manual refresh.
 
   // Debounced search
   useEffect(() => {
@@ -1054,7 +1143,7 @@ export default function SalesModule() {
         description={activeShop
           ? `Every receipt from ${activeShop.name} — other shops' sales stay private to their own cashiers.`
           : 'Every receipt across your branches, with returns and refunds.'}
-        actions={<Badge2 tone="slate"><Receipt className="h-3.5 w-3.5 mr-1" />{list.total + offlineRows.length} receipt{list.total + offlineRows.length === 1 ? '' : 's'}</Badge2>}
+        actions={<Badge2 tone="slate"><Receipt className="h-3.5 w-3.5 mr-1" />{badgeTotal} receipt{badgeTotal === 1 ? '' : 's'}</Badge2>}
       />
 
       <Card className="mb-4">
@@ -1095,6 +1184,7 @@ export default function SalesModule() {
               <SelectTrigger id="sale-status" className="mt-1.5 bg-background w-full" aria-label="Status filter"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="OFFLINE"><span className="inline-flex items-center gap-1"><CloudOff className="h-3 w-3" aria-hidden />Offline — pending sync</span></SelectItem>
                 <SelectItem value="COMPLETED">Completed</SelectItem>
                 <SelectItem value="PARTIALLY_RETURNED">Partially returned</SelectItem>
                 <SelectItem value="RETURNED">Returned</SelectItem>
@@ -1115,28 +1205,33 @@ export default function SalesModule() {
         </CardContent>
       </Card>
 
-      {/* Task 67 — offline status: cached server list + this till's queued sales.
-          The banner is honest about WHAT is shown and WHERE new sales go. */}
-      {(!online || list.offlineAt || offlineRows.length > 0) && (
+      {/* Task 67/68 — offline status: cached server list + this till's queued sales.
+          The banner is honest about WHAT is shown, WHERE new sales go, and that
+          search/filters now run on the device (not the server) through outages. */}
+      {(!online || list.offlineAt || filteredOfflineRows.length > 0) && (
         <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <div>
             <p className="font-medium">
-              {!online || list.offlineAt
-                ? `Offline — ${list.offlineAt ? `showing sales as cached ${new Date(list.offlineAt).toLocaleString('en-GB')}` : 'you are offline'}`
-                : 'Offline sales waiting to sync'}
+              {!online
+                ? `Offline — ${cachedAt ? `showing sales as cached ${new Date(cachedAt).toLocaleString('en-GB')}` : 'you are offline'}`
+                : list.offlineAt
+                  ? `Offline — showing sales as cached ${new Date(list.offlineAt).toLocaleString('en-GB')}`
+                  : 'Offline sales waiting to sync'}
             </p>
             <p className="mt-0.5 text-xs text-amber-800/90">
-              {offlineRows.length > 0
-                ? `${offlineRows.length} sale${offlineRows.length === 1 ? '' : 's'} completed offline on this till ${offlineRows.length === 1 ? 'is' : 'are'} listed first with the true sale time — full receipts print now; the official RCP- number arrives when they sync.`
-                : !online || list.offlineAt
-                  ? 'This till\u2019s last cached receipts are shown. New offline sales appear at the top and sync automatically when the connection returns.'
-                  : ''}
+              {filteredOfflineRows.length > 0
+                ? `${filteredOfflineRows.length} sale${filteredOfflineRows.length === 1 ? '' : 's'} completed offline on this till ${filteredOfflineRows.length === 1 ? 'is' : 'are'} listed first with the true sale time — full receipts print now; the official RCP- number arrives when they sync.`
+                : !online
+                  ? (cachedRows.length > 0
+                      ? 'Search and filters run on this device — the cached register stays fully explorable through the outage, and new offline sales appear at the top.'
+                      : 'No sales history is cached on this device yet. Open Sales History once while online and the register — search and filters included — keeps working through outages.')
+                  : 'This till\u2019s last cached receipts are shown. New offline sales appear at the top and sync automatically when the connection returns.'}
             </p>
           </div>
         </div>
       )}
-      {list.error && (
+      {fetchingServer && list.error && (
         <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
           {list.error}
         </div>
@@ -1144,8 +1239,12 @@ export default function SalesModule() {
 
       <DataTable
         columns={columns}
-        rows={[...offlineRows, ...list.items]} disablePagination pagination={list.pagination}
-        loading={list.loading}
+        rows={displayRows}
+        // Server pagination only while the server list is in play; offline (and
+        // for the OFFLINE status) the table paginates the local rows itself.
+        disablePagination={fetchingServer}
+        pagination={fetchingServer ? list.pagination : undefined}
+        loading={fetchingServer ? list.loading : clientMode ? cachedLoading : false}
         onRowClick={(r) => {
           if (r.id.startsWith('offline:')) {
             const qid = r.id.slice('offline:'.length);
@@ -1154,7 +1253,7 @@ export default function SalesModule() {
             setDetailId(r.id);
           }
         }}
-        empty={<EmptyState title="No sales found" description="No receipts match these filters yet. Sales appear here the moment they are completed at the POS." />}
+        empty={<EmptyState title="No sales found" description={clientMode && cachedRows.length === 0 && offlineRows.length === 0 ? 'No sales history is cached on this device yet — open Sales History once while online and it stays readable, searchable and filterable through outages.' : 'No receipts match these filters yet. Sales appear here the moment they are completed at the POS.'} />}
       />
 
       <SaleDetailDialog
