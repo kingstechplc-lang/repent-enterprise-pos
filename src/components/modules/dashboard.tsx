@@ -1,5 +1,9 @@
 'use client';
 // Repent Enterprise — dashboard (real persisted data only, empty states when none).
+// Task 66: genuine offline support — the last successful figures are cached
+// per branch/shop scope and, when the dashboard cannot reach the server, are
+// rendered with an honest "last known figures" banner instead of a dead-end
+// error. Reconnecting re-fetches automatically.
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useState } from 'react';
 import { apiGet, qs } from '@/lib/api-client';
@@ -7,7 +11,7 @@ import { useApp, can } from '../app/store';
 import { PageHeader, StatCard, Money, StatusBadge, EmptyState, Loading, formatDate, Badge2 } from '../app/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertTriangle, CalendarClock, ShoppingCart, Receipt, Wallet, Boxes, ClipboardList, CloudOff, Store, Route } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ShoppingCart, Receipt, Wallet, Boxes, ClipboardList, CloudOff, Store, Route, WifiOff } from 'lucide-react';
 
 type Dash = {
   date: string;
@@ -26,11 +30,34 @@ type Dash = {
   shopComparison: { name: string; total: number }[];
 };
 
+const DASH_SNAPSHOT_PREFIX = 're_dash_v1:';
+const DASH_SNAPSHOT_MAX_AGE_MS = 24 * 3600 * 1000; // older than a day is not "last known" — show the honest empty state
+
+function saveDashSnapshot(scopeKey: string, data: Dash): void {
+  try {
+    window.localStorage.setItem(`${DASH_SNAPSHOT_PREFIX}${scopeKey}`, JSON.stringify({ at: Date.now(), data }));
+  } catch { /* storage full/blocked — next visit simply has no snapshot */ }
+}
+
+function loadDashSnapshot(scopeKey: string): { at: number; data: Dash } | null {
+  try {
+    const raw = window.localStorage.getItem(`${DASH_SNAPSHOT_PREFIX}${scopeKey}`);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as { at: number; data: Dash };
+    if (!s?.at || !s?.data || Date.now() - s.at > DASH_SNAPSHOT_MAX_AGE_MS) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
 export default function DashboardModule() {
-  const { user, branches, storefronts, activeBranchId, setActiveBranch, activeStorefrontId, setView } = useApp();
+  const { user, branches, storefronts, activeBranchId, setActiveBranch, activeStorefrontId, setView, online } = useApp();
   const canOutreach = can(user, 'outreach.view');
   const [data, setData] = useState<Dash | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  // Task 66 — when figures come from the offline snapshot rather than the server.
+  const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
   const multiBranch = !user?.branchId && branches.length > 1;
   const activeShop = storefronts.find((s) => s.id === ((user?.storefrontId ?? activeStorefrontId) || ''));
   const scopeKey = `${user?.branchId ?? activeBranchId ?? 'all'}:${user?.storefrontId ?? activeStorefrontId ?? ''}`;
@@ -39,15 +66,53 @@ export default function DashboardModule() {
   useEffect(() => {
     let cancel = false;
     apiGet<Dash>(`/api/dashboard${qs({ branchId: user?.branchId ? undefined : activeBranchId, storefrontId: user?.storefrontId ? undefined : (activeStorefrontId || undefined) })}`)
-      .then((d) => { if (!cancel) { setData(d); setLoadedFor(scopeKey); } })
-      .catch(() => { if (!cancel) { setData(null); setLoadedFor(scopeKey); } });
+      .then((d) => {
+        if (cancel) return;
+        setData(d);
+        setSnapshotAt(null);
+        setLoadedFor(scopeKey);
+        saveDashSnapshot(scopeKey, d); // Task 66 — cache for the next offline visit
+      })
+      .catch(() => {
+        if (cancel) return;
+        // Task 66 — server unreachable: show the last known figures (with an
+        // honest banner) instead of a dead-end error. A scope switch offline
+        // simply has no snapshot for that scope — the honest empty state says so.
+        const snap = loadDashSnapshot(scopeKey);
+        if (snap) {
+          setData(snap.data);
+          setSnapshotAt(snap.at);
+        } else {
+          setData(null);
+          setSnapshotAt(null);
+        }
+        setLoadedFor(scopeKey);
+      });
     return () => { cancel = true; };
-  }, [scopeKey, activeBranchId, activeStorefrontId, user?.branchId, user?.storefrontId]);
+  }, [scopeKey, activeBranchId, activeStorefrontId, user?.branchId, user?.storefrontId, online]); // online: reconnect re-fetches automatically
 
   if (loading) return <Loading rows={8} />;
-  if (!data) return <EmptyState title="Dashboard unavailable" description="Could not load dashboard data. Please refresh." />;
+  if (!data) {
+    return (
+      <div>
+        <PageHeader title="Dashboard" description="Today's overview" />
+        <EmptyState
+          title={!online ? 'You are offline' : 'Dashboard unavailable'}
+          description={!online
+            ? 'Dashboard figures need a connection to the server — and this device has no recent snapshot for this branch/shop yet. The POS terminal still sells from its offline catalog and queues cash sales; reconnect once and these figures return automatically.'
+            : 'Could not load dashboard data. Please refresh.'}
+        />
+      </div>
+    );
+  }
 
   const hasSales = data.today.count > 0;
+  const snapshotTime = snapshotAt
+    ? new Date(snapshotAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+  const snapshotDate = snapshotAt
+    ? new Date(snapshotAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+    : null;
 
   return (
     <div>
@@ -64,6 +129,16 @@ export default function DashboardModule() {
           </Select>
         ) : undefined}
       />
+
+      {snapshotTime && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 flex gap-2" role="status">
+          <WifiOff className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
+          <span>
+            <span className="font-medium">Offline — last known figures</span> as of {snapshotDate}, {snapshotTime}. These are not live: the
+            server could not be reached for this branch/shop. Reconnect and they refresh automatically; meanwhile the POS keeps selling and queueing.
+          </span>
+        </div>
+      )}
 
       {!hasSales && (
         <div className="mb-4 rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground">

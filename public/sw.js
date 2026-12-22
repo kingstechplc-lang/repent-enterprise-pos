@@ -17,7 +17,13 @@
 // at /shop. Navigations there must NEVER receive the POS shell (neither live
 // nor from cache) and the POS shell cache key '/' must never be overwritten
 // by shop HTML — each surface gets its own offline fallback.
-const VERSION = 're-pos-v4';
+// v5 (Task 66): the version bump PURGES every v4 cache on each affected
+// device — tills that reported offline crashes (sections failing on a
+// partially-evicted or stale chunk cache) heal automatically on their next
+// online visit: fresh shell, fresh chunks, fresh image cache. Combined with
+// the app's idle-time chunk warming + persistent-storage request, this makes
+// the offline experience complete after a single online visit.
+const VERSION = 're-pos-v5';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 

@@ -63,5 +63,10 @@ export function errorMessage(err: unknown): string {
     }
     return err.message;
   }
+  // Task 66 — network failures (fetch TypeError, no server reachable) must
+  // read as an honest human sentence, not "Failed to fetch".
+  if (err instanceof TypeError) {
+    return 'No connection — you appear to be offline. Reconnect to load live data; queued sales sync automatically.';
+  }
   return (err as Error)?.message ?? 'Something went wrong.';
 }

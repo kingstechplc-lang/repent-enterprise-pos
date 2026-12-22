@@ -8,6 +8,11 @@ import { NAV, findNavItem } from './nav';
 import { LoginScreen } from './login';
 import { PasswordGate, ChangePasswordDialog } from './password-gate';
 import { Loading } from './shared';
+// Task 66 — offline resilience: per-module error boundary (a chunk that
+// fails to load offline lands on an honest card, never a white crash),
+// idle-time chunk warming (every section cached after one online visit)
+// and persistent-storage request for long-lived tills.
+import { ModuleErrorBoundary, warmAllModuleChunks, requestPersistentStorage } from './offline-resilience';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -156,6 +161,16 @@ export function AppShell() {
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [view]);
 
   useEffect(() => { useApp.getState().boot(); }, []);
+
+  // Task 66 — offline resilience for tills: persistent storage protects the
+  // shell/chunk cache + offline tickets from browser eviction; chunk warming
+  // (online, idle time) makes every section open offline after one visit.
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      requestPersistentStorage();
+      warmAllModuleChunks();
+    }
+  }, []);
 
   // Register service worker for offline app shell (PWA) — PRODUCTION ONLY.
   // Network-first navigation keeps development hot-reload working; but the
@@ -371,6 +386,10 @@ export function AppShell() {
 
         {/* Main content — the only scrolling area on desktop */}
         <main ref={mainRef} className="flex-1 min-w-0 lg:overflow-y-auto p-3 sm:p-5 pb-8 sm:pb-12" style={{ scrollbarWidth: 'thin' }}>
+          {/* Task 66 — the module boundary: a failed chunk import (offline,
+            never-cached section) or a module render error renders an honest
+            recoverable card instead of unmounting the whole app. */}
+          <ModuleErrorBoundary view={view}>
           <Suspense fallback={<Loading rows={6} />}>
             {/* Keyed wrapper — replays a soft entrance animation on every view switch.
                 lg:h-full is applied ONLY to modules that need a DEFINITE height for
@@ -383,6 +402,7 @@ export function AppShell() {
               <ActiveModule />
             </div>
           </Suspense>
+          </ModuleErrorBoundary>
         </main>
       </div>
 

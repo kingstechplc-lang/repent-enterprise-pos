@@ -72,31 +72,45 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     setOfflineNote(null);
+
+    // Task 66 — when the browser already knows it is offline, do NOT wait on
+    // a doomed server request (on some network stacks a dead POST hangs for
+    // tens of seconds before failing, which reads as "offline sign-in broken").
+    // Verify against this device's tickets immediately instead.
+    const definitelyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+
     try {
+      if (definitelyOffline) throw new TypeError('offline');
       await apiPost<LoginResponse>('/api/auth/login', { identifier, password });
       await refreshSession();
       if (allowOffline) await rememberForOffline(identifier, password);
     } catch (err) {
-      if (err instanceof ApiClientError) {
+      if (!definitelyOffline && err instanceof ApiClientError) {
         // The server answered — its verdict is final.
         setError(errorMessage(err));
       } else {
         // Network failure — no server at all. Offline sign-in: verify against
-        // this device's tickets and open an offline session.
-        const result = await verifyOfflineCredentials(identifier, password);
-        if (result.ok) {
-          saveOfflineSession(result.session);
-          stashReauth(identifier, password);
-          adoptOfflineSession(result.session);
-          setOfflineNote(`Signed in offline as ${result.session.user.name} — cash sales queue and sync when the internet returns.`);
-        } else {
-          setError(
-            result.reason === 'EXPIRED'
-              ? 'No internet connection — the offline sign-in saved on this device has expired (7 days). Reconnect once to refresh it.'
-              : result.reason === 'MUST_CHANGE_PASSWORD'
-                ? 'No internet connection — this account must set its own password before it can be used. Please reconnect once.'
-                : 'No internet connection and this device has no matching saved sign-in for that email/username. Sign in once while online to enable offline sign-in here.',
-          );
+        // this device's tickets and open an offline session. (Task 66: this
+        // path is also fully guarded — exotic browsers without WebCrypto or
+        // with blocked storage get an honest message, never a crash.)
+        try {
+          const result = await verifyOfflineCredentials(identifier, password);
+          if (result.ok) {
+            saveOfflineSession(result.session);
+            stashReauth(identifier, password);
+            adoptOfflineSession(result.session);
+            setOfflineNote(`Signed in offline as ${result.session.user.name} — cash sales queue and sync when the internet returns.`);
+          } else {
+            setError(
+              result.reason === 'EXPIRED'
+                ? 'No internet connection — the offline sign-in saved on this device has expired (7 days). Reconnect once to refresh it.'
+                : result.reason === 'MUST_CHANGE_PASSWORD'
+                  ? 'No internet connection — this account must set its own password before it can be used. Please reconnect once.'
+                  : 'No internet connection and this device has no matching saved sign-in for that email/username. Sign in once while online to enable offline sign-in here.',
+            );
+          }
+        } catch {
+          setError('No internet connection, and this browser cannot verify offline sign-ins (storage or security features unavailable). Use the POS online, or try a supported browser.');
         }
       }
     } finally {
