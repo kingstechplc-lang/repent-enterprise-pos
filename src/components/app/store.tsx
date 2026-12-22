@@ -6,6 +6,7 @@ import {
   clearOfflineSession, clearReauthStash, loadValidOfflineSession,
   peekReauthStash, type OfflineSessionSnapshot,
 } from '@/lib/offline-auth';
+import { clearSyncedAndLocalData } from './offline';
 
 export type AppUser = {
   id: string;
@@ -235,6 +236,12 @@ export const useApp = create<AppState>((set, get) => ({
     // Task 65 — an offline session and its re-auth stash never outlive sign-out.
     clearOfflineSession();
     clearReauthStash();
+    // Task 67 — this device's user-scoped offline data never outlives sign-out
+    // either: synced/acknowledged queue receipts are removed and the read-path
+    // snapshots (sales lists + cached sale receipts of the signed-in user) are
+    // wiped — a shared till never shows one cashier's history to the next.
+    // PENDING sales stay: a till never discards a sale that is waiting to sync.
+    try { await clearSyncedAndLocalData(); } catch { /* best-effort, local only */ }
     set({ user: null, org: null, activeRegisterSession: null });
   },
 }));
