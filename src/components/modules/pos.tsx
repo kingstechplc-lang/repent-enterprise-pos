@@ -25,6 +25,7 @@ import {
   Search, Plus, Minus, Trash2, CreditCard, Receipt, Pause, Play, X, Wallet,
   ArrowRightLeft, LogIn, LogOut, Printer, CloudOff, CheckCircle2, UserPlus, ShieldCheck, Store,
   Banknote, Smartphone, Landmark, RefreshCw, Ban, ExternalLink, Loader2, Radio, HandCoins, ShoppingCart,
+  ChevronUp,
 } from 'lucide-react';
 
 type Boot = {
@@ -1049,39 +1050,58 @@ export default function POSModule() {
       {/* Task 69 — tablet/phone sticky cart bar: while the cashier browses
           the catalog the cart summary stays pinned within reach at the bottom
           of the screen. One tap opens the full cart (sheet below); Pay jumps
-          straight to payment. Hidden on desktop (the side panel is there). */}
+          straight to payment. Hidden on desktop (the side panel is there).
+          Task 70 — the bar is now an unmistakable "action dock": the old
+          bg-card/95 + backdrop-blur skin was pixel-identical to the product
+          cards sliding underneath it (same card surface, same border, same
+          emerald accents), so on the shop floor it melted into the grid.
+          A solid deep-emerald gradient surface — used nowhere else on this
+          screen — plus a light ring and heavy drop shadow separate it from
+          every card in both themes, and the Pay CTA flips to white-on-emerald
+          for maximum contrast. */}
       {cart.length > 0 && (
         <div
           className="lg:hidden sticky bottom-0 z-30"
           style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="flex items-center gap-2 rounded-xl border bg-card/95 p-2 pl-3 shadow-lg backdrop-blur">
+          <div className="flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-800 to-emerald-900 p-2.5 pl-3 shadow-xl shadow-emerald-950/50 ring-1 ring-emerald-300/60">
             <button
               type="button"
               onClick={() => setCartSheetOpen(true)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1 text-left transition-colors hover:bg-muted/60"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/10 active:bg-white/15"
               aria-label={`Open cart — ${cartItemCount} item${cartItemCount === 1 ? '' : 's'}, total ${formatMoney(totals.total)}`}
             >
               <span className="relative shrink-0">
-                <ShoppingCart className="h-5 w-5 text-emerald-700" aria-hidden />
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30">
+                  <ShoppingCart className="h-5 w-5 text-white" aria-hidden />
+                </span>
                 <span
                   key={cartItemCount}
-                  className="animate-in zoom-in duration-200 absolute -right-2 -top-2 rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold leading-4 text-white"
+                  className="animate-in zoom-in duration-200 absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-white px-1 text-[10px] font-bold leading-4 text-emerald-800 shadow"
                 >
                   {cartItemCount}
                 </span>
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                  {cartItemCount} item{cartItemCount === 1 ? '' : 's'} · tap to open cart
+                <span className="flex items-center gap-1 truncate text-[11px] font-medium uppercase tracking-wide leading-tight text-emerald-100/80">
+                  {cartItemCount} item{cartItemCount === 1 ? '' : 's'} · tap to open
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 </span>
-                <span className="block font-bold leading-tight tabular-nums"><Money minor={totals.total} /></span>
+                <span className="block text-base font-extrabold leading-tight text-white tabular-nums"><Money minor={totals.total} /></span>
               </span>
             </button>
-            {!online && <Badge2 tone="amber"><CloudOff className="h-3 w-3 mr-1" />Offline</Badge2>}
-            {queueCount > 0 && <Badge2 tone="sky">{queueCount} queued</Badge2>}
+            {!online && (
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950">
+                <CloudOff className="h-3 w-3" aria-hidden />Offline
+              </span>
+            )}
+            {queueCount > 0 && (
+              <span className="shrink-0 rounded-full bg-white/15 px-2 py-1 text-[10px] font-bold text-white ring-1 ring-white/25">
+                {queueCount} queued
+              </span>
+            )}
             <Button
-              className="shrink-0 bg-emerald-600 hover:bg-emerald-700"
+              className="shrink-0 rounded-xl bg-white text-emerald-800 shadow-md hover:bg-emerald-50 hover:text-emerald-900 active:scale-[0.98]"
               disabled={submitting}
               onClick={() => setPayOpen(true)}
             >
