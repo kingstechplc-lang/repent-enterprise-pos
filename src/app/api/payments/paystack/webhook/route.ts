@@ -22,6 +22,7 @@ import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
 import { paystackWebhookSecret } from '@/lib/paystack';
 import { syncGatewayPayment, GATEWAY_PENDING_STATUSES } from '@/lib/payments/gateway';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -47,6 +48,10 @@ function snap(obj: unknown): string | null {
 }
 
 export async function POST(req: NextRequest) {
+  // Credential resolution (Task 71): the webhook has no signed-in user, so it
+  // resolves dashboard-entered credentials explicitly — freshest row wins
+  // (single-org deployments; see integrations-config.ts for the multi-org note).
+  await ensureIntegrationCredentials();
   const secret = paystackWebhookSecret();
   if (!secret) {
     return NextResponse.json({ ok: false, error: { code: 'PAYSTACK_NOT_CONFIGURED', message: 'Webhook secret is not configured on this deployment.' } }, { status: 503 });

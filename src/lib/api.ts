@@ -7,6 +7,7 @@ import { getSessionUser, SessionUser } from '@/lib/auth';
 import { hasPermission } from '@/lib/permissions';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { db } from '@/lib/db';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 
 export class ApiError extends Error {
   code: string;
@@ -88,6 +89,17 @@ export function route(opts: RouteOptions, fn: HandlerFn) {
         if (!hasPermission(user.permissions, user.isSuperAdmin, opts.permission)) {
           throw new ApiError(403, 'FORBIDDEN', 'You do not have permission to perform this action.');
         }
+      }
+      // Credential resolution (Task 71): before every AUTHENTICATED handler,
+      // make sure this instance sees the merged credential view — dashboard
+      // values (Integrations module, encrypted in the org's Settings) take
+      // precedence over environment variables. Cached per TTL window, so this
+      // is one small promise-hit per request after the first. Public routes
+      // that need credentials (the Paystack webhook, the cron digest) call
+      // ensureIntegrationCredentials() themselves — a DB read on every public
+      // shop request would be a waste.
+      if (user) {
+        await ensureIntegrationCredentials(user.orgId ?? undefined);
       }
       const params = routeCtx?.params ? await routeCtx.params : {};
       let body: any = undefined;

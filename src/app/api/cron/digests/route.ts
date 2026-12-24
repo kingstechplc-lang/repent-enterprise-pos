@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { maybeSendDailyDigest } from '@/lib/notifications';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -37,6 +38,10 @@ export async function GET(req: NextRequest) {
 
   // Every org with a 'notifications' Setting row — the digest config lives
   // inside it; maybeSendDailyDigest itself re-reads and re-checks everything.
+  // Credential resolution (Task 71): no signed-in user here, so dashboard
+  // credentials (e.g. SMTP for the digest email) are resolved explicitly —
+  // freshest row wins, matching the single-org deployments this ships as.
+  await ensureIntegrationCredentials();
   const rows = await db.setting.findMany({
     where: { key: 'notifications' },
     select: { orgId: true, value: true },

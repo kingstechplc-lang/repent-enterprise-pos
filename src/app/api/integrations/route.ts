@@ -1,78 +1,51 @@
-// Repent Enterprise — integration status: an HONEST boundary report.
-// No provider credentials exist in this deployment, so every credential-based
-// integration reports NOT_CONFIGURED with its required environment variables.
-// The adapter boundary is implemented; no live calls are made until credentials
-// are provided and verified. Accounting export needs no credentials — CSV
-// exports already ship via the Reports module.
+// Repent Enterprise — integrations API: the credential hub (Task 71).
+// GET  — rich, honest status: every provider, every field, its source
+//        (dashboard / environment / missing), masked previews, precedence
+//        explainer and live summary counts. Secrets never travel raw.
+// POST — admin actions: save credentials (AES-256-GCM at rest, dashboard
+//        precedence, per-field clear via empty string), clear a provider's
+//        dashboard values entirely (falls back to environment variables), and
+//        test a provider's connection with the strongest SAFE check that
+//        exists (live verification for Paystack/SMTP/WhatsApp/Cloudinary/AI;
+//        honestly-labelled format checks for Arkesel-shaped SMS and Blob).
+// Every mutation is audited — WHICH fields changed, never the values.
 // Developed and Powered by KINGSTECH PLC.
-import { route } from '@/lib/api';
+import { z } from 'zod';
+import { route, validate, audit, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
-
-type ProviderStatus = {
-  key: string;
-  name: string;
-  purpose: string;
-  status: 'NOT_CONFIGURED' | 'CONFIGURED';
-  configured: boolean;
-  requiredVars: string[];
-  missingVars: string[];
-};
-
-function providerStatus(key: string, name: string, purpose: string, requiredVars: string[]): ProviderStatus {
-  const missingVars = requiredVars.filter((v) => !(process.env[v] && process.env[v]!.trim() !== ''));
-  return {
-    key,
-    name,
-    purpose,
-    status: missingVars.length === 0 ? 'CONFIGURED' : 'NOT_CONFIGURED',
-    configured: missingVars.length === 0,
-    requiredVars,
-    missingVars,
-  };
-}
+import {
+  describeIntegrationProviders,
+  saveIntegrationCredentials,
+  clearIntegrationCredentials,
+  testIntegrationConnection,
+  ensureIntegrationCredentials,
+} from '@/lib/integrations-config';
 
 export const GET = route({ permission: 'integrations.manage' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
 
-  // Channel configuration from org settings (notifications config row).
+  // Channel configuration from org settings (notifications config row) — kept
+  // for the messaging/email channel switches surfaced in the module footer.
   const notifSetting = await db.setting.findUnique({ where: { orgId_key: { orgId, key: 'notifications' } } });
   let notifConfig: Record<string, unknown> = {};
   if (notifSetting) {
     try { notifConfig = JSON.parse(notifSetting.value); } catch { notifConfig = {}; }
   }
 
-  const providers: ProviderStatus[] = [
-    providerStatus(
-      'paystack',
-      'Paystack (Online Card & Mobile Money)',
-      'Gateway-verified MTN MoMo, Telecel Cash, AirtelTigo Money and card checkout at the POS (GHS).',
-      ['PAYSTACK_SECRET_KEY', 'NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY'],
-    ),
-    providerStatus(
-      'sms',
-      'SMS Notifications',
-      'Transaction alerts and customer messaging.',
-      ['SMS_API_KEY', 'SMS_SENDER_ID'],
-    ),
-    providerStatus(
-      'whatsapp',
-      'WhatsApp Business',
-      'Digital receipts and customer engagement over WhatsApp.',
-      ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_ID'],
-    ),
-    providerStatus(
-      'email',
-      'Email (SMTP)',
-      'Email delivery for reports and digital receipts.',
-      ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'],
-    ),
-  ];
+  const { providers, dashboardUpdatedAt, summary } = await describeIntegrationProviders(orgId);
 
   return {
     providers,
+    dashboardUpdatedAt,
+    summary,
+    precedence: [
+      { rank: 1, source: 'dashboard', label: 'Dashboard credentials', description: 'Saved here — encrypted (AES-256-GCM) in this organisation\u2019s settings. Always win.' },
+      { rank: 2, source: 'environment', label: 'Environment variables', description: 'The deployment\u2019s hosting configuration. Used automatically when no dashboard value exists.' },
+      { rank: 3, source: 'none', label: 'Unconfigured', description: 'No credential from either source — the integration reports NOT_CONFIGURED and never pretends to work.' },
+    ],
     paystackWebhook: {
       path: '/api/payments/paystack/webhook',
-      signature: 'x-paystack-signature (HMAC-SHA512 of the raw body, keyed with PAYSTACK_WEBHOOK_SECRET when set — otherwise the secret key)',
+      signature: 'x-paystack-signature (HMAC-SHA512 of the raw body, keyed with the webhook secret when set — otherwise the secret key)',
       registered: false, // flip when the live webhook is confirmed reachable
     },
     accountingExport: {
@@ -91,6 +64,84 @@ export const GET = route({ permission: 'integrations.manage' }, async (ctx) => {
       emailProvider: notifConfig.emailProvider ?? null,
       digitalReceiptsEnabled: notifConfig.digitalReceiptsEnabled === true,
     },
-    note: 'Configure provider credentials via environment variables to enable. The adapter boundary is implemented; no live calls are made until credentials are verified.',
+    note: 'Configure credentials here in the dashboard (encrypted at rest) or via environment variables — dashboard values take precedence, and both can live side by side.',
   };
+});
+
+const saveSchema = z.object({
+  action: z.literal('save'),
+  provider: z.string().min(1),
+  values: z.record(z.string(), z.string()),
+});
+
+const clearSchema = z.object({
+  action: z.literal('clear'),
+  provider: z.string().min(1),
+});
+
+const testSchema = z.object({
+  action: z.literal('test'),
+  provider: z.string().min(1),
+});
+
+const bodySchema = z.discriminatedUnion('action', [saveSchema, clearSchema, testSchema]);
+
+export const POST = route({ permission: 'integrations.manage' }, async (ctx) => {
+  const orgId = ctx.user.orgId!;
+  const body = validate(bodySchema, ctx.body);
+
+  // Resolve the merged credential view first so tests verify exactly what the
+  // running system sees (dashboard → environment).
+  await ensureIntegrationCredentials(orgId);
+
+  if (body.action === 'save') {
+    const outcome = await saveIntegrationCredentials(orgId, body.provider, body.values);
+    if (outcome.saved.length === 0 && outcome.cleared.length === 0) {
+      throw new ApiError(400, 'NOTHING_TO_SAVE', 'No recognised fields were supplied.');
+    }
+    await audit({
+      orgId,
+      userId: ctx.user.id,
+      action: 'integrations.credentials.save',
+      entityType: 'integration',
+      entityId: body.provider,
+      meta: { saved: outcome.saved, cleared: outcome.cleared }, // never the values
+    });
+    // Re-describe so the response carries the freshest status (sources + masks).
+    const { providers } = await describeIntegrationProviders(orgId);
+    return {
+      saved: outcome.saved,
+      cleared: outcome.cleared,
+      provider: providers.find((p) => p.key === body.provider) ?? null,
+    };
+  }
+
+  if (body.action === 'clear') {
+    await clearIntegrationCredentials(orgId, body.provider);
+    await audit({
+      orgId,
+      userId: ctx.user.id,
+      action: 'integrations.credentials.clear',
+      entityType: 'integration',
+      entityId: body.provider,
+    });
+    const { providers } = await describeIntegrationProviders(orgId);
+    return {
+      cleared: true,
+      provider: providers.find((p) => p.key === body.provider) ?? null,
+    };
+  }
+
+  // action === 'test'
+  const result = await testIntegrationConnection(body.provider);
+  await audit({
+    orgId,
+    userId: ctx.user.id,
+    action: 'integrations.connection.test',
+    entityType: 'integration',
+    entityId: body.provider,
+    outcome: result.ok ? 'SUCCESS' : 'FAILURE',
+    reason: result.ok ? undefined : result.message.slice(0, 300),
+  });
+  return { test: result };
 });

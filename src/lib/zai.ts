@@ -17,19 +17,28 @@ export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 let ensured = false;
 
 function ensureZaiConfig(): void {
-  if (ensured) return;
-  ensured = true;
   try {
+    // Task 71 precedence: a dashboard-supplied config (injected into
+    // process.env.ZAI_CONFIG_JSON by the integrations credential layer) wins
+    // over any pre-provisioned config FILE — the admin's latest intent is
+    // always the live one, and a value injected after a previous request can
+    // still be materialised (the old `ensured` early-return would have missed
+    // it on a warm instance).
+    const json = process.env.ZAI_CONFIG_JSON;
+    if (json) {
+      if (!ensured || !fs.existsSync('/tmp/.z-ai-config')) {
+        fs.writeFileSync('/tmp/.z-ai-config', json, 'utf-8');
+        process.env.HOME = '/tmp'; // SDK resolves os.homedir() at load time
+        ensured = true;
+      }
+      return;
+    }
     const candidates = [
       path.join(process.cwd(), '.z-ai-config'),
       path.join(os.homedir(), '.z-ai-config'),
       '/etc/.z-ai-config',
     ];
     if (candidates.some((p) => fs.existsSync(p))) return; // already configured
-    const json = process.env.ZAI_CONFIG_JSON;
-    if (!json) return; // nothing to materialise; ZAI.create() will throw its honest error
-    fs.writeFileSync('/tmp/.z-ai-config', json, 'utf-8');
-    process.env.HOME = '/tmp'; // SDK resolves os.homedir() at load time
   } catch (err) {
     console.error('[ai] z-ai config bootstrap failed:', (err as Error)?.message ?? err);
   }
@@ -112,7 +121,7 @@ export async function aiGenerateImage(prompt: string, size: string): Promise<str
   // ---- Provider 2: z-ai SDK (this environment) ------------------------------
   ensureZaiConfig();
   const zai = await ZAI.create();
-  const response = await zai.images.generations.create({ prompt, size });
+  const response = await zai.images.generations.create({ prompt, size: size as '1024x1024' });
   const b64 = response.data?.[0]?.base64;
   if (b64) return b64;
   throw new Error('The image service returned no image data.');
