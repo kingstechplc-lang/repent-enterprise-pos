@@ -323,9 +323,9 @@ export default function IntegrationsModule() {
                 </span>
                 <span className="text-xs font-semibold">{step.label}</span>
               </div>
-              <p className="text-[11px] leading-snug text-white/75">{step.description}</p>
+              <p className="text-[11px] leading-snug text-white/90">{step.description}</p>
               {step.rank < 3 && (
-                <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-gold-300">
+                <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-gold-200">
                   <ArrowRight className="h-3 w-3" aria-hidden />
                   {step.rank === 1 ? 'falls back to' : 'otherwise'}
                 </span>
