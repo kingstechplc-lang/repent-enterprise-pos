@@ -300,16 +300,25 @@ export async function loadDashboardCredentials(orgId?: string | null): Promise<D
 const CACHE = new Map<string, { at: number; promise: Promise<DashboardCreds> }>();
 const CACHE_TTL_MS = 20_000;
 
+/** envVars this instance patched (i.e. they were NOT part of the deployment env
+ *  baseline) — so a later clear can restore the honest baseline state instead
+ *  of leaving a stale dashboard value alive on warm instances. */
+const INJECTED = new Set<string>();
+
 function injectIntoEnv(values: Record<string, Record<string, string>>): void {
   for (const p of INTEGRATION_PROVIDERS) {
-    const fields = values[p.key];
-    if (!fields) continue;
     for (const f of p.fields) {
-      const v = fields[f.key];
+      const v = values[p.key]?.[f.key];
       if (typeof v === 'string' && v.trim() !== '') {
-        // Dashboard precedence: overwrite whatever env carried. Env values are
-        // never DELETED, so clearing a dashboard value falls back to env.
+        // Dashboard precedence: overwrite whatever env carried.
         process.env[f.envVar] = v;
+        INJECTED.add(f.envVar);
+      } else if (INJECTED.has(f.envVar)) {
+        // No dashboard value anymore: restore the honest env state — the
+        // deployment's original value when it had one, absent otherwise.
+        if (ENV_BASELINE[f.envVar] !== undefined) process.env[f.envVar] = ENV_BASELINE[f.envVar];
+        else delete process.env[f.envVar];
+        INJECTED.delete(f.envVar);
       }
     }
   }
