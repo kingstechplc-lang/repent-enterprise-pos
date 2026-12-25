@@ -104,8 +104,15 @@ export async function aiChatComplete(messages: ChatMessage[], opts?: ChatOptions
       throw new Error(providerErrorDetail(res.status, text));
     }
     const data = await res.json() as any;
-    const content = data.choices?.[0]?.message?.content;
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content;
     if (typeof content === 'string' && content.trim()) return content.trim();
+    // Reasoning models (gpt-oss etc.) spend the completion budget on internal
+    // reasoning BEFORE any text: a length-finish with empty content means the
+    // model's max-tokens is too small for it to finish thinking AND answer.
+    if (choice?.finish_reason === 'length') {
+      throw new Error('The model ran out of reply tokens while thinking (finish_reason: length) — raise “Max tokens per reply” for this model in AI → Models.');
+    }
     throw new Error('AI provider returned an empty response.');
   }
 

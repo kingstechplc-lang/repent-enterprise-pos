@@ -37,7 +37,10 @@ export const POST = route({ permission: 'integrations.manage' }, async (ctx) => 
     const reply = await withTimeout(
       aiChatComplete(
         [{ role: 'user', content: 'Reply with the single word: ok' }],
-        { model: model.code, temperature: Math.min(model.temperature, 1), maxTokens: 16 }
+        // 16 tokens is NOT enough for reasoning models (gpt-oss spends its whole
+        // completion budget on internal reasoning first and returns empty
+        // content) — 512 keeps the probe near-free while leaving room to think.
+        { model: model.code, temperature: Math.min(model.temperature, 1), maxTokens: 512 }
       ),
       30_000
     );
