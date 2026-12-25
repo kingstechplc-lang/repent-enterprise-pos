@@ -10,10 +10,12 @@ import type { AiModel } from '@prisma/client';
 import { db } from '@/lib/db';
 import { aiProviderConfigured } from '@/lib/zai';
 
-/** The owner's requested starter catalog, seeded once per org (Task 75 spec):
- *  the fast open-weight GPT-OSS 20B in its paid and free (rate-limited)
- *  OpenRouter variants. The admin can add, edit, deactivate or delete these
- *  like any other model — the seed only guarantees the catalog is never empty. */
+/** The owner's requested starter model, seeded once per org (Task 75 spec):
+ *  the fast open-weight GPT-OSS 20B exactly as their sheet lists it — one
+ *  model, two pricing tiers (a free rate-limited tier and paid per-token
+ *  pricing — how Groq, the owner's configured provider, serves it). The admin
+ *  can edit, deactivate or delete it like any other model — the seed only
+ *  guarantees the registry is never empty. */
 export const SEED_MODELS: {
   code: string;
   displayName: string;
@@ -35,7 +37,7 @@ export const SEED_MODELS: {
     displayName: 'GPT-OSS 20B',
     description:
       'Fast, compact open-weight MoE model (~20B params, ~3.6B active). Good for notes, summaries, coding assist, and general business chat with low latency.',
-    pricingType: 'Paid',
+    pricingType: 'Free (rate-limited) · Paid',
     inputPriceUsd: 0.075,
     outputPriceUsd: 0.3,
     temperature: 0.7,
@@ -47,23 +49,6 @@ export const SEED_MODELS: {
       'Text in/out,Reasoning,Tool/function calling,Structured JSON,Long context,Multilingual,Fast (~1000 t/s)',
     isActive: true,
     isDefault: true,
-  },
-  {
-    code: 'openai/gpt-oss-20b:free',
-    displayName: 'GPT-OSS 20B (Free)',
-    description:
-      'The same fast, compact open-weight MoE model on OpenRouter\u2019s free tier — rate-limited per day but costs nothing. Great for trying the assistant before spending credits.',
-    pricingType: 'Free (rate-limited)',
-    inputPriceUsd: null,
-    outputPriceUsd: null,
-    temperature: 0.7,
-    temperatureNote: '0.2 (clinical/docs) · 0.7 (general chat)',
-    maxTokens: 2048,
-    maxTokensNote: '65536 (API max completion) · suggested default: 1024–2048',
-    contextWindow: 131072,
-    capabilities: 'Text in/out,Reasoning,Structured JSON,Long context,Multilingual',
-    isActive: true,
-    isDefault: false,
   },
 ];
 

@@ -177,7 +177,7 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
     fields: [
       { key: 'configJson', label: 'Z.ai config JSON', envVar: 'ZAI_CONFIG_JSON', required: false, secret: true, multiline: true, placeholder: '{ "apiKey": "…", … } — the full .z-ai-config file content', help: 'Materialised securely to the server runtime; never sent to the browser.' },
       { key: 'openaiKey', label: 'OpenAI-compatible API key', envVar: 'OPENAI_API_KEY', required: false, secret: true, placeholder: 'sk-or-v1-… (OpenRouter) · sk-… (OpenAI) · gsk_… (Groq)', help: 'Works with OpenRouter, OpenAI, Groq, Together, DeepSeek and any /v1/chat/completions provider.' },
-      { key: 'openaiBaseUrl', label: 'OpenAI-compatible base URL', envVar: 'OPENAI_BASE_URL', required: false, secret: false, placeholder: 'https://openrouter.ai/api/v1 (OpenRouter) — default https://api.openai.com/v1', help: 'MUST match the provider of your key. OpenRouter keys need https://openrouter.ai/api/v1 here.' },
+      { key: 'openaiBaseUrl', label: 'OpenAI-compatible base URL', envVar: 'OPENAI_BASE_URL', required: false, secret: false, placeholder: 'https://api.groq.com/openai/v1 (Groq) · https://openrouter.ai/api/v1 (OpenRouter)', help: 'MUST match the provider of your key — Groq: https://api.groq.com/openai/v1 · OpenRouter: https://openrouter.ai/api/v1 · default: https://api.openai.com/v1.' },
     ],
     isConfigured: (get) => Boolean(get('ZAI_CONFIG_JSON')?.trim() || get('OPENAI_API_KEY')?.trim()),
   },
