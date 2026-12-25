@@ -36,6 +36,7 @@ import { nextCode, nextShopOrderNumber, CODE_PREFIX } from '@/lib/numbering';
 import { Prisma } from '@prisma/client';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { paystackConfigured } from '@/lib/paystack';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 import { mintPaymentToken } from '@/lib/ecommerce/payments';
 import { sendOrderSmsByOrderId, type CustomerSmsEvent } from '@/lib/ecommerce/order-sms';
 import { notifyShopOrderCustomer } from '@/lib/ecommerce/customer-notifications';
@@ -362,8 +363,16 @@ export async function placeOrderFromCart(
   // honest refusal keeps the form (which hides the option) from being the
   // only line of defense.
   const paymentMethod: 'COD' | 'PAYSTACK' = opts.paymentMethod === 'PAYSTACK' ? 'PAYSTACK' : 'COD';
-  if (paymentMethod === 'PAYSTACK' && !paystackConfigured()) {
-    throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'Online payment is not available right now. Please choose pay on collection or delivery.');
+  if (paymentMethod === 'PAYSTACK') {
+    // Task 74: placement runs on a PUBLIC route (no authenticated route()
+    // wrapper — which is what injects dashboard-stored gateway credentials
+    // into process.env). Load the merged view BEFORE the gate: without it a
+    // cold public-only instance refused online placement with 503 even
+    // though the admin had configured the gateway in the Integrations hub.
+    await ensureIntegrationCredentials(orgId);
+    if (!paystackConfigured()) {
+      throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'Online payment is not available right now. Please choose pay on collection or delivery.');
+    }
   }
   const payment = paymentMethod === 'PAYSTACK' ? mintPaymentToken() : null;
 

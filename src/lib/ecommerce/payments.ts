@@ -31,6 +31,7 @@ import { randomBytes, createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { GATEWAY_PENDING_STATUSES } from '@/lib/payments/gateway';
 import { paystackConfigured } from '@/lib/paystack';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 
 // Stage 6 — THE single source of truth for what a customer PAYS for an order:
 // the pure line-sum itemsTotal plus the snapshotted delivery-fee (0 = pickup
@@ -167,6 +168,12 @@ export async function hasLiveShopAttempt(orderId: string): Promise<boolean> {
  * URLs only exist while an attempt is live — a terminal attempt exposes none.
  */
 export async function getPublicPaymentState(order: PayableShopOrder) {
+  // Task 74: every caller of this PUBLIC projection (thank-you page render,
+  // account order page, status polls) runs OUTSIDE the authenticated route()
+  // wrapper — load the merged gateway-credential view before the canPay /
+  // onlineEnabled flags so a dashboard-configured gateway is honest here on
+  // EVERY instance (cached per TTL window; env-only on DB failure).
+  await ensureIntegrationCredentials(order.orgId);
   const attemptRow = await latestShopAttempt(order.id);
   const live = !!attemptRow && GATEWAY_PENDING_STATUSES.includes(attemptRow.status as any);
 

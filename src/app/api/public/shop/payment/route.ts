@@ -29,6 +29,11 @@
 //   - One live attempt per order: resuming returns the SAME checkout URL;
 //     a different attempt requires the previous one to be terminal.
 //   - DB-backed rate limits: 6 starts / 10 min, 180 polls / 10 min per IP.
+// Task 74: both handlers run on PUBLIC routes (no authenticated route()
+// wrapper — which is what injects dashboard-stored gateway credentials into
+// process.env), so each loads the merged credential view explicitly BEFORE
+// any paystackConfigured() gate or Paystack verification: the start gate and
+// the status poll see the same gateway the POS does, on every instance.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
@@ -44,6 +49,7 @@ import {
   type PayableShopOrder,
 } from '@/lib/ecommerce/payments';
 import { shopPath, readFormOrJson, isFormRequest } from '@/lib/ecommerce/public-form';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 import { db } from '@/lib/db';
 import {
   paystackConfigured,
@@ -90,7 +96,11 @@ export const POST = route({ public: true }, async (ctx) => {
   const order = await resolvePayableOrder(req, org.id, input.o, input.pt ?? null);
   if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'Order not found. Check the link from your order confirmation page.');
 
-  // Honest gateways only: a dead option never reaches Paystack.
+  // Honest gateways only: a dead option never reaches Paystack. Task 74: the
+  // merged credential view (Dashboard Integrations first, env fallback) is
+  // loaded BEFORE the gate — without it a cold public-only instance refused
+  // with 503 even though the admin had configured the gateway in-app.
+  await ensureIntegrationCredentials(org.id);
   if (!paystackConfigured()) {
     throw new ApiError(503, 'PAYSTACK_NOT_CONFIGURED', 'Online payment is not available right now. Our team will settle payment with you on collection or delivery.');
   }
@@ -218,6 +228,11 @@ export const GET = route({ public: true }, async (ctx) => {
   if (!org) throw new ApiError(404, 'SHOP_NOT_FOUND', 'No shop is available.');
 
   await enforcePublicAction('public.shop.payment-status', publicClientIp(req));
+
+  // Task 74: the throttled sync below verifies with Paystack on this PUBLIC
+  // route — the merged credential view must be loaded first (cached per TTL
+  // window; env-only on DB failure).
+  await ensureIntegrationCredentials(org.id);
 
   const number = (ctx.searchParams.get('o') ?? '').trim();
   const token = (ctx.searchParams.get('pt') ?? '').trim() || null;

@@ -7,7 +7,14 @@
 // Paystack gateway is configured both options are live; when it is not,
 // the online card renders honestly DISABLED with a "being set up" note
 // (the placement API 503 stays the real gate — the card is never a dead
-// click). The customer confirms contact details + fulfilment (pickup at a
+// click).
+// Task 74: PUBLIC shop surfaces now load the Dashboard-stored gateway
+// credentials (Integrations hub) BEFORE testing paystackConfigured() — before,
+// a dashboard-configured gateway flipped the flag only on lambdas that had
+// happened to serve authenticated traffic (which patches process.env via the
+// route() wrapper), so a cold instance honestly-but-wrongly disabled online
+// payment at checkout.
+// The customer confirms contact details + fulfilment (pickup at a
 // chosen branch, or delivery to a typed or saved address); placing RESERVES
 // real stock for SHOP_RESERVATION_HOURS. Signed-in customers get prefilled
 // details + saved addresses + the order in their history; guests check out
@@ -25,6 +32,7 @@ import { cartTokenFromCookies, getCartByToken } from '@/lib/ecommerce/cart';
 import { listShopCustomerAddresses, shopCustomerFromCookies } from '@/lib/ecommerce/customers';
 import { reservationTtlHours } from '@/lib/ecommerce/orders';
 import { paystackConfigured } from '@/lib/paystack';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 import { formatMoney } from '@/lib/money';
 import { Breadcrumbs, ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../_lib';
 import { PlaceOrderForm } from '../client-islands';
@@ -79,6 +87,11 @@ export default async function ShopCheckoutPage({
   const blocked = cart.itemCount === 0 || purchasable.length === 0;
   // Honest flag: the payment choice is always visible; online is selectable
   // only when the gateway is configured (the card disables itself otherwise).
+  // Task 74: this PUBLIC server-rendered page runs OUTSIDE the authenticated
+  // route() wrapper, so dashboard-saved gateway credentials are not visible to
+  // paystackConfigured() until the merged view is loaded here (cached per TTL
+  // window; degrades to env-only on DB failure).
+  await ensureIntegrationCredentials(org.id);
   const onlinePayments = paystackConfigured();
 
   return (

@@ -12,6 +12,9 @@
 // Everyone else sees the generic card exactly as before. The hosted-checkout
 // return (?payref=) is verified ONCE server-side on render (throttled by the
 // attempt's lastCheckedAt); the client island keeps polling afterwards.
+// Task 74: the render may verify with Paystack on this PUBLIC page — the
+// Dashboard-stored gateway credentials are loaded first (no authenticated
+// route() wrapper ran the loader here).
 // Always noindex.
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -26,6 +29,7 @@ import {
   SHOP_ORDER_NUMBER_RE,
 } from '@/lib/ecommerce/payments';
 import { GATEWAY_PENDING_STATUSES, syncGatewayPayment } from '@/lib/payments/gateway';
+import { ensureIntegrationCredentials } from '@/lib/integrations-config';
 import { Breadcrumbs, ClosedShop, ComingSoon, ShopFooter, ShopHeader, shopPrefix } from '../_lib';
 import { ShopPaymentPanel, type ShopPaymentState } from '../client-islands';
 
@@ -71,6 +75,11 @@ export default async function ShopThanksPage({
         : null;
 
     if (payable && payable.paymentMethod === 'PAYSTACK') {
+      // Task 74: public render path — the dashboard-stored gateway credentials
+      // must be in process.env BEFORE the hosted-checkout verification and the
+      // payment-state projection below (cached per TTL window; env-only on DB
+      // failure).
+      await ensureIntegrationCredentials(org.id);
       // Hosted-checkout return: verify ONCE server-side (the same 5-second
       // throttle the POS status route uses — a rendered page never hammers
       // Paystack). The island polls afterwards.
