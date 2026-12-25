@@ -2653,3 +2653,31 @@ The owner pasted their Paystack **test** keys (secret + public) into the Integra
 **Operational status: the owner's Paystack test credentials are configured, encrypted, live-verified against the real API, and have ALREADY collected a real test-mode checkout end to end (RCP-000056 completed, receipt printed, stock and journals moved). The two MoMo failures are Paystack test-mode behaviour of the direct-charge push — handled honestly by the system and recoverable — not a credential or integration defect.**
 
 *Developed and Powered by KINGTECH PLC*
+
+---
+
+## Task 73 — "VOID THIS SALE" AFTER A REJECTED GATEWAY CHARGE: root cause, fix, and a live-caught minifier trap (owner bug report: voiding from the payment-failure dialog errored) — commits 66c7210 + e240eea + 29e0229 (production re-verified live after each)
+
+**The owner's report**: during Paystack testing they tried to void sales and got an error message.
+
+### A. Root cause (found by forensics, then reproduced live)
+- The owner's void was clicked on the **failure dialog** ("Payment not completed / Charge attempted / Void this sale") that appears when Paystack rejects a MoMo charge at the till.
+- Trace: the failure dialog's Void posts `{ voidSale: true }` with `gateway.reference` and `gateway.saleId` — but when the charge is rejected, `startGatewayPayment`'s catch rebuilt the gateway state WITHOUT the sale identity, even though `/prepare` had already created a real PENDING_PAYMENT sale. The void therefore carried **no reference and no saleId** → the cancel API rightly answered **400 TARGET_REQUIRED "Provide the payment reference or the sale id."** — the error the owner saw. (No audit row exists for their attempts: failures throw before any write.)
+- The same gap had a second symptom visible in the owner's own data: **"Retry payment" from that dialog re-prepared a DUPLICATE pending sale** — that is how RCP-000054 and RCP-000055 (identical 4-item carts) both came to exist during their test.
+- The pending-tray Void was always healthy (it passes the sale id) — reproduced and confirmed working before touching code (voided RCP-000054 cleanly).
+
+### B. The fix (66c7210 + e240eea + 29e0229)
+- The failed gateway state now **carries the prepared sale identity (saleId/saleCode/total)**, so "Void this sale" targets the real sale and "Retry payment" reuses it instead of duplicating.
+- The failure box **names the sale** ("Sale RCP-000060 stays unpaid…") so the cashier can match it in the pending tray; "Void this sale" is hidden when there is genuinely nothing to void (a prepare failure), and the header shows the sale code + amount like the tray-resume path.
+- **The live-caught regression (round 2 → round 3), documented honestly**: the first fix put the identity references inside the catch block — and the production minifier mis-scoped them (the deployed chunk kept the bare identifiers `saleId/saleCode/total` inside the catch while aliasing them to `a/s/r` everywhere else → **ReferenceError during render, POS module error-boundary**). Caught by E2E on production (the failure dialog vanished and "This section could not open" appeared), root-caused by downloading the deployed chunk and reading the minified catch, and fixed by restructuring: the catch now only records the error message and the failed state is built AFTER the try/catch via a flag — the long-proven scope pattern. Verified in the deployed chunk: `...a?{saleId:a}:{}` correctly aliased, zero bare identifiers.
+
+### C. Production E2E (all on repent-enterprise-pos.vercel.app, admin session) — ALL VERIFIED
+- **The owner's exact path, fixed end to end**: fresh cart → pay dialog → MoMo tile → request → Paystack rejects the test-mode charge → failure dialog now shows **"Sale RCP-000059 · GH₵ 4.75 to collect"** and **"Sale RCP-000059 stays unpaid…"** with the Void button → **"Void this sale" → toast "Online sale voided" → sale CANCELLED**, tray updated. Repeated on a fresh cycle (RCP-000061) after the console clear: identical clean result.
+- **Retry reuse**: rejected charge on RCP-000060 → "Retry payment" → second rejection shows the **SAME sale RCP-000060** — no duplicate pending sale; then voided from the dialog.
+- **Tray path regression-checked**: RCP-000057 (retry-from-tray → rejected → dialog identity → void) and the tray voids of the leftovers all worked.
+- **Cleanup**: every test sale voided and audited — the owner's stuck pair (RCP-000054, RCP-000055) plus all verification sales (RCP-000057/58/59/60/61) are CANCELLED with `sale.voided_pending_payment` audit rows; **the pending tray is now EMPTY**; the test cart cleared.
+- **Discipline**: after a console/error clear, the full final cycle (prepare → initialize 502 → state build → dialog render → void) produced **0 page errors and 0 console errors/warnings**. The one historical ReferenceError in the log is the round-2 build's crash (live ~25 minutes, only on the failure-dialog path, never affecting money or sales data). Vercel plugin unavailable this session — deployment verified by reading the deployed chunk directly and by live E2E.
+
+**Operational status: voiding an unpaid online sale now works from EVERY affordance — the failure dialog (the owner's failing path), the pending tray, and the retry loop — and a rejected charge can no longer spawn duplicate pending sales. The owner's two stuck test carts from the Paystack session are cleaned up and audited.**
+
+*Developed and Powered by KINGTECH PLC*
