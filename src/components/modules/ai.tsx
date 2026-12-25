@@ -1079,7 +1079,7 @@ function ModelManager() {
     if (testingId) return;
     setTestingId(m.id);
     try {
-      const res = await apiPost<TestOutcome & { model: { displayName: string } }>('/api/ai/models/test', { id: m.id });
+      const res = await apiPost<TestOutcome & { model: { displayName: string } }>('/api/ai/models/probe', { id: m.id });
       setTestResults((r) => ({ ...r, [m.id]: res }));
       if (res.ok) {
         toast({ title: `${m.displayName} replied`, description: `${((res.latencyMs ?? 0) / 1000).toFixed(1)}s — the key and model code work together.` });
