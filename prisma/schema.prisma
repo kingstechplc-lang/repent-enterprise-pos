@@ -81,6 +81,7 @@ model Organization {
   parkedSales               ParkedSale[]
   aiConversations           AiConversation[]
   aiImages                  AiImage[]
+  aiModels                  AiModel[] // Task 75 admin-managed chat model registry
   imageAssets               ImageAsset[]
   ecommerceProductSettings  EcommerceProductSettings[]
   ecommerceCategorySettings EcommerceCategorySettings[]
@@ -1737,6 +1738,39 @@ model SyncConflict {
   @@unique([clientRef])
 }
 
+// AI model registry — the admin-managed catalog of chat models for the
+// assistant (Task 75). One row per model; exactly one ACTIVE row is the org's
+// DEFAULT (enforced in application logic, like the rest of the catalog
+// patterns). The metadata mirrors the owner's model-spec sheet exactly:
+// MODEL CODE · DISPLAY NAME · DESCRIPTION · PRICING TYPE · TEMPERATURE ·
+// MAX TOKEN · CONTEXT WINDOW · CAPABILITIES.
+model AiModel {
+  id              String    @id @default(cuid())
+  orgId           String
+  code            String // provider model id sent to the API, e.g. openai/gpt-oss-20b
+  displayName     String
+  description     String?
+  pricingType     String @default("Paid") // "Paid" | "Free (rate-limited)" | custom label
+  inputPriceUsd   Float? // USD per 1M input tokens (null = n/a)
+  outputPriceUsd  Float? // USD per 1M output tokens (null = n/a)
+  temperature     Float   @default(0.7) // per-request temperature this model chats with
+  temperatureNote String? // vendor guidance, e.g. "0.2 (clinical/docs) · 0.7 (general chat)"
+  maxTokens       Int     @default(2048) // completion cap sent per request
+  maxTokensNote   String? // vendor guidance, e.g. "65536 API max · suggested 1024–2048"
+  contextWindow   Int     @default(131072)
+  capabilities    String? // comma-separated: "Text in/out,Reasoning,Tool calling,…"
+  isActive        Boolean   @default(true) // inactive = hidden from the assistant picker
+  isDefault       Boolean   @default(false) // used when a request carries no model choice
+  lastUsedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, code])
+  @@index([orgId, isActive])
+}
+
 // AI module — persisted assistant conversations and generated images.
 // Conversations are per-user; images are per-org (shared creative gallery).
 model AiConversation {
@@ -1760,6 +1794,7 @@ model AiMessage {
   conversationId String
   role           String
   content        String
+  model          String? // Task 75: display name of the registry model that wrote this assistant reply
   createdAt      DateTime @default(now())
 
   conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

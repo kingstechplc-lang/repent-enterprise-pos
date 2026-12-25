@@ -171,13 +171,13 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
     key: 'zai',
     name: 'AI Provider (Z.ai / OpenAI-compatible)',
     category: 'ai',
-    purpose: 'The AI assistant and image studio: either the built-in Z.ai config or any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, Together, DeepSeek…).',
+    purpose: 'The AI assistant and image studio: any OpenAI-compatible endpoint (OpenRouter, OpenAI, Groq, Together, DeepSeek…) or the built-in Z.ai config. Chat models are managed in AI → Models — add model codes, pick the default and test each one there.',
     requiredHint: 'At least ONE of: Z.ai config JSON, or an OpenAI-compatible key.',
     testKind: 'live',
     fields: [
       { key: 'configJson', label: 'Z.ai config JSON', envVar: 'ZAI_CONFIG_JSON', required: false, secret: true, multiline: true, placeholder: '{ "apiKey": "…", … } — the full .z-ai-config file content', help: 'Materialised securely to the server runtime; never sent to the browser.' },
-      { key: 'openaiKey', label: 'OpenAI-compatible API key', envVar: 'OPENAI_API_KEY', required: false, secret: true, placeholder: 'sk-…' },
-      { key: 'openaiBaseUrl', label: 'OpenAI-compatible base URL', envVar: 'OPENAI_BASE_URL', required: false, secret: false, placeholder: 'https://api.openai.com/v1 (default)' },
+      { key: 'openaiKey', label: 'OpenAI-compatible API key', envVar: 'OPENAI_API_KEY', required: false, secret: true, placeholder: 'sk-or-v1-… (OpenRouter) · sk-… (OpenAI) · gsk_… (Groq)', help: 'Works with OpenRouter, OpenAI, Groq, Together, DeepSeek and any /v1/chat/completions provider.' },
+      { key: 'openaiBaseUrl', label: 'OpenAI-compatible base URL', envVar: 'OPENAI_BASE_URL', required: false, secret: false, placeholder: 'https://openrouter.ai/api/v1 (OpenRouter) — default https://api.openai.com/v1', help: 'MUST match the provider of your key. OpenRouter keys need https://openrouter.ai/api/v1 here.' },
     ],
     isConfigured: (get) => Boolean(get('ZAI_CONFIG_JSON')?.trim() || get('OPENAI_API_KEY')?.trim()),
   },
@@ -693,7 +693,8 @@ export async function testIntegrationConnection(providerKey: string): Promise<Te
         const base = (merged('OPENAI_BASE_URL') || 'https://api.openai.com/v1').replace(/\/+$/, '');
         try {
           const res = await fetchWithTimeout(`${base}/models`, { headers: { Authorization: `Bearer ${openaiKey}` } });
-          if (res.ok) return { ok: true, kind: 'live', message: `Verified with the OpenAI-compatible endpoint (${base}) — the API key is accepted.`, at: now() };
+          if (res.ok) return { ok: true, kind: 'live', message: `Verified with the OpenAI-compatible endpoint (${base}) — the API key is accepted. For a full end-to-end check of each model code, use the Test button in AI → Models.`, at: now() };
+          if (res.status === 401) return { ok: false, kind: 'live', message: `The endpoint answered HTTP 401 — the API key was not accepted. Check that the key belongs to the provider in the base URL (${base}).`, at: now() };
           return { ok: false, kind: 'live', message: `The endpoint answered HTTP ${res.status} — the API key was not accepted.`, at: now() };
         } catch (err: any) {
           return { ok: false, kind: 'live', message: `Could not reach the OpenAI-compatible endpoint: ${err?.name === 'AbortError' ? 'timed out' : String(err?.message ?? err).slice(0, 160)}`, at: now() };

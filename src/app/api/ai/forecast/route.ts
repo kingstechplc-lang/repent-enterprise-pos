@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { route, resolveBranchScope, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { aiChatComplete, aiProviderConfigured } from '@/lib/zai';
+import { getChatModel } from '@/lib/ai/models';
 
 const n = (v: unknown) => Number(v ?? 0);
 const ghs = (minor: number) => (minor / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -205,6 +206,10 @@ export const GET = route({ permission: 'ai.use' }, async (ctx) => {
     throw new ApiError(503, 'AI_NOT_CONFIGURED', 'No AI provider is configured. Set OPENAI_API_KEY (any OpenAI-compatible provider) to enable AI-written insights. The statistical forecast above is always available.');
   }
 
+  // Task 75: the narrative runs on the registry's default model. Analytical
+  // work gets the owner's spec for precision: temperature 0.2 (clinical/docs).
+  const chatModel = await getChatModel(orgId);
+
   const fmtDay = (d: string) => d.slice(5);
   const hist = last30.map((d) => `${fmtDay(d.date)}: ${ghs(d.gross)}`).join(', ');
   const fc = forecast.map((f) => `${fmtDay(f.date)}: ${ghs(f.expected)} (${ghs(f.lower)}–${ghs(f.upper)})`).join(', ');
@@ -242,10 +247,13 @@ Keep it under 350 words. Use ${ccy} amounts exactly as given. Be direct and prac
   for (let attempt = 1; attempt <= 2 && !narrative; attempt++) {
     try {
       narrative = await Promise.race([
-        aiChatComplete([
-          { role: 'assistant', content: prompt },
-          { role: 'user', content: 'Write the analysis now, following the exact section structure and rules above.' },
-        ]),
+        aiChatComplete(
+          [
+            { role: 'assistant', content: prompt },
+            { role: 'user', content: 'Write the analysis now, following the exact section structure and rules above.' },
+          ],
+          { model: chatModel?.code, temperature: 0.2, maxTokens: Math.min(chatModel?.maxTokens ?? 1500, 2000) }
+        ),
         new Promise<string>((_, reject) => setTimeout(() => reject(new Error('AI_TIMEOUT')), 90_000)),
       ]);
     } catch (err) {
@@ -257,7 +265,7 @@ Keep it under 350 words. Use ${ccy} amounts exactly as given. Be direct and prac
 
   await audit({
     orgId, branchId, userId: ctx.user.id, action: 'ai.forecast', entityType: 'AiForecast',
-    meta: { scope: stats.scope, forecast30, trendPct: trendPct !== null ? Math.round(trendPct * 10) / 10 : null },
+    meta: { scope: stats.scope, forecast30, trendPct: trendPct !== null ? Math.round(trendPct * 10) / 10 : null, model: chatModel?.code ?? null },
   });
 
   return { narrative };

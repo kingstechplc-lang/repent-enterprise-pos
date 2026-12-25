@@ -14,6 +14,18 @@ import ZAI from 'z-ai-web-dev-sdk';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
+/** Per-request model overrides (Task 75): the registry resolves which model
+ *  answers, at what temperature and with which completion cap. All optional —
+ *  callers without a registry (none today) keep the legacy defaults. */
+export type ChatOptions = {
+  /** Provider model id, e.g. openai/gpt-oss-20b — REQUIRED by OpenRouter and
+   *  most OpenAI-compatible gateways; omitted only for providers that pick
+   *  their own default (plain OpenAI, the z-ai SDK). */
+  model?: string | null;
+  temperature?: number;
+  maxTokens?: number;
+};
+
 let ensured = false;
 
 function ensureZaiConfig(): void {
@@ -48,20 +60,48 @@ function openAiBase(): string {
   return (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 }
 
+/** Extracts the human-readable reason from an OpenAI-compatible error body
+ *  (OpenRouter/Groq/DeepSeek shape: {"error":{"message":"…"}}). */
+function providerErrorDetail(status: number, text: string): string {
+  let detail = text.replace(/\s+/g, ' ').trim().slice(0, 300);
+  try {
+    const parsed = JSON.parse(text) as any;
+    detail = String(parsed?.error?.message ?? parsed?.message ?? detail).slice(0, 300);
+  } catch {
+    /* keep the raw slice */
+  }
+  const hint =
+    status === 401 ? ' — the API key was not accepted (check the key and its provider).'
+    : status === 402 ? ' — the account has insufficient credits for this model.'
+    : status === 404 ? ' — the endpoint or model code was not found (check the base URL and the model code).'
+    : status === 429 ? ' — rate limited: too many requests (free-tier models cap daily requests; try again shortly or switch models).'
+    : '';
+  return `AI provider error ${status}: ${detail}${hint}`;
+}
+
 /** Completes a chat with the system prompt as the leading 'assistant' message.
  *  Throws Error with a readable message on failure — callers handle retries. */
-export async function aiChatComplete(messages: ChatMessage[]): Promise<string> {
+export async function aiChatComplete(messages: ChatMessage[], opts?: ChatOptions): Promise<string> {
   // ---- Provider 1: OpenAI-compatible REST ----------------------------------
   const key = process.env.OPENAI_API_KEY;
   if (key) {
+    const body: Record<string, unknown> = {
+      messages,
+      temperature: opts?.temperature ?? 0.4,
+      max_tokens: opts?.maxTokens ?? 1500,
+    };
+    // Task 75: the model code from the registry rides along. OpenRouter (the
+    // owner's gateway) REQUIRES it — its omission was exactly why the
+    // assistant failed with the credentials the owner had already saved.
+    if (opts?.model) body.model = opts.model;
     const res = await fetch(`${openAiBase()}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ messages, temperature: 0.4, max_tokens: 1500 }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      throw new Error(`AI provider error ${res.status}: ${text.slice(0, 200)}`);
+      throw new Error(providerErrorDetail(res.status, text));
     }
     const data = await res.json() as any;
     const content = data.choices?.[0]?.message?.content;

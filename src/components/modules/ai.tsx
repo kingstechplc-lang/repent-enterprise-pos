@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { apiGet, apiPost, apiPatch, apiDelete, errorMessage } from '@/lib/api-client';
-import { useApp } from '../app/store';
+import { useApp, can } from '../app/store';
 import { Loading, EmptyState, formatDate, ConfirmDialog, Badge2, StatCard, formatMoney, PageHeader } from '../app/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -16,6 +16,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import {
   Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, XAxis, YAxis,
@@ -24,12 +26,27 @@ import { useToast } from '@/hooks/use-toast';
 import {
   Sparkles, Send, Plus, Trash2, Pencil, Check, X, MessageSquare, Wand2, Download, Loader2,
   TrendingUp, Package, Users, Wallet, AlertTriangle, Megaphone, Bot, History,
-  CalendarRange, Activity, RotateCw, LineChart,
+  CalendarRange, Activity, RotateCw, LineChart, Cpu, FlaskConical, Star, Plug,
 } from 'lucide-react';
 
 type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
-type Msg = { id: string; role: string; content: string; createdAt: string };
+type Msg = { id: string; role: string; content: string; createdAt: string; model?: string | null };
 type ImgMeta = { id: string; prompt: string; size: string; createdAt: string };
+
+// Task 75 — the admin-managed chat model registry (mirrors the owner's
+// model-spec sheet: code · name · description · pricing · temperature ·
+// max tokens · context window · capabilities).
+type AiModelDto = {
+  id: string; code: string; displayName: string; description: string | null;
+  pricingType: string; inputPriceUsd: number | null; outputPriceUsd: number | null;
+  temperature: number; temperatureNote: string | null;
+  maxTokens: number; maxTokensNote: string | null;
+  contextWindow: number; capabilities: string | null;
+  isActive: boolean; isDefault: boolean; lastUsedAt: string | null;
+  createdAt: string; updatedAt: string;
+};
+type ModelsRes = { items: AiModelDto[]; provider: { configured: boolean; kind: string; baseUrl: string } };
+type TestOutcome = { ok: boolean; latencyMs?: number; preview?: string; message?: string };
 
 const QUICK_PROMPTS: { icon: React.ReactNode; label: string; prompt: string }[] = [
   { icon: <TrendingUp className="h-4 w-4" />, label: 'Sales trend', prompt: 'How are my sales trending? Compare this month with last month and tell me what stands out.' },
@@ -80,6 +97,19 @@ function AssistantChat() {
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Task 75 — the model registry powering the per-conversation picker.
+  // ''-free sentinel: Radix Select can't carry an empty item value, so the
+  // "no explicit choice → org default" option is the literal string 'default'.
+  const [models, setModels] = useState<AiModelDto[]>([]);
+  const [modelChoice, setModelChoice] = useState<string>('default');
+  const MODEL_STORE_KEY = 'repent.ai.modelId';
+
+  const activeModels = useMemo(() => models.filter((m) => m.isActive), [models]);
+  const defaultModel = useMemo(
+    () => activeModels.find((m) => m.isDefault) ?? activeModels[0] ?? null,
+    [activeModels]
+  );
+
   const loadConversations = async () => {
     try {
       const res = await apiGet<{ items: Conversation[] }>('/api/ai/conversations');
@@ -92,6 +122,29 @@ function AssistantChat() {
   };
 
   useEffect(() => { void loadConversations(); }, []);
+
+  // Load the org's model catalog once: seeds the registry on first ever use,
+  // then restores the user's remembered pick (when it still exists + is on).
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiGet<ModelsRes>('/api/ai/models');
+        setModels(res.items);
+        const remembered = window.localStorage.getItem(MODEL_STORE_KEY);
+        if (remembered && remembered !== 'default' && res.items.some((m) => m.id === remembered && m.isActive)) {
+          setModelChoice(remembered);
+        }
+      } catch {
+        // A failed catalog load must never block chatting — the picker simply
+        // stays on "default" and the server resolves the org's default model.
+      }
+    })();
+  }, []);
+
+  const pickModel = (v: string) => {
+    setModelChoice(v);
+    try { window.localStorage.setItem(MODEL_STORE_KEY, v); } catch { /* private mode etc. */ }
+  };
 
   const open = async (id: string) => {
     if (sending) return;
@@ -117,11 +170,12 @@ function AssistantChat() {
     setSending(true);
     setMessages((ms) => [...ms, { id: `tmp-${Date.now()}`, role: 'user', content: message, createdAt: new Date().toISOString() }]);
     try {
-      const res = await apiPost<{ conversationId: string; reply: string }>('/api/ai/chat', {
+      const res = await apiPost<{ conversationId: string; reply: string; model: { id: string; code: string; displayName: string } | null }>('/api/ai/chat', {
         conversationId: activeId, message,
+        modelId: modelChoice === 'default' ? undefined : modelChoice,
       });
       setActiveId(res.conversationId);
-      setMessages((ms) => [...ms, { id: `a-${Date.now()}`, role: 'assistant', content: res.reply, createdAt: new Date().toISOString() }]);
+      setMessages((ms) => [...ms, { id: `a-${Date.now()}`, role: 'assistant', content: res.reply, createdAt: new Date().toISOString(), model: res.model?.displayName ?? null }]);
       void loadConversations();
     } catch (err) {
       setMessages((ms) => ms.filter((m) => !m.id.startsWith('tmp-')));
@@ -238,16 +292,47 @@ function AssistantChat() {
             <p className="text-sm font-semibold text-white truncate">{activeTitle}</p>
             <p className="text-xs text-white/70">Grounded in your live sales, inventory &amp; customer data</p>
           </div>
-          <div className="hidden sm:block"><Badge2 tone="gold">AI</Badge2></div>
+          {/* Task 75 — the model picker: which registry model answers this chat.
+              Styled for the navy header bar; 'default' = the org's default model. */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <Select value={modelChoice} onValueChange={pickModel}>
+              <SelectTrigger
+                aria-label="Chat model"
+                className="h-8 w-[168px] lg:w-[200px] border-white/25 bg-navy-950/40 text-white text-xs hover:bg-navy-950/60 focus:ring-gold-500/50"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">
+                  Default{defaultModel ? ` · ${defaultModel.displayName}` : ''}
+                </SelectItem>
+                {activeModels.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.displayName}{m.isDefault ? ' (default)' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Badge2 tone="gold">AI</Badge2>
+          </div>
         </div>
 
-        {/* Mobile conversation picker */}
+        {/* Mobile conversation picker + model picker (Task 75) */}
         <div className="lg:hidden flex items-center gap-2 px-3 py-2 border-b">
           <Select value={activeId ?? 'new'} onValueChange={(v) => (v === 'new' ? newChat() : void open(v))}>
-            <SelectTrigger className="bg-background flex-1" aria-label="Conversation"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="bg-background flex-1 min-w-0" aria-label="Conversation"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="new">＋ New conversation</SelectItem>
               {conversations.map((c) => <SelectItem key={c.id} value={c.id}>{c.title}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={modelChoice} onValueChange={pickModel}>
+            <SelectTrigger className="bg-background w-[150px] shrink-0" aria-label="Chat model"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">Default{defaultModel ? ` · ${defaultModel.displayName}` : ''}</SelectItem>
+              {activeModels.map((m) => (
+                <SelectItem key={m.id} value={m.id}>{m.displayName}{m.isDefault ? ' (default)' : ''}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -295,6 +380,7 @@ function AssistantChat() {
                   </div>
                   <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-bl-sm bg-card border px-4 py-3 text-sm shadow-sm break-words">
                     <ReactMarkdown components={MD}>{m.content}</ReactMarkdown>
+                    {m.model && <p className="text-[10px] text-muted-foreground mt-1.5 border-t pt-1.5">via {m.model}</p>}
                   </div>
                 </div>
               ))}
@@ -829,6 +915,491 @@ function ForecastSection() {
   );
 }
 
+// ============================== Model Registry (Task 75) ==============================
+
+/** Add/edit form state — numbers stay strings until submit; empty = cleared. */
+type ModelForm = {
+  code: string; displayName: string; description: string; pricingType: string;
+  inputPrice: string; outputPrice: string; temperature: string; temperatureNote: string;
+  maxTokens: string; maxTokensNote: string; contextWindow: string; capabilities: string;
+  isActive: boolean; isDefault: boolean;
+};
+
+const EMPTY_FORM: ModelForm = {
+  code: '', displayName: '', description: '', pricingType: 'Paid',
+  inputPrice: '', outputPrice: '', temperature: '0.7', temperatureNote: '',
+  maxTokens: '2048', maxTokensNote: '', contextWindow: '131072', capabilities: '',
+  isActive: true, isDefault: false,
+};
+
+const fmtInt = (n: number) => n.toLocaleString('en-US');
+/** $ per 1M tokens: keeps up to 4 significant decimals, minimum two (0.075 → $0.075, 0.3 → $0.30). */
+const fmtUsd = (n: number) => {
+  let s = n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+  if (/^\d+\.\d$/.test(s)) s += '0';
+  return `$${s}`;
+};
+
+function ModelManager() {
+  const { toast } = useToast();
+  const { user, setView } = useApp();
+  const canManage = can(user, 'integrations.manage');
+
+  const [models, setModels] = useState<AiModelDto[]>([]);
+  const [provider, setProvider] = useState<ModelsRes['provider'] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<AiModelDto | null>(null);
+  const [form, setForm] = useState<ModelForm>(EMPTY_FORM);
+  const [deleteTarget, setDeleteTarget] = useState<AiModelDto | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, TestOutcome>>({});
+
+  const set = <K extends keyof ModelForm>(k: K, v: ModelForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const load = async () => {
+    try {
+      const res = await apiGet<ModelsRes>('/api/ai/models');
+      setModels(res.items);
+      setProvider(res.provider);
+    } catch (err) {
+      toast({ title: 'Could not load the model catalog', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const openAdd = () => { setEditing(null); setForm(EMPTY_FORM); setDialogOpen(true); };
+
+  const openEdit = (m: AiModelDto) => {
+    setEditing(m);
+    setForm({
+      code: m.code,
+      displayName: m.displayName,
+      description: m.description ?? '',
+      pricingType: m.pricingType,
+      inputPrice: m.inputPriceUsd === null ? '' : String(m.inputPriceUsd),
+      outputPrice: m.outputPriceUsd === null ? '' : String(m.outputPriceUsd),
+      temperature: String(m.temperature),
+      temperatureNote: m.temperatureNote ?? '',
+      maxTokens: String(m.maxTokens),
+      maxTokensNote: m.maxTokensNote ?? '',
+      contextWindow: String(m.contextWindow),
+      capabilities: m.capabilities ?? '',
+      isActive: m.isActive,
+      isDefault: m.isDefault,
+    });
+    setDialogOpen(true);
+  };
+
+  /** Required numbers parse to a value or NaN; empty optional numbers clear. */
+  const parseRequired = (v: string): number | undefined => {
+    const t = v.trim();
+    if (!t) return undefined;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const parsePrice = (v: string): number | null | undefined => {
+    const t = v.trim();
+    if (!t) return null; // empty price = not applicable
+    const n = Number(t);
+    return Number.isFinite(n) ? n : NaN;
+  };
+
+  const save = async () => {
+    if (saving) return;
+    const code = form.code.trim();
+    const displayName = form.displayName.trim();
+    if (!code) { toast({ title: 'Model code is required.', variant: 'destructive' }); return; }
+    if (!displayName) { toast({ title: 'Display name is required.', variant: 'destructive' }); return; }
+    const inputPriceUsd = parsePrice(form.inputPrice);
+    const outputPriceUsd = parsePrice(form.outputPrice);
+    const temperature = parseRequired(form.temperature);
+    const maxTokens = parseRequired(form.maxTokens);
+    const contextWindow = parseRequired(form.contextWindow);
+    if ([inputPriceUsd, outputPriceUsd, temperature, maxTokens, contextWindow].some((v) => Number.isNaN(v))) {
+      toast({ title: 'One of the number fields is not a valid number.', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const body = {
+        code,
+        displayName,
+        description: form.description.trim() || null,
+        pricingType: form.pricingType.trim() || undefined,
+        inputPriceUsd: inputPriceUsd ?? null,
+        outputPriceUsd: outputPriceUsd ?? null,
+        temperature,
+        temperatureNote: form.temperatureNote.trim() || null,
+        maxTokens,
+        maxTokensNote: form.maxTokensNote.trim() || null,
+        contextWindow,
+        capabilities: form.capabilities.trim() || null,
+        isActive: form.isActive,
+        isDefault: form.isDefault,
+      };
+      if (editing) await apiPatch(`/api/ai/models/${editing.id}`, body);
+      else await apiPost('/api/ai/models', body);
+      setDialogOpen(false);
+      toast({ title: editing ? 'Model updated' : 'Model added', description: `${displayName} — ${code}` });
+      await load();
+    } catch (err) {
+      toast({ title: 'Could not save the model', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setDefault = async (m: AiModelDto) => {
+    try {
+      await apiPatch(`/api/ai/models/${m.id}`, { isDefault: true });
+      toast({ title: `${m.displayName} is now the default`, description: 'It answers whenever no model is picked in the assistant.' });
+      await load();
+    } catch (err) {
+      toast({ title: 'Could not set the default', description: errorMessage(err), variant: 'destructive' });
+    }
+  };
+
+  const toggleActive = async (m: AiModelDto) => {
+    try {
+      await apiPatch(`/api/ai/models/${m.id}`, { isActive: !m.isActive });
+      toast({ title: m.isActive ? `${m.displayName} switched off` : `${m.displayName} switched on` });
+      await load();
+    } catch (err) {
+      toast({ title: 'Could not change the model', description: errorMessage(err), variant: 'destructive' });
+    }
+  };
+
+  /** Real end-to-end check: a one-word completion through the saved key. */
+  const testModel = async (m: AiModelDto) => {
+    if (testingId) return;
+    setTestingId(m.id);
+    try {
+      const res = await apiPost<TestOutcome & { model: { displayName: string } }>('/api/ai/models/test', { id: m.id });
+      setTestResults((r) => ({ ...r, [m.id]: res }));
+      if (res.ok) {
+        toast({ title: `${m.displayName} replied`, description: `${((res.latencyMs ?? 0) / 1000).toFixed(1)}s — the key and model code work together.` });
+      } else {
+        toast({ title: `${m.displayName} failed the test`, description: res.message, variant: 'destructive' });
+      }
+      await load(); // lastUsedAt changed on success
+    } catch (err) {
+      toast({ title: 'The test could not run', description: errorMessage(err), variant: 'destructive' });
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const doDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      const res = await apiDelete<{ id: string; promotedDefault: { id: string; code: string; displayName: string } | null }>(`/api/ai/models/${target.id}`);
+      if (res.promotedDefault) {
+        toast({ title: 'Model deleted', description: `${res.promotedDefault.displayName} is now the default model.` });
+      } else {
+        toast({ title: 'Model deleted' });
+      }
+      await load();
+    } catch (err) {
+      toast({ title: 'Delete failed', description: errorMessage(err), variant: 'destructive' });
+    }
+  };
+
+  if (loading) return <Loading rows={6} />;
+
+  const caps = (m: AiModelDto) => (m.capabilities ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+
+  return (
+    <div className="space-y-4">
+      {/* Provider status + Add model */}
+      <Card>
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="h-10 w-10 shrink-0 rounded-lg bg-gradient-to-br from-navy-800 to-navy-950 flex items-center justify-center">
+              <Cpu className="h-5 w-5 text-gold-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold flex items-center gap-2 flex-wrap">
+                Chat models
+                <Badge2 tone={provider?.configured ? 'green' : 'amber'}>
+                  {provider?.configured ? 'Provider connected' : 'No AI credential'}
+                </Badge2>
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5 break-all">
+                {provider?.configured
+                  ? `Answers come from ${provider.kind} · ${provider.baseUrl}`
+                  : 'Add your API key in Integrations → AI Provider, then the models here go live.'}
+              </p>
+            </div>
+          </div>
+          {canManage && (
+            <div className="flex items-center gap-2 shrink-0">
+              {!provider?.configured && (
+                <Button variant="outline" size="sm" onClick={() => setView('integrations')}>
+                  <Plug className="h-4 w-4 mr-1.5" />Integrations
+                </Button>
+              )}
+              <Button size="sm" onClick={openAdd} className="bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 font-semibold hover:from-gold-400 hover:to-gold-500">
+                <Plus className="h-4 w-4 mr-1" />Add model
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {!canManage && (
+        <p className="text-xs text-muted-foreground -mt-1 px-1">
+          You can review every model; adding, testing and choosing the default needs the <strong>Manage integrations</strong> permission.
+        </p>
+      )}
+
+      {models.length === 0 ? (
+        <EmptyState
+          title="No models in your catalog"
+          description="Add the model codes from your AI provider — e.g. openai/gpt-oss-20b on OpenRouter — one entry each with its pricing and behaviour, then pick the default that answers the assistant."
+          action={canManage ? (
+            <Button onClick={openAdd} className="bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 font-semibold hover:from-gold-400 hover:to-gold-500">
+              <Plus className="h-4 w-4 mr-1.5" />Add your first model
+            </Button>
+          ) : undefined}
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 stagger">
+          {models.map((m) => {
+            const capabilities = caps(m);
+            return (
+              <Card key={m.id} className={`flex flex-col ${m.isActive ? '' : 'opacity-70'}`}>
+                <CardContent className="p-4 flex flex-col gap-3 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate flex items-center gap-2 flex-wrap">
+                        {m.displayName}
+                        {m.isDefault && <Badge2 tone="gold">Default</Badge2>}
+                        {!m.isActive && <Badge2 tone="slate">Off</Badge2>}
+                      </p>
+                      <p className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate" title={m.code}>{m.code}</p>
+                    </div>
+                    {canManage && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Edit ${m.displayName}`} onClick={() => openEdit(m)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-600 hover:text-rose-700" aria-label={`Delete ${m.displayName}`} onClick={() => setDeleteTarget(m)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge2 tone={/free/i.test(m.pricingType) ? 'green' : 'navy'}>{m.pricingType}</Badge2>
+                    {(m.inputPriceUsd !== null || m.outputPriceUsd !== null) && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {m.inputPriceUsd !== null && `${fmtUsd(m.inputPriceUsd)} / 1M in`}
+                        {m.inputPriceUsd !== null && m.outputPriceUsd !== null && ' · '}
+                        {m.outputPriceUsd !== null && `${fmtUsd(m.outputPriceUsd)} / 1M out`}
+                      </span>
+                    )}
+                  </div>
+
+                  {m.description && (
+                    <p className="text-xs text-muted-foreground line-clamp-2" title={m.description}>{m.description}</p>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg border bg-muted/40 px-1.5 py-1.5">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Context</p>
+                      <p className="text-xs font-semibold tabular-nums">{fmtInt(m.contextWindow)}</p>
+                    </div>
+                    <div className="rounded-lg border bg-muted/40 px-1.5 py-1.5">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Max tokens</p>
+                      <p className="text-xs font-semibold tabular-nums">{fmtInt(m.maxTokens)}</p>
+                    </div>
+                    <div className="rounded-lg border bg-muted/40 px-1.5 py-1.5">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Temp</p>
+                      <p className="text-xs font-semibold tabular-nums">{m.temperature}</p>
+                    </div>
+                  </div>
+                  {(m.temperatureNote || m.maxTokensNote) && (
+                    <p className="text-[10px] text-muted-foreground -mt-1.5 leading-relaxed">
+                      {m.temperatureNote && <>Temp guide: {m.temperatureNote}</>}
+                      {m.temperatureNote && m.maxTokensNote && ' · '}
+                      {m.maxTokensNote && <>Max tokens: {m.maxTokensNote}</>}
+                    </p>
+                  )}
+
+                  {capabilities.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {capabilities.slice(0, 5).map((c) => (
+                        <span key={c} className="text-[10px] rounded-full border px-2 py-0.5 bg-muted/50">{c}</span>
+                      ))}
+                      {capabilities.length > 5 && (
+                        <span className="text-[10px] text-muted-foreground self-center">+{capabilities.length - 5}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-auto pt-3 border-t flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-[10px] text-muted-foreground">
+                      {m.lastUsedAt ? `Last used ${formatDate(m.lastUsedAt)}` : 'Never used'}
+                    </p>
+                    {canManage && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {!m.isDefault && (
+                          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={!m.isActive} onClick={() => void setDefault(m)}>
+                            <Star className="h-3.5 w-3.5 mr-1" />Set default
+                          </Button>
+                        )}
+                        <Button variant="outline" size="sm" className="h-7 text-xs" disabled={testingId !== null} onClick={() => void testModel(m)}>
+                          {testingId === m.id ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5 mr-1" />}
+                          Test
+                        </Button>
+                        <label
+                          className="flex items-center gap-1.5 text-xs cursor-pointer"
+                          title={m.isDefault ? 'The default model stays on — point the default elsewhere first.' : undefined}
+                        >
+                          <Switch
+                            checked={m.isActive}
+                            disabled={m.isDefault || testingId !== null}
+                            onCheckedChange={() => void toggleActive(m)}
+                            aria-label={`Switch ${m.displayName} on or off`}
+                          />
+                          On
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  {testResults[m.id] && (
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-xs leading-relaxed break-words ${
+                        testResults[m.id].ok
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                          : 'border-rose-200 bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-300'
+                      }`}
+                      role="status"
+                    >
+                      {testResults[m.id].ok
+                        ? `Replied “${testResults[m.id].preview}” in ${((testResults[m.id].latencyMs ?? 0) / 1000).toFixed(1)}s`
+                        : testResults[m.id].message}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / Edit dialog — fields mirror the owner's model-spec sheet */}
+      <Dialog open={dialogOpen} onOpenChange={(o) => { if (!saving) setDialogOpen(o); }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
+          <DialogHeader>
+            <DialogTitle>{editing ? `Edit ${editing.displayName}` : 'Add a chat model'}</DialogTitle>
+            <DialogDescription>
+              Fill the model sheet exactly as your provider lists it — e.g. OpenRouter shows codes like
+              <span className="font-mono"> openai/gpt-oss-20b</span> with USD pricing per 1M tokens.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="m-code">Model code *</Label>
+              <Input id="m-code" value={form.code} onChange={(e) => set('code', e.target.value)} placeholder="openai/gpt-oss-20b" className="bg-background font-mono text-xs" />
+              <p className="text-[10px] text-muted-foreground">The exact model id your API expects.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="m-name">Display name *</Label>
+              <Input id="m-name" value={form.displayName} onChange={(e) => set('displayName', e.target.value)} placeholder="GPT-OSS 20B" className="bg-background" />
+            </div>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label htmlFor="m-desc">Description</Label>
+              <Textarea id="m-desc" rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="What this model is good at, in one or two sentences…" className="bg-background resize-none" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="m-pricing">Pricing type</Label>
+              <Input id="m-pricing" value={form.pricingType} onChange={(e) => set('pricingType', e.target.value)} placeholder="Paid · Free (rate-limited)" className="bg-background" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="m-in">Input $/1M</Label>
+                <Input id="m-in" type="number" min="0" step="0.001" value={form.inputPrice} onChange={(e) => set('inputPrice', e.target.value)} placeholder="0.075" className="bg-background" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="m-out">Output $/1M</Label>
+                <Input id="m-out" type="number" min="0" step="0.001" value={form.outputPrice} onChange={(e) => set('outputPrice', e.target.value)} placeholder="0.30" className="bg-background" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="m-temp">Temperature (0–2)</Label>
+                <Input id="m-temp" type="number" min="0" max="2" step="0.1" value={form.temperature} onChange={(e) => set('temperature', e.target.value)} className="bg-background" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="m-ctx">Context window (tokens)</Label>
+                <Input id="m-ctx" type="number" min="1024" step="1024" value={form.contextWindow} onChange={(e) => set('contextWindow', e.target.value)} className="bg-background" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="m-tempnote">Temperature guide</Label>
+              <Input id="m-tempnote" value={form.temperatureNote} onChange={(e) => set('temperatureNote', e.target.value)} placeholder="0.2 (clinical/docs) · 0.7 (general chat)" className="bg-background" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="m-max">Max tokens per reply</Label>
+              <Input id="m-max" type="number" min="64" step="64" value={form.maxTokens} onChange={(e) => set('maxTokens', e.target.value)} className="bg-background" />
+            </div>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label htmlFor="m-maxnote">Max tokens guide</Label>
+              <Input id="m-maxnote" value={form.maxTokensNote} onChange={(e) => set('maxTokensNote', e.target.value)} placeholder="65536 (API max completion) · suggested default: 1024–2048" className="bg-background" />
+            </div>
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label htmlFor="m-caps">Capabilities</Label>
+              <Input id="m-caps" value={form.capabilities} onChange={(e) => set('capabilities', e.target.value)} placeholder="Text in/out, Reasoning, Tool calling, Structured JSON…" className="bg-background" />
+              <p className="text-[10px] text-muted-foreground">Comma-separated — shown as chips on the model card.</p>
+            </div>
+            <div className="sm:col-span-2 flex flex-col sm:flex-row gap-4 pt-1">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={form.isActive} onCheckedChange={(v) => set('isActive', v)} disabled={!!editing?.isDefault} aria-label="Model active" />
+                Active
+                {editing?.isDefault && <span className="text-xs text-muted-foreground">(the default model stays on)</span>}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={form.isDefault} onCheckedChange={(v) => set('isDefault', v)} disabled={!!editing?.isDefault} aria-label="Use as the default model" />
+                Use as the default model
+              </label>
+              {!editing && models.length === 0 && (
+                <span className="text-xs text-muted-foreground">The first model automatically becomes the default.</span>
+              )}
+            </div>
+          </div>
+          <DialogFooter className="mt-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={() => void save()} disabled={saving} className="bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 font-semibold hover:from-gold-400 hover:to-gold-500">
+              {saving && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+              {editing ? 'Save changes' : 'Add model'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this model?"
+        description={`“${deleteTarget?.displayName ?? ''}” (${deleteTarget?.code ?? ''}) will be removed from your catalog.${deleteTarget?.isDefault ? ' It is your default — another active model takes over automatically.' : ''}`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={doDelete}
+      />
+    </div>
+  );
+}
+
 // ============================== Module ==============================
 
 export default function AiModule() {
@@ -845,26 +1416,28 @@ export default function AiModule() {
     // content, squeezing the message list and history panel to a sliver.
     <div className="relative lg:h-full lg:flex lg:flex-col">
       <PageHeader
-        title="AI Assistant, Forecasting & Creative Studio"
-        description="Your business copilot — grounded in your live sales, stock and customer records — plus a 30-day forecast and a promo-art studio."
+        title="AI Assistant, Models & Creative Studio"
+        description="Your business copilot — grounded in your live sales, stock and customer records — with a managed catalog of AI models, a 30-day forecast and a promo-art studio."
       />
 
       <Tabs defaultValue="assistant" className="lg:flex-1 lg:min-h-0">
-        {/* Scrollable on small screens — three labelled tabs exceed 390px.
+        {/* Scrollable on small screens — four labelled tabs exceed 390px.
             No mb here: the Tabs root already gaps list↔content (gap-2). */}
         <TabsList className="shrink-0 max-w-full overflow-x-auto">
           <TabsTrigger value="assistant"><MessageSquare className="h-4 w-4 mr-1.5" />Assistant</TabsTrigger>
+          <TabsTrigger value="models"><Cpu className="h-4 w-4 mr-1.5" />Models</TabsTrigger>
           <TabsTrigger value="forecast"><LineChart className="h-4 w-4 mr-1.5" />Forecasting &amp; Insights</TabsTrigger>
           <TabsTrigger value="studio"><Wand2 className="h-4 w-4 mr-1.5" />Creative Studio</TabsTrigger>
         </TabsList>
         {/* Assistant: min-h-0 lets the chat grid shrink to the tab area so the
-            composer stays pinned. Forecast/Studio: their tall natural-flow content
-            must scroll INSIDE the tab pane on desktop — without the internal
-            scroller it overflows the module's forced lg:h-full box and paints
-            over <main>'s bottom padding, ending up flush against the footer
-            (user-reported "stuck to footer"). Mobile keeps natural flow and
-            scrolls in <main> as before. */}
+            composer stays pinned. Forecast/Studio/Models: their tall natural-flow
+            content must scroll INSIDE the tab pane on desktop — without the
+            internal scroller it overflows the module's forced lg:h-full box and
+            paints over <main>'s bottom padding, ending up flush against the
+            footer (user-reported "stuck to footer"). Mobile keeps natural flow
+            and scrolls in <main> as before. */}
         <TabsContent value="assistant" className="min-h-0"><AssistantChat /></TabsContent>
+        <TabsContent value="models" className="lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"><ModelManager /></TabsContent>
         <TabsContent value="forecast" className="lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"><ForecastSection /></TabsContent>
         <TabsContent value="studio" className="lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"><CreativeStudio /></TabsContent>
       </Tabs>

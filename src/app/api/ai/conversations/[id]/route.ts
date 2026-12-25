@@ -24,7 +24,7 @@ export const GET = route({ permission: 'ai.use' }, async (ctx) => {
     where: { conversationId: conversation.id },
     orderBy: { createdAt: 'asc' },
     take: 200,
-    select: { id: true, role: true, content: true, createdAt: true },
+    select: { id: true, role: true, content: true, model: true, createdAt: true },
   });
   return {
     conversation: { id: conversation.id, title: conversation.title, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt },
