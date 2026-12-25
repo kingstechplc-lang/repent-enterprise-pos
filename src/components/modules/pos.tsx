@@ -436,10 +436,16 @@ export default function POSModule() {
   async function startGatewayPayment(channel: 'mobile_money' | 'checkout', opts?: { momoProvider?: string; phone?: string; saleId?: string; saleCode?: string; total?: number }) {
     if (!boot || !branchId) return;
     setGatewayBusy(true);
+    // Task 73: the failed state is built AFTER the try/catch (flag pattern),
+    // NOT inside the catch — the production minifier mis-scopes outer let
+    // references written inside a catch block (the deployed chunk kept the
+    // bare `saleId` identifier and threw ReferenceError), while the same
+    // references in ordinary function scope minify correctly.
+    let saleId = opts?.saleId;
+    let saleCode = opts?.saleCode;
+    let total = opts?.total;
+    let failedMsg: string | null = null;
     try {
-      let saleId = opts?.saleId;
-      let saleCode = opts?.saleCode;
-      let total = opts?.total;
       if (!saleId) {
         const prepared = await apiPost<any>('/api/payments/paystack/prepare', {
           branchId,
@@ -471,25 +477,25 @@ export default function POSModule() {
         momoProvider: opts?.momoProvider, phone: opts?.phone,
       }));
     } catch (err) {
-      const msg = errorMessage(err);
-      // Task 73: when the provider rejects the attempt (e.g. Paystack refuses a
-      // test-mode MoMo charge), the prepare has ALREADY created a pending sale
-      // — carry its identity into the failed state in BOTH branches (g null AND
-      // g non-null: the normal pay-dialog flow enters here with a bare collect
-      // state that has no saleId) so "Void this sale" targets the real sale
-      // (before, the void POSTed with no reference and no saleId and the API
-      // rightly answered 400 TARGET_REQUIRED) and "Retry payment" reuses it
-      // instead of preparing a duplicate pending sale.
+      failedMsg = errorMessage(err);
+    } finally {
+      setGatewayBusy(false);
+    }
+    if (failedMsg !== null) {
+      // Task 73: when the provider rejects the attempt (e.g. Paystack refuses
+      // a test-mode MoMo charge), the prepare has ALREADY created a pending
+      // sale — carry its identity into the failed state so "Void this sale"
+      // targets the real sale (before, the void POSTed with no reference and
+      // no saleId and the API rightly answered 400 TARGET_REQUIRED) and
+      // "Retry payment" reuses it instead of preparing a duplicate pending sale.
       setGateway((g) => ({
         ...(g ?? { channel }),
         phase: 'failed',
-        message: msg,
+        message: failedMsg,
         ...(saleId ? { saleId } : {}),
         ...(saleCode ? { saleCode } : {}),
         ...(total != null ? { total } : {}),
       }));
-    } finally {
-      setGatewayBusy(false);
     }
   }
 
