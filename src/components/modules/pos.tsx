@@ -474,11 +474,20 @@ export default function POSModule() {
       const msg = errorMessage(err);
       // Task 73: when the provider rejects the attempt (e.g. Paystack refuses a
       // test-mode MoMo charge), the prepare has ALREADY created a pending sale
-      // — carry its identity into the failed state so "Void this sale" targets
-      // it (before, the void POSTed with no reference and no saleId and the
-      // API rightly answered 400 TARGET_REQUIRED) and "Retry payment" reuses
-      // it instead of preparing a duplicate pending sale.
-      setGateway((g) => (g ? { ...g, phase: 'failed', message: msg } : { channel, phase: 'failed', message: msg, saleId, saleCode, total }));
+      // — carry its identity into the failed state in BOTH branches (g null AND
+      // g non-null: the normal pay-dialog flow enters here with a bare collect
+      // state that has no saleId) so "Void this sale" targets the real sale
+      // (before, the void POSTed with no reference and no saleId and the API
+      // rightly answered 400 TARGET_REQUIRED) and "Retry payment" reuses it
+      // instead of preparing a duplicate pending sale.
+      setGateway((g) => ({
+        ...(g ?? { channel }),
+        phase: 'failed',
+        message: msg,
+        ...(saleId ? { saleId } : {}),
+        ...(saleCode ? { saleCode } : {}),
+        ...(total != null ? { total } : {}),
+      }));
     } finally {
       setGatewayBusy(false);
     }
