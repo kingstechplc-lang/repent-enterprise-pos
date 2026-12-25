@@ -472,7 +472,13 @@ export default function POSModule() {
       }));
     } catch (err) {
       const msg = errorMessage(err);
-      setGateway((g) => (g ? { ...g, phase: 'failed', message: msg } : { channel, phase: 'failed', message: msg }));
+      // Task 73: when the provider rejects the attempt (e.g. Paystack refuses a
+      // test-mode MoMo charge), the prepare has ALREADY created a pending sale
+      // — carry its identity into the failed state so "Void this sale" targets
+      // it (before, the void POSTed with no reference and no saleId and the
+      // API rightly answered 400 TARGET_REQUIRED) and "Retry payment" reuses
+      // it instead of preparing a duplicate pending sale.
+      setGateway((g) => (g ? { ...g, phase: 'failed', message: msg } : { channel, phase: 'failed', message: msg, saleId, saleCode, total }));
     } finally {
       setGatewayBusy(false);
     }
@@ -2143,7 +2149,7 @@ function GatewayPayDialog({
                 <p className="mt-1 text-[13px]">{state.message ?? 'The payment was not completed.'}</p>
               </div>
               <p className="text-xs text-muted-foreground">
-                The sale stays unpaid — nothing was deducted from stock and no money is owed. Retry with a new payment request, or void the sale and take payment another way.
+                {state.saleCode ? <>Sale <span className="font-semibold text-foreground">{state.saleCode}</span> stays unpaid</> : 'The sale stays unpaid'} — nothing was deducted from stock and no money is owed. Retry with a new payment request, or void the sale and take payment another way.
               </p>
             </div>
           )}
@@ -2179,9 +2185,13 @@ function GatewayPayDialog({
             )}
             {state.phase === 'failed' && (
               <>
-                <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" disabled={busy} onClick={onVoid}>
-                  <Ban className="h-4 w-4 mr-1.5" />Void this sale
-                </Button>
+                {/* Task 73: only offer voiding when there is something to void —
+                    a prepared sale (saleId) or a live attempt (reference). */}
+                {(state.saleId || state.reference) && (
+                  <Button variant="outline" className="text-rose-700 hover:text-rose-800 hover:bg-rose-50" disabled={busy} onClick={onVoid}>
+                    <Ban className="h-4 w-4 mr-1.5" />Void this sale
+                  </Button>
+                )}
                 <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={onRetry}>
                   <RefreshCw className="h-4 w-4 mr-1.5" />Retry payment
                 </Button>
