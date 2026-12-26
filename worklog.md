@@ -2784,3 +2784,30 @@ Pure client-side lib + two prompt lines — no schema, no API change. Deploy on 
 **Operational status: "<br>•" and every other HTML habit the model emits now render as the structured content they were meant to be — lists, bold, links, breaks — in both new replies and everything already in the owner's history, with new replies discouraged from emitting HTML at all.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+## Task 78 — TABLE TRUNCATION REGRESSION FROM THE NORMALIZER: already-generated assistant tables collapsed to one point (owner report: "after the current fix, I noticed already generated content tables are affected. A table with more content/points are truncated to just one point. I confirmed from other table/chat and noticed same") — commit follows below (Vercel plugin unavailable this session; the push auto-deploys)
+
+**The owner's report.** Right after Task 77 fixed the literal `<br>•`, they revisited existing conversations: tables that used to show many rows/points now displayed as just one.
+
+### A. Root cause — reproduced and proven, not guessed
+Task 77's blanket `<br>` → `\n` conversion also fired **inside markdown table cells**. Reproduced locally with the exact model habit:
+
+`| SMA Gold | Low stock<br>4 days cover | Order 50 units |` → became
+`| SMA Gold | Low stock` + `4 days cover | Order 50 units |` — the row SPLIT. GFM then parses the fragment as a detached row, terminates the table at the first row-less line, and — the truncation mechanism — the remaining rows merge into a **single paragraph via lazy continuation** ("urgent | Wipes | High margin | …" all run together). With several in-cell `<br>`s (the model uses them constantly in Issue/Note/Action columns), a multi-row table visibly collapses to one point. A second, milder offender with the same signature: whole **HTML `<table>` blocks** in legacy replies, whose tags also became newlines and whose content then merged into run-together paragraphs.
+
+### B. What was delivered — a table-safe normalizer (`src/lib/ai-markdown.ts` rewritten)
+- **Line-aware pipeline (the fix).** A line containing `|` is a table row, and within it nothing may insert a bare newline anymore: `<br>` becomes `\n` ONLY when what follows provably starts the next row (optional spaces then `|` — the "whole table on one line" habit still expands correctly); otherwise it is an in-cell break and becomes a **space**, keeping the row whole. All other tags in a row (`<li>`, `<span>`, leftovers) become spaces, never newlines. Prose lines keep the full Task-77 treatment (`<br>` → `\n`, `<li>` → `\n- `).
+- **HTML `<table>` blocks → REAL GFM tables.** Legacy HTML tables now convert to proper markdown: rows become pipe rows, a delimiter row is synthesized after the first row (GFM requires one), `<caption>` becomes a bold lead-in, cell text is entity-decoded and pipes escaped (`\|`). Incomplete tables (unclosed, no parseable rows) are returned untouched for the ordinary strip path — **content is never deleted**.
+- **Smaller hardening:** `&#10;`/`&#13;` entities decode to a space, never a newline (a decoded LF would split a row); bullet-char conversion skips table rows (a row may legitimately begin with `•` when the model omits the leading pipe); the `md-table` zebra contrast from Task 76 is unchanged and verified again in dark mode.
+
+### C. Verification (repro script + harness with the REAL component, restored after)
+- **Repro script** (bun, direct normalizer calls): the exact failing pattern now keeps every row on one line; the one-line `<br>`-separated table still expands; the HTML table becomes a real GFM table; the Task-77 `<br>•` list still becomes a 3-item list; mixed messages (prose list + table + entities + `<5 days cover` + code span) all pass.
+- **Browser DOM assertions**: 3 tables render — the 4-row "Stock health check" table with **all 4 body rows and every cell correct** (in-cell `<br>` → space), the one-line table (2 rows), the converted HTML table (2 rows: Afia/Kofi); 3-item list intact; the literal `<br>` appears ONLY inside the protected code chip; `&` decoded; `<5` untouched. 0 page/console errors.
+- **Vision-model review** (light + dark screenshots): all three tables complete with branded headers and no truncation in either theme; list correct; no raw tags in prose; "clean, professional rendering". Only note: dark zebra banding is subtle by design (Task 76).
+
+### D. Production path
+Pure client-side change in one lib file — no schema, no API change, no prompt change needed. Deploy on push (auto). Because the fix is at render time, **every already-generated table in the owner's history is repaired by the same deploy** — the conversations they checked while reporting this bug will display correctly with no data change.
+
+**Operational status: the normalizer is now table-safe by construction — newlines can never be inserted inside a table row, legacy HTML tables render as real branded tables, and the Task-77 fixes (prose `<br>•` lists, entity decoding, code protection) are regression-verified. The already-generated content the owner checked is fixed by this push, not just future replies.**
+
+*Developed and Powered by KINGSTECH PLC*
