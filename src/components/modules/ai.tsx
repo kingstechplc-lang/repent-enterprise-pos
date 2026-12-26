@@ -11,6 +11,7 @@ import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/a11y-dark.css';
 import { apiGet, apiPost, apiPatch, apiDelete, errorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { normalizeAiMarkdown } from '@/lib/ai-markdown';
 import { useApp, can } from '../app/store';
 import { Loading, EmptyState, formatDate, ConfirmDialog, Badge2, StatCard, formatMoney, PageHeader } from '../app/shared';
 import { Button } from '@/components/ui/button';
@@ -206,11 +207,14 @@ const MD = {
 };
 
 /** One markdown surface for every AI output: GFM on, styled components on,
- *  fenced code syntax-highlighted (a11y-dark tokens suit the navy console). */
+ *  fenced code syntax-highlighted (a11y-dark tokens suit the navy console).
+ *  normalizeAiMarkdown first converts the HTML habits small models emit
+ *  (`<br>`, `<b>`, `&nbsp;`, `•` bullets) into pure markdown, so nothing
+ *  shows as literal angle-bracket text. */
 export function Markdown({ children }: { children: string }) {
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={MD}>
-      {children}
+      {normalizeAiMarkdown(children)}
     </ReactMarkdown>
   );
 }

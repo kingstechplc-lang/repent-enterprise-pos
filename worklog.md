@@ -2756,3 +2756,31 @@ Pure frontend (one module + globals.css) plus a one-line prompt rule — no sche
 **Operational status: every AI-written surface — chat replies and forecast insights — now renders full GFM markdown in the app's branded style: real tables, highlighted code, gold-accented quotes and links, structured headings. The formatting the owner reported as lagging is fixed at both ends: the renderer now understands tables, and the prompt asks for them where they beat prose.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+## Task 77 — LITERAL "<br>•" IN ASSISTANT REPLIES: model-emitted HTML habits rendered as raw text (owner report: "I noticed this appearing in responses; '<br>•' kindly check out and fix") — commit follows below (Vercel plugin unavailable this session; the push auto-deploys)
+
+**The owner's report.** Right after Task 76 made the renderer rich, they noticed assistant replies showing literal `<br>•` sequences where line breaks and bullets should be.
+
+### A. Root cause — the model, not the renderer
+GPT-OSS-class chat models habitually emit **HTML-flavoured "markdown"**: `**Label:**<br>• item…`, `<b>bold</b>`, `&nbsp;`, `&bull;`. react-markdown speaks pure CommonMark+GFM and Task 76 deliberately did NOT enable `rehype-raw` (rendering raw model HTML would open an XSS surface for zero benefit) — so every tag/entity fell through as literal text. Verified not self-inflicted: the only `<br>` in `src/` are legitimate JSX elements in app components.
+
+### B. What was delivered — two layers, history fixed without migration
+- **Render-time normalizer** (`src/lib/ai-markdown.ts`): `normalizeAiMarkdown()` converts the habits into the markdown dialect the renderer speaks, BEFORE parsing — so every message ALREADY PERSISTED in the conversation history displays fixed, with no DB migration and no touching the raw audit trail. Conversions: `<br>` variants → newline (the exact offender); `<hr>` → a `---` rule; `<b>/<strong>`, `<i>/<em>`, `<s>/<del>` → `**`, `*`, `~~`; `<code>` → backticks; `<a href>` → `[text](url)`; `<li>` → `- `; any other tag-looking sequence → newline (a lone mid-sentence newline is a harmless soft wrap in markdown, so stripping unknown tags is invisible). Named + numeric HTML entities decode (`&nbsp;`, `&bull;`, `&amp;`, `&#8226;`…), entities LAST so `&lt;` escapes stay escaped. Line-start `• ▪ ◦ ‣ ·` → true `- ` lists (with a `- • x` → `- x` merge cleanup). **Code protection**: fenced blocks and inline code spans are split out and passed through verbatim — a reply teaching the user "write `<br>` in HTML" keeps it literal exactly where it should.
+- **False-positive safety by construction**: the tag pattern demands a letter immediately after `<`, so business prose like "<5 days cover" or "a <= b" is never touched — verified live.
+- **Prompt discipline, both AI surfaces**: the chat system prompt and the forecast narrative prompt now end with "Output PURE markdown only — never HTML tags or entities (no <br>, <b>, <div>, &nbsp;…) — blank lines between paragraphs, '- ' bullets, **bold**". Future replies shouldn't emit HTML at all; the normalizer guarantees display quality regardless.
+
+### C. Verification in this sandbox (harness: the REAL `Markdown` component on `/`, restored after)
+- **The reported offender**: `**This week's priorities**<br>• Reorder SMA Gold<br>• Push the promo…<br>• Check the ledger` → bold label + a real styled 3-item list (`<li>` texts exact); no literal `<br>`/`•` anywhere in prose.
+- **Entities**: `&amp;`/`&nbsp;`/`&bull;` decode; `Cost & margin` reads naturally.
+- **Inline tags**: `<b>bold move</b>` → strong, `<em>` → italic, `<s>` → strikethrough, `<a href>` → a styled safe link.
+- **Code protection**: the literal `<br>` survives ONLY inside the inline-code chip and the fenced SQL block — asserted by DOM scan of every text node.
+- **Prose safety**: "<5 days cover" untouched.
+- **Vision-model review** of the screenshot: clean modern AI reply — heading, real bullets, styled emphasis, dark SQL console; only note was my own harness's intentional mid-line `•` separator (correct behavior: only line-START bullets become lists).
+- 0 page errors, 0 console errors; lint clean; app shell restored and re-verified.
+
+### D. Production path
+Pure client-side lib + two prompt lines — no schema, no API change. Deploy on push (auto). The improvement is immediately visible in the owner's EXISTING conversation history — the messages that motivated this report render correctly without any data change.
+
+**Operational status: "<br>•" and every other HTML habit the model emits now render as the structured content they were meant to be — lists, bold, links, breaks — in both new replies and everything already in the owner's history, with new replies discouraged from emitting HTML at all.**
+
+*Developed and Powered by KINGSTECH PLC*

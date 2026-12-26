@@ -241,7 +241,7 @@ Write a concise markdown analysis with EXACTLY these sections:
 **What's driving it** — the trend, the strongest weekdays, and the categories/products carrying the business.
 **Risks to watch** — stock cover problems, expiring pressure implied by slow movers, low confidence if flagged.
 **Actions this week** — 3 to 5 concrete, prioritised actions with figures (what to reorder, which days to staff up or push promotions).
-Keep it under 350 words. Use ${ccy} amounts exactly as given. Be direct and practical for a Ghanaian retail owner.`;
+Keep it under 350 words. Use ${ccy} amounts exactly as given. Be direct and practical for a Ghanaian retail owner. Output pure markdown only — never HTML tags or entities (no <br>, <b>, &nbsp;…): blank lines between paragraphs, "- " bullets, **bold** for emphasis.`;
 
   let narrative: string | undefined;
   for (let attempt = 1; attempt <= 2 && !narrative; attempt++) {
