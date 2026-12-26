@@ -6,7 +6,11 @@
 // Developed and Powered by KINGSTECH PLC.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeHighlight from 'rehype-highlight';
+import 'highlight.js/styles/a11y-dark.css';
 import { apiGet, apiPost, apiPatch, apiDelete, errorMessage } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import { useApp, can } from '../app/store';
 import { Loading, EmptyState, formatDate, ConfirmDialog, Badge2, StatCard, formatMoney, PageHeader } from '../app/shared';
 import { Button } from '@/components/ui/button';
@@ -71,15 +75,145 @@ const SIZE_OPTIONS: { value: string; label: string }[] = [
   { value: '768x1344', label: 'Portrait · 768×1344' },
 ];
 
-/** Modest markdown styling for assistant replies. */
+/**
+ * Rich markdown renderer for AI output (Task 76). react-markdown alone only
+ * understands core markdown — GFM tables, strikethrough, autolinks and task
+ * lists arrive via remark-gfm, which is why tables previously fell through
+ * as raw pipe text. Every block element below is mapped to a styled element
+ * consistent with the app's design system (branded tables, gold accents).
+ */
 const MD = {
-  p: ({ node, ...props }: any) => <p className="mb-2 last:mb-0 leading-relaxed" {...props} />,
-  ul: ({ node, ...props }: any) => <ul className="mb-2 last:mb-0 list-disc pl-5 space-y-1" {...props} />,
-  ol: ({ node, ...props }: any) => <ol className="mb-2 last:mb-0 list-decimal pl-5 space-y-1" {...props} />,
-  li: ({ node, ...props }: any) => <li className="leading-relaxed" {...props} />,
+  // ---- prose ----
+  p: ({ node, ...props }: any) => <p className="mb-2.5 last:mb-0 leading-relaxed" {...props} />,
+  ul: ({ node, className, ...props }: any) => (
+    <ul
+      className={cn(
+        'mb-2.5 last:mb-0 space-y-1',
+        /task-list/.test(className ?? '') ? 'list-none pl-1' : 'list-disc pl-5'
+      )}
+      {...props}
+    />
+  ),
+  ol: ({ node, className, ...props }: any) => (
+    <ol
+      className={cn(
+        'mb-2.5 last:mb-0 space-y-1',
+        /task-list/.test(className ?? '') ? 'list-none pl-1' : 'list-decimal pl-5'
+      )}
+      {...props}
+    />
+  ),
+  li: ({ node, className, ...props }: any) => (
+    <li className={cn('leading-relaxed', /task-list/.test(className ?? '') && 'pl-0')} {...props} />
+  ),
   strong: ({ node, ...props }: any) => <strong className="font-semibold text-navy-800 dark:text-gold-300" {...props} />,
-  code: ({ node, ...props }: any) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]" {...props} />,
+  em: ({ node, ...props }: any) => <em className="italic" {...props} />,
+  del: ({ node, ...props }: any) => <del className="line-through text-muted-foreground" {...props} />,
+  // Task-list checkboxes (GFM) — keep them visible but inert.
+  input: ({ node, ...props }: any) => (
+    <input {...props} disabled className="mr-1.5 translate-y-[1px] accent-gold-500 align-middle" />
+  ),
+
+  // ---- headings: scaled down for chat bubbles, not page-size ----
+  h1: ({ node, ...props }: any) => <h1 className="text-[15px] font-bold mt-3 mb-1.5 first:mt-0 tracking-tight" {...props} />,
+  h2: ({ node, ...props }: any) => <h2 className="text-sm font-bold mt-3 mb-1.5 first:mt-0 tracking-tight" {...props} />,
+  h3: ({ node, ...props }: any) => <h3 className="text-sm font-semibold mt-2.5 mb-1 first:mt-0" {...props} />,
+  h4: ({ node, ...props }: any) => <h4 className="text-[13px] font-semibold mt-2 mb-1 first:mt-0" {...props} />,
+  h5: ({ node, ...props }: any) => <h5 className="text-[13px] font-semibold mt-2 mb-1 first:mt-0" {...props} />,
+  h6: ({ node, ...props }: any) => <h6 className="text-[13px] font-semibold mt-2 mb-1 first:mt-0" {...props} />,
+
+  // ---- links ----
+  a: ({ node, href, children, ...props }: any) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-medium text-gold-700 dark:text-gold-300 underline decoration-gold-500/40 underline-offset-2 hover:decoration-gold-500 hover:text-gold-800 dark:hover:text-gold-200 break-words"
+      {...props}
+    >
+      {children}
+    </a>
+  ),
+
+  // ---- code: fenced blocks render as brand-navy consoles; inline stays a chip ----
+  // `pre` receives the already-mapped <code> element as its child; we take the
+  // RAW content + language out of it so the inline chip styling never leaks in.
+  pre: ({ node, children }: any) => {
+    const codeEl: any = Array.isArray(children) ? children[0] : children;
+    const raw = codeEl?.props?.children;
+    const lang = /language-([\w-]+)/.exec(codeEl?.props?.className ?? '')?.[1];
+    return (
+      <div className="relative my-3 rounded-lg overflow-hidden border border-navy-800/60 bg-navy-950 shadow-sm">
+        {lang && (
+          <span className="absolute top-0 right-0 rounded-bl-md bg-navy-900 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-gold-300">
+            {lang}
+          </span>
+        )}
+        <pre
+          className="overflow-x-auto p-3.5 text-[12.5px] leading-relaxed text-navy-50"
+          style={{ scrollbarWidth: 'thin' }}
+        >
+          <code className="font-mono">{raw}</code>
+        </pre>
+      </div>
+    );
+  },
+  code: ({ node, className, children }: any) => (
+    <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">{children}</code>
+  ),
+
+  blockquote: ({ node, ...props }: any) => (
+    <blockquote
+      className="my-3 rounded-r-md border-l-[3px] border-gold-500 bg-gold-500/5 dark:bg-gold-500/10 px-3 py-1.5 [&>p]:text-foreground"
+      {...props}
+    />
+  ),
+  hr: ({ node, ...props }: any) => <hr className="my-4 border-border" {...props} />,
+
+  // ---- GFM tables: branded header, zebra rows, horizontal scroll on narrow panes ----
+  table: ({ node, children, ...props }: any) => (
+    <div
+      className="my-3 w-full max-w-full overflow-x-auto rounded-lg border border-border bg-background shadow-sm"
+      style={{ scrollbarWidth: 'thin' }}
+    >
+      <table className="md-table w-full border-collapse text-[13px]" {...props}>
+        {children}
+      </table>
+    </div>
+  ),
+  thead: ({ node, ...props }: any) => <thead className="thead-brand" {...props} />,
+  tbody: ({ node, ...props }: any) => <tbody className="divide-y divide-border" {...props} />,
+  tr: ({ node, ...props }: any) => <tr className="tr-hover" {...props} />,
+  th: ({ node, align, ...props }: any) => (
+    <th
+      className="px-2.5 py-2 font-semibold whitespace-nowrap"
+      style={align ? { textAlign: align as 'left' | 'center' | 'right' } : undefined}
+      {...props}
+    />
+  ),
+  td: ({ node, align, ...props }: any) => (
+    <td
+      className="px-2.5 py-1.5 align-top [word-break:break-word]"
+      style={align ? { textAlign: align as 'left' | 'center' | 'right' } : undefined}
+      {...props}
+    />
+  ),
+
+  // Images (rare in replies) — never break the bubble layout.
+  img: ({ node, alt, ...props }: any) => (
+    <img alt={alt ?? ''} className="my-2 max-w-full rounded-lg border border-border" loading="lazy" {...props} />
+  ),
 };
+
+/** One markdown surface for every AI output: GFM on, styled components on,
+ *  fenced code syntax-highlighted (a11y-dark tokens suit the navy console). */
+export function Markdown({ children }: { children: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={MD}>
+      {children}
+    </ReactMarkdown>
+  );
+}
 
 // ============================== Assistant ==============================
 
@@ -378,8 +512,8 @@ function AssistantChat() {
                   <div className="h-8 w-8 shrink-0 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-sm mt-0.5">
                     <Sparkles className="h-4 w-4 text-navy-950" />
                   </div>
-                  <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-bl-sm bg-card border px-4 py-3 text-sm shadow-sm break-words">
-                    <ReactMarkdown components={MD}>{m.content}</ReactMarkdown>
+                  <div className="min-w-0 max-w-[92%] sm:max-w-[85%] rounded-2xl rounded-bl-sm bg-card border px-4 py-3 text-sm shadow-sm break-words">
+                    <Markdown>{m.content}</Markdown>
                     {m.model && <p className="text-[10px] text-muted-foreground mt-1.5 border-t pt-1.5">via {m.model}</p>}
                   </div>
                 </div>
@@ -859,7 +993,7 @@ function ForecastSection() {
                 <p className="text-sm">Analysing your last 90 days…</p>
               </div>
             ) : narrative ? (
-              <div className="text-sm"><ReactMarkdown components={MD}>{narrative}</ReactMarkdown></div>
+              <div className="text-sm"><Markdown>{narrative}</Markdown></div>
             ) : narrError ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-300">
                 {narrError}

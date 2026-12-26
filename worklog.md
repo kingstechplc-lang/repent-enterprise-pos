@@ -2729,3 +2729,30 @@ The owner pasted their Paystack **test** keys (secret + public) into the Integra
 **Operational status: the AI assistant now works end-to-end on the owner's own Groq credentials, answering on their exact spec model `openai/gpt-oss-20b` (default) with `openai/gpt-oss-120b` as a probed-and-working alternative — and they can add, edit, price, test, switch, default, deactivate and delete models entirely from the new Models tab without touching code or environment variables.**
 
 *Developed and Powered by KINGTECH PLC*
+
+## Task 76 — AI OUTPUT FORMATTING & PRESENTATION: tables and rich markdown in assistant replies were rendering as broken plain text (owner report: "improve the output of ai assistant… the formatting and presentation of contents are lagging. Like tables are not rendering well") — commit follows below (Vercel plugin unavailable this session; the push auto-deploys)
+
+**The owner's report.** The assistant's answers were readable but the presentation lagged — markdown tables came out as jumbled pipe text, and answers generally looked flat next to the polished data tables everywhere else in the app.
+
+### A. Root cause — two gaps compounding into "tables don't render"
+- **No GFM support**: `react-markdown` parses CORE markdown only. Tables, strikethrough, task lists and autolinks are GitHub-Flavored Markdown extensions delivered by the `remark-gfm` plugin — which was never installed. Any table the model wrote (and the system prompt said "Use markdown") fell through as literal `| pipe |` text.
+- **A 6-element style map**: the `MD` component map styled only p/ul/ol/li/strong/code. Headings, links, blockquotes, fenced code blocks, horizontal rules and tables had zero styling — browser defaults on a card background.
+
+### B. What was delivered
+- **remark-gfm + rehype-highlight added** (`react-markdown@10` pairing): tables, column alignment (`---:` syntax → real `text-align` on th/td), strikethrough, task lists and autolinks now parse; fenced code gets syntax highlighting.
+- **A complete styled component map** in the app's design language: GFM tables render inside a bordered, rounded, shadowed card with the **branded navy/gold `thead-brand` header**, zebra body rows (`.md-table` in globals.css, tuned per theme), row hover, and an `overflow-x-auto` wrapper so a wide table scrolls inside the bubble instead of stretching the page; **headings** scaled for chat (not page-size H1s); **links** in gold with safe `target=_blank rel=noopener`; **blockquote** as a gold-accented callout; **fenced code** as a navy console with a gold language badge (detected from the fence tag) and a11y-dark token colors; **inline code** chips; `hr`, `del`, `em`, task-list checkboxes (gold accent, inert) and images all mapped. The `pre` renderer pulls the RAW code child so inline-chip styling never leaks into blocks.
+- **One `Markdown` component, two surfaces**: chat bubbles and the Forecast narrative now share the same renderer (`export`ed from the AI module) — every AI-written surface benefits identically.
+- **Room to breathe**: assistant bubbles widened `sm:max-w-[75%] → sm:max-w-[85%]` with `min-w-0`, so data-rich replies and tables get width without breaking the chat layout.
+- **The model now writes for the renderer**: the chat system prompt gained a formatting rule — prefer a compact markdown table (right-aligned numeric columns, 4–6 columns max) when comparing several items/products/periods, and use small `###` headings to section longer answers.
+
+### C. Verification in this sandbox — honest scope note
+The sandbox checkout has **no Postgres** (provider is `postgresql` for Neon; no docker/psql here, `db/` absent) so the login → assistant path itself cannot run locally — the renderer is a pure client-side change, so it was verified by mounting the REAL `Markdown` component (imported from `ai.tsx`) on `/` with a comprehensive sample (aligned GFM table, heading, ordered/bulleted/task lists, blockquote, inline + fenced SQL code, strikethrough, link, hr), then restoring the page:
+- **DOM assertions**: `<table>` parsed with `thead.thead-brand` inside the overflow wrapper, 4 body rows, alignment styles on th/td, `h3` heading, `pre` block with the gold `sql` badge, 3 task checkboxes, blockquote, hr, one safe external link, `del.line-through` strikethrough, 11 `hljs-*` syntax token spans — all present; 0 page errors, 0 console errors.
+- **Vision-model review of screenshots** (light + true dark, 1280px): table branded with white uppercase labels, gold hairline and readable zebra in both themes; numeric columns right-aligned; SQL console with colored keywords; blockquote and lists neat; **no raw pipes/asterisks/backticks leaking anywhere**. Two live-caught refinements came straight from this review: dark-mode zebra contrast raised, and syntax highlighting added (the initial pass had a monochrome console).
+
+### D. Production path
+Pure frontend (one module + globals.css) plus a one-line prompt rule — no schema, no migration, no API contract change. Deploy on the next push (auto); the owner's Groq models already answer in markdown, so the improvement is immediately visible in EXISTING conversation history, not just new chats.
+
+**Operational status: every AI-written surface — chat replies and forecast insights — now renders full GFM markdown in the app's branded style: real tables, highlighted code, gold-accented quotes and links, structured headings. The formatting the owner reported as lagging is fixed at both ends: the renderer now understands tables, and the prompt asks for them where they beat prose.**
+
+*Developed and Powered by KINGSTECH PLC*

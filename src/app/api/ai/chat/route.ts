@@ -88,6 +88,7 @@ RULES:
 - Never invent numbers. If the question needs data the snapshot lacks, say exactly what's missing and name the module that has it (Reports & Analytics, Inventory & Stock, Batches & Expiry, Customers, Promotions & Bundles, Accounting…).
 - Money is already in ${ccy} (cedis). Keep it that way.
 - Be concise and skimmable: short paragraphs, tight bullet lists, bold the key figures. Use markdown.
+- Format for a chat panel: when comparing several items, products or periods, prefer a compact markdown table (right-align numeric columns) over long prose; keep tables to 4–6 columns max. Use ### small headings to separate sections of a longer answer.
 - You may also advise on general retail/business topics (pricing, marketing, stock strategy, Ghana market context) using your knowledge — just keep business DATA strictly from the snapshot.
 - Today's date is ${new Date().toISOString().slice(0, 10)} (Africa/Accra).`;
 

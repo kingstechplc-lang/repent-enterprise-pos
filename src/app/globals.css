@@ -190,6 +190,12 @@
 .tr-hover:hover { background-color: var(--color-navy-50); }
 .dark .tr-hover:hover { background-color: color-mix(in srgb, var(--color-navy-500) 18%, transparent); }
 
+/* AI markdown tables (chat replies, forecast narrative) — subtle zebra rows
+   that stay legible in both themes; numeric cells keep tabular figures. */
+.md-table tbody tr:nth-child(even) { background-color: rgb(0 0 0 / 0.025); }
+.dark .md-table tbody tr:nth-child(even) { background-color: rgb(255 255 255 / 0.045); }
+.md-table td.num, .md-table th.num { font-variant-numeric: tabular-nums; }
+
 /* Login hero watermark — slow ambient drift (used with motion-safe: so
    prefers-reduced-motion users get a static watermark). */
 @keyframes float-slow {
