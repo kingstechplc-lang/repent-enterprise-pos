@@ -1,10 +1,13 @@
-// Repent Enterprise — sitemap.xml (e-commerce Stage 2 SEO).
+// Repent Enterprise — sitemap.xml (e-commerce Stage 2 SEO; Task 79 adds the marketing site home).
 // Developed and Powered by KINGSTECH PLC.
 //
-// Honest policy (mirrors robots.ts and the /shop layout):
-//   - Empty sitemap until the shop is enabled AND SHOP_HOST is configured —
-//     URLs that only exist behind an SSO-gated preview are not advertised.
-//   - Live: the shop home, every published slug-bearing category (/c/{slug})
+// Honest policy (mirrors robots.ts and the /shop + /site layouts):
+//   - The marketing website's home is listed once its real domain (SITE_HOST)
+//     is configured — it markets the business, independent of the shop's
+//     enablement. Shop URLs are listed only when the shop is enabled AND
+//     SHOP_HOST is configured — URLs that only exist behind an SSO-gated
+//     preview are never advertised.
+//   - Live shop: the home, every published slug-bearing category (/c/{slug})
 //     and every published product PDP (/p/{slug}) with real last-modified
 //     timestamps from the publish settings rows.
 //   - Search pages are deliberately excluded (roboted out in robots.ts).
@@ -16,15 +19,22 @@ export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const host = shopHost();
-  const org = await resolvePublicOrg();
-  if (!host || !org) return [];
-  const enabled = (await getShopConfig(org.id)).enabled;
-  if (!enabled) return [];
+  const siteHost = (process.env.SITE_HOST || '').trim().toLowerCase() || null;
+  // Task 79 — the marketing website's home, independent of shop state.
+  const siteEntries: MetadataRoute.Sitemap = siteHost
+    ? [{ url: `https://${siteHost}/`, changeFrequency: 'weekly', priority: 1.0 }]
+    : [];
+
+  const org = await resolvePublicOrg().catch(() => null);
+  if (!host || !org) return siteEntries;
+  const enabled = await getShopConfig(org.id).then((c) => c.enabled).catch(() => false);
+  if (!enabled) return siteEntries;
 
   const base = `https://${host}`;
   const { products, categories, bundles } = await listSitemapEntries(org.id);
 
   const entries: MetadataRoute.Sitemap = [
+    ...siteEntries,
     { url: `${base}/`, changeFrequency: 'daily', priority: 1.0 },
     ...categories.map((c) => ({
       url: `${base}/c/${c.slug}`,
