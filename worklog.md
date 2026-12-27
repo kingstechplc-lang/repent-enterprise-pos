@@ -2811,3 +2811,38 @@ Pure client-side change in one lib file — no schema, no API change, no prompt 
 **Operational status: the normalizer is now table-safe by construction — newlines can never be inserted inside a table row, legacy HTML tables render as real branded tables, and the Task-77 fixes (prose `<br>•` lists, entity decoding, code protection) are regression-verified. The already-generated content the owner checked is fixed by this push, not just future replies.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+## Task 79 — THE PUBLIC MARKETING WEBSITE: a beautiful, SEO-strong public-facing website for Repent Enterprise the retailer (owner request: "create a powerful public facing website for repent enterprise. It must be very beautiful and visually appealing to visitors. This must have a strong SEO, drives more traffic, which would help REPENT ENTERPRISE grow and maximize their income and operations") — commit follows below (Vercel plugin unavailable this session; the push auto-deploys)
+
+**What the owner asked for.** Not another internal module — the business's public face: a marketing website that wins visitors, ranks on Google, and funnels traffic into the existing storefront (/shop), the phone line and the physical store.
+
+### A. Architecture — the proven public-surface pattern, extended
+Follows the documented hostname-separated model (middleware + /shop): the marketing site is a real route segment `/site` (SSR server components, its own layout + metadata), reachable TODAY by path-based routing and — once the owner buys the domain — as `https://repententerprise.com/` via the new **SITE_HOST** middleware mode (document precedence: shop host wins over site host; POS/preview hosts byte-for-byte unchanged). Staff sign-in links route to POS_HOST when configured so the site host never loops. **Zero changes to the POS at `/`.**
+
+### B. The page — 11 conversion-focused sections, navy/gold brand
+Gold announcement strip (online ordering + payments + phone) → sticky branded header (emblem lockup, section anchors, Shop Online CTA, mobile slide-in menu with phone + hours) → **hero** (serif gold-gradient headline, dual CTAs, trust chips, generated photo of a Ghanaian mother & baby shopping, floating delivery/quality badges, 4-stat band) → value strip → **6 category cards** with curated brand photography (hover-lift, arrows, links to live shop category slugs) → dark **why-us** band (differentiators the POS genuinely enables: batch/expiry freshness guarantee, live-accurate stock) → 3-step ordering flow → services (in-store, online+delivery, wholesale, bundles) → gold CTA band → testimonials → **FAQ accordion** → contact/visit cards (call, WhatsApp, hours) → rich footer with KINGSTECH credit. Scroll-reveal animations reuse the storefront's reveal CSS contract (reduced-motion respected; content visible with JS off — SEO-safe). **Live data with designed fallback**: production renders the real org name/phone/address and maps published shop categories onto the curated cards; any database outage degrades to the fully-designed static content — a marketing page must never fail.
+
+### C. SEO — every layer
+- **On-page**: server-rendered semantic HTML (one h1, sectioned h2/h3, address, skip link, descriptive alt text), 16 internal links to the crawlable catalogue, 9-image `next/image` optimization with priority hero.
+- **Structured data**: JSON-LD `Organization` + `Store` (priceRange GH₵, paymentAccepted, areaServed GH) + `WebSite` with a sitelinks SearchAction + `FAQPage` mirroring the visible FAQ — all absolute-URL-correct when the domain lands.
+- **Metadata**: keyword-rich title/description (10 targeted keywords: "baby shop online Ghana", "diapers Ghana"…), canonical, OpenGraph + Twitter cards with a generated 1344×770 share cover, `theme-color` navy.
+- **Crawl files**: robots.ts + sitemap.ts extended with the site host — the marketing home enters the sitemap at priority 1.0 the moment SITE_HOST is set, independent of the shop's enablement (it markets the business, not the catalogue).
+- **Honest pre-launch policy preserved**: noindex + disallow-all until a real public domain exists — preview URLs are never advertised to crawlers; robots.ts and sitemap.xml additionally hardened to never 500 on a database hiccup (a failed robots file = crawlers assume no rules).
+
+### D. Live-caught issues, fixed same-round (documented honestly)
+- **A production bug older than this task**: `/robots.txt` has been **500ing since e-commerce Stage 2** — the original template's static `public/robots.txt` (a blanket allow-all!) conflicts with the dynamic `src/app/robots.ts`, and Next serves a 500 for conflicting public/page paths, so NEITHER the honest pre-launch policy NOR the live-state rules ever reached crawlers. Fixed by deleting the stale static file (the dynamic route is the whole design intent) and verifying: sandbox serves the pre-launch disallow-all; with SITE_HOST set the allow-list + sitemap pointer serve correctly.
+- **Off-brand imagery caught by vision review**: the generated "Formula & Feeding" photo had Chinese packaging text — off-brand for a Ghanaian retailer; regenerated text-free (bottle ml graduations only).
+- **Design polish from review**: hero trust chips now wrap as whole units; the mobile menu gained phone + opening hours (was sparse).
+
+### E. Verification in this sandbox (path-based routing at /site; production E2E done via env simulation)
+- **DOM/SEO assertions**: title, single h1, 11 sections, 9/9 images loaded, 6 accordion items, 16 shop links, skip link, sticky footer, FAQ opens with the answer panel at 88px (real click), mobile: zero horizontal overflow at 390px, hamburger menu opens with nav + hours + CTAs. 0 page errors on a fresh session (an earlier hydration warning was proven to be a dev-session artifact of HMR racing open edits — fresh session clean).
+- **Vision-model design review**: hero 8.5/10 ("cohesive and premium-feeling"); categories "crisp, well aligned"; services/steps "clean and consistent"; mobile "professional". All flagged notes fixed same-round.
+- **Production routing simulated end-to-end**: with `SITE_HOST=repententerprise.com`, the middleware serves the marketing page at the host root (hero H1 present in SSR HTML), `robots.txt` answers the allow-list + sitemap pointer, `sitemap.xml` lists the site home at priority 1.0, and the page ships `index, follow` + canonical + OG/Twitter tags — all verified against real HTTP responses. Unknown hosts still get the POS at `/`, unchanged.
+- **Scroll-reveal QA note**: full-page stitched screenshots don't scroll, so reveal-guarded sections photograph empty; step-scrolling fires all 31 reveals (0 pending) and every section captures correctly — real user scrolling verified section-by-section.
+
+### F. Going live (owner checklist)
+Buy the domain, point it at the deployment, set `SITE_HOST=<domain>` (and optionally `SHOP_HOST`/`POS_HOST` for the split), redeploy — the marketing site then indexes: robots flip to allow, the sitemap claims the home, JSON-LD feeds the knowledge panel, and Google has a crawlable path from the landing page through every published category and product.
+
+**Operational status: Repent Enterprise now has a public face worth trusting — a beautiful, fast, fully-SSR marketing website with structured data, social cards, an honest crawl policy and a clear funnel (Shop Online → storefront → checkout), plus the newly-fixed robots.txt pipeline that lets it actually rank. The POS, the storefront and every existing route are untouched.**
+
+*Developed and Powered by KINGSTECH PLC*
