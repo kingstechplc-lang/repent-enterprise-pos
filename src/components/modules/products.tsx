@@ -22,6 +22,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { browserPrintHtml, printLabelsRaw, usePrinterConfig } from '@/lib/peripherals/printer';
 import { escapeHtml } from '@/lib/peripherals/escape-html';
+import { InventorySheetButton } from './inventory-sheet-dialog';
 import {
   AlertTriangle, Baby, BookOpen, Boxes, ChevronDown, GitBranch, History, ImagePlus, Layers, Package,
   Pencil, Plus, Power, PowerOff, Printer, Tag, Upload, X,
@@ -168,6 +169,7 @@ export default function ProductsModule() {
       <PageHeader
         title="Products & Categories"
         description="Manage the catalog: products, pricing, variants, stock levels and the category tree."
+        actions={<InventorySheetButton />}
       />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">
