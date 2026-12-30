@@ -1,0 +1,913 @@
+# MASTER UPGRADE & COMPLETION PROMPT
+# REPENT ENTERPRISE POS
+## Enterprise SMS & Email Communication Infrastructure
+**Developed, Integrated and Powered by KINGSTECH PLC**
+
+## 1. PROJECT MANDATE
+
+Upgrade, complete, optimize and production-harden the existing SMS and email communication infrastructure within the REPENT ENTERPRISE POS.
+
+The application already contains some SMS and email integration functionality. Therefore, this is an EXISTING SYSTEM ENHANCEMENT PROJECT, not a greenfield implementation.
+
+Your first responsibility is to conduct a comprehensive audit of the existing implementation, identify what has already been developed, determine what is incomplete, identify defects and security weaknesses, and implement the missing functionality.
+
+CRITICAL INSTRUCTION:
+
+DO NOT rebuild existing working integrations unnecessarily.
+
+DO NOT create duplicate communication modules, database tables, settings pages, notification services, API routes or email/SMS providers.
+
+DO NOT replace existing functional implementations simply because you prefer a different architecture.
+
+Instead:
+- Preserve working functionality.
+- Upgrade incomplete functionality.
+- Fix existing defects.
+- Improve security and reliability.
+- Extend existing modules.
+- Integrate missing features.
+- Refactor only where technically necessary.
+- Maintain backward compatibility with existing POS functionality.
+
+The final implementation must provide a unified, professional communication infrastructure covering both SMS and email.
+
+## 2. EXISTING PROJECT INFRASTRUCTURE
+
+Work directly within the existing repository.
+
+GitHub:
+https://github.com/kingstechplc-lang/repent-enterprise-pos
+
+Production:
+https://repent-enterprise-pos.vercel.app
+
+Existing technology stack:
+- Next.js 16
+- TypeScript
+- Prisma ORM
+- Neon PostgreSQL
+- Existing authentication implementation
+- Existing RBAC permissions
+- shadcn/ui
+- Vercel deployment
+
+Preserve existing project conventions, architecture and dependencies.
+
+Do not introduce unnecessary packages.
+
+## 3. PHASE ZERO: MANDATORY EXISTING IMPLEMENTATION AUDIT
+
+Before making modifications, thoroughly inspect the existing repository.
+
+A. SMS AUDIT
+
+Identify:
+- Existing SMS settings pages.
+- Existing provider integrations.
+- Existing Arkesel implementation.
+- Existing API endpoints.
+- Existing SMS service functions.
+- Existing Prisma models.
+- Existing message templates.
+- Existing automated notification triggers.
+- Existing SMS history and reports.
+- Existing webhook implementation.
+- Existing environment variables.
+- Existing authentication and permission controls.
+
+B. EMAIL AUDIT
+
+Identify:
+- Existing SMTP configuration.
+- Existing email provider integrations.
+- Existing email services.
+- Existing email templates.
+- Existing email sending API routes.
+- Existing automated email triggers.
+- Existing notification settings.
+- Existing email logs and delivery records.
+- Existing attachments functionality.
+- Existing email verification functionality.
+- Existing environment variables and credentials.
+- Existing email queue or background processing.
+
+C. COMMUNICATION ARCHITECTURE AUDIT
+
+Determine whether the current implementation has:
+- A unified notification service.
+- Reusable provider adapters.
+- Message queues.
+- Retry mechanisms.
+- Delivery tracking.
+- Scheduling.
+- Error handling.
+- Notification preferences.
+- Branch-level configuration.
+- Usage monitoring.
+- Audit logs.
+
+Produce a clear internal implementation gap analysis.
+
+Classify existing functionality into:
+
+1. Fully implemented and working.
+2. Implemented but requiring improvements.
+3. Partially implemented.
+4. Missing entirely.
+5. Implemented but defective or insecure.
+
+After the audit, create an implementation plan and proceed with the upgrades.
+
+Do not stop after producing the audit report.
+
+## 4. FINANCIAL AND COMMERCIAL RESPONSIBILITY
+
+This is a mandatory business requirement.
+
+REPENT ENTERPRISE is responsible for 100% of all communication operating costs.
+
+KINGSTECH PLC provides the technical implementation, integration, configuration and agreed maintenance services.
+
+KINGSTECH PLC must not be made financially responsible for:
+- SMS credits.
+- Bulk SMS purchases.
+- Email sending credits.
+- Email service subscriptions.
+- Third-party communication API charges.
+- Promotional campaign expenses.
+- Provider account renewals.
+- Any other communication operating expenses.
+
+A. SMS ACCOUNT OWNERSHIP
+
+Preferred arrangement:
+
+REPENT ENTERPRISE owns and funds its Arkesel account.
+
+REPENT ENTERPRISE purchases SMS credits directly from Arkesel.
+
+KINGSTECH PLC may configure and technically manage the integration with authorized access.
+
+B. EMAIL ACCOUNT OWNERSHIP
+
+REPENT ENTERPRISE must own or directly control its email service account and subscription.
+
+Where SMTP or another email provider is used, the business must fund the account and associated services.
+
+KINGSTECH PLC may configure and maintain the integration.
+
+C. APPLICATION REQUIREMENTS
+
+Create clear configuration fields showing:
+- Provider account ownership.
+- Provider name.
+- Account status.
+- Available credits where supported.
+- Last connection test.
+- Integration health.
+- Usage statistics.
+- Low-credit warnings.
+
+Do not create a financial arrangement that automatically charges KINGSTECH PLC.
+
+Do not introduce the previous shared-credit or KINGSTECH-funded hybrid billing model.
+
+SMS and email provider expenses must remain the responsibility of REPENT ENTERPRISE.
+
+## 5. UNIFIED COMMUNICATION ARCHITECTURE
+
+Build upon the existing implementation to provide a unified communication management infrastructure.
+
+The system should support:
+
+COMMUNICATION CHANNELS:
+1. SMS.
+2. Email.
+
+Each channel must retain its own provider configuration, credentials, delivery mechanisms and reporting.
+
+However, both channels should integrate with a common notification orchestration layer.
+
+The orchestration layer should support:
+- Event-based notifications.
+- Message templates.
+- Scheduling.
+- Queue processing.
+- Retry management.
+- Delivery tracking.
+- Notification preferences.
+- Branch-level configuration.
+- Audit logging.
+- Usage analytics.
+
+Allow SMS and email to be independently enabled or disabled.
+
+Allow authorized administrators to select which communication channel is used for each notification type.
+
+Support SMS-only, email-only and dual-channel notifications where appropriate.
+
+Avoid sending duplicate notifications unnecessarily.
+
+## 6. SMS INTEGRATION — ARKESEL
+
+Primary SMS provider: ARKESEL.
+
+Official developer documentation:
+https://developers.arkesel.com/
+
+Use the official API specifications and current documented request/response formats.
+
+Preserve the existing Arkesel implementation if it already works.
+
+Upgrade it where necessary.
+
+Requirements:
+
+A. Provider configuration:
+- API key.
+- Sender ID.
+- Sandbox/live environment.
+- Connection testing.
+- Account status.
+- Sender ID approval status.
+- Credit balance where supported.
+- API credential rotation.
+- Error monitoring.
+
+B. Security:
+- API calls must be server-side.
+- Never expose API credentials to browser code.
+- Never hardcode production credentials.
+- Use encrypted credential storage where database storage is necessary.
+- Support secure environment-variable configuration.
+- Never commit credentials to GitHub.
+
+C. SMS API capabilities:
+
+Use the documented Arkesel endpoints for:
+- Standard SMS.
+- Bulk SMS.
+- OTP generation.
+- OTP verification.
+- Delivery reports.
+- Balance inquiries where supported.
+
+Do not assume an undocumented endpoint or response format.
+
+Validate all requests and normalize Ghanaian telephone numbers into E.164 format.
+
+Proposed sender ID: REPENT.
+
+Allow administrators to change the sender ID after provider approval.
+
+## 7. EMAIL INTEGRATION — UPGRADE EXISTING IMPLEMENTATION
+
+The existing application already has some email integration.
+
+Audit and improve that implementation instead of replacing it.
+
+The email infrastructure must support professional transactional and marketing communication.
+
+A. EMAIL PROVIDER CONFIGURATION
+
+Preserve existing SMTP settings and other working providers.
+
+Support configurable:
+- SMTP host.
+- SMTP port.
+- SMTP username.
+- SMTP password or application credential.
+- Encryption mode.
+- Sender email address.
+- Sender display name.
+- Reply-to address.
+- Connection testing.
+- Provider status.
+- Email delivery configuration.
+
+Support secure integration with established email delivery services where compatible with the existing architecture.
+
+Do not unnecessarily restrict the application to one SMTP provider.
+
+B. TRANSACTIONAL EMAIL
+
+Implement or complete automated emails for:
+
+1. Sales receipts.
+2. Payment confirmations.
+3. Customer account notifications.
+4. Order confirmations.
+5. Order status changes.
+6. Customer credit reminders.
+7. Password reset.
+8. Account verification.
+9. Security notifications.
+10. Administrative alerts.
+
+C. PROMOTIONAL EMAIL
+
+Support:
+- Promotional campaigns.
+- Customer segmentation.
+- Personalized messages.
+- Campaign scheduling.
+- Email previews.
+- HTML email templates.
+- Unsubscribe management.
+- Campaign reports.
+- Delivery and bounce tracking where provider support exists.
+
+Marketing emails must respect consent and unsubscribe preferences.
+
+D. PROFESSIONAL EMAIL TEMPLATES
+
+Build responsive, professionally branded HTML email templates.
+
+Use REPENT ENTERPRISE branding.
+
+Include:
+- Business identity.
+- Professional typography.
+- Clear message hierarchy.
+- Mobile-responsive layout.
+- Appropriate footer.
+- Contact information from configurable business settings.
+- Transaction or order reference where applicable.
+
+Avoid generic-looking emails.
+
+E. EMAIL DELIVERY TRACKING
+
+Where supported by the provider, track:
+- Queued.
+- Accepted.
+- Sent.
+- Delivered.
+- Bounced.
+- Failed.
+- Rejected.
+- Complained about.
+- Opened.
+- Clicked.
+
+Do not claim that an email was delivered merely because SMTP accepted the message.
+
+Where delivery webhooks are unavailable, accurately distinguish submitted/sent status from confirmed delivery.
+
+Implement provider-specific delivery callbacks and reconciliation where available.
+
+F. EMAIL ATTACHMENTS
+
+Support secure attachments where appropriate.
+
+Examples:
+- PDF sales receipts.
+- Invoices.
+- Order documents.
+- Account statements.
+- Reports.
+
+Validate attachment types and sizes.
+
+Use the existing document generation and storage infrastructure.
+
+Do not expose private documents through publicly accessible URLs.
+
+## 8. AUTOMATED COMMUNICATION EVENTS
+
+The following eight event categories must support SMS and email independently, where appropriate.
+
+1. SALES RECEIPTS
+
+On successful sale completion:
+- Send SMS receipt if enabled.
+- Send email receipt if enabled and customer email is available.
+- Support PDF receipt attachment through email.
+- Include transaction reference, total amount, date and business identity.
+
+2. PAYMENT CONFIRMATIONS
+
+On successful payment recording:
+- Send payment confirmation.
+- Include payment amount.
+- Include payment method.
+- Include reference.
+- Include outstanding balance where applicable.
+
+Do not send notifications for uncommitted or failed payments.
+
+3. CUSTOMER CREDIT REMINDERS
+
+Support:
+- Credit purchase confirmation.
+- Upcoming due-date reminders.
+- Overdue payment reminders.
+- Outstanding balance notifications.
+- Payment received confirmation.
+
+Allow configurable schedules and frequency restrictions.
+
+4. ORDER NOTIFICATIONS
+
+Support:
+- Order received.
+- Order confirmed.
+- Ready for collection.
+- Dispatched.
+- Completed.
+- Cancelled.
+
+Trigger only on valid order state transitions.
+
+5. INVENTORY ALERTS
+
+Notify authorized staff about:
+- Low stock.
+- Out-of-stock products.
+- Reorder thresholds.
+- Expiring products.
+- Critical inventory conditions.
+
+Allow branch-specific notification recipients.
+
+Prevent repeated alerts for the same unresolved inventory condition.
+
+6. CUSTOMER BIRTHDAYS
+
+Support:
+- Automated birthday greetings.
+- Personalized messages.
+- SMS and email delivery.
+- Business timezone scheduling.
+- Once-per-customer-per-birthday restrictions.
+
+Respect marketing consent requirements.
+
+7. PROMOTIONAL CAMPAIGNS
+
+Implement coordinated SMS and email marketing campaigns.
+
+Support:
+- Customer segmentation.
+- Campaign creation.
+- Scheduling.
+- Personalized templates.
+- Campaign previews.
+- Cost estimation.
+- Consent filtering.
+- Unsubscribe and opt-out handling.
+- Campaign reporting.
+
+SMS and email campaigns must be independently controllable.
+
+8. OTP AND ACCOUNT VERIFICATION
+
+Use the appropriate provider-specific verification mechanism.
+
+For SMS, use Arkesel's documented OTP functionality.
+
+For email, implement secure verification links or codes with:
+- Expiration.
+- Rate limiting.
+- Resend restrictions.
+- Single-use verification.
+- Maximum attempt limits.
+
+Never log OTP values or expose sensitive verification tokens.
+
+## 9. DATABASE AND PRISMA UPGRADE
+
+Audit the current Prisma schema before modifying it.
+
+Reuse existing models wherever possible.
+
+Do not create duplicate customer, branch, user, notification or transaction records.
+
+Where the existing schema is incomplete, extend it with appropriate models or fields.
+
+Potential logical entities include:
+
+SMS:
+- SMSProviderConfiguration.
+- SMSMessage.
+- SMSTemplate.
+- SMSQueue.
+- SMSConsent.
+- SMSCampaign.
+
+EMAIL:
+- EmailProviderConfiguration.
+- EmailMessage.
+- EmailTemplate.
+- EmailQueue.
+- EmailCampaign.
+- EmailConsent.
+
+SHARED:
+- CommunicationNotificationSettings.
+- CommunicationAuditLog.
+- CommunicationDeliveryEvent.
+- CommunicationScheduledJob.
+
+Use existing naming conventions if equivalent entities already exist.
+
+Important database requirements:
+- Appropriate indexes.
+- Unique constraints.
+- Foreign keys.
+- Branch relationships.
+- User relationships.
+- Customer relationships.
+- Message references.
+- Idempotency keys.
+- Delivery timestamps.
+- Failure information.
+- Audit metadata.
+
+Use Decimal for monetary values.
+
+Use GHS as the default business currency where financial reporting is applicable.
+
+Do not introduce duplicate billing ledgers.
+
+Since REPENT ENTERPRISE pays provider costs directly, record provider usage and expenditure for operational reporting only.
+
+Any cost-per-message estimates must be configurable and must not be presented as actual charges unless confirmed by the provider.
+
+## 10. COMMUNICATION MANAGEMENT DASHBOARD
+
+Integrate the upgraded functionality into the existing POS interface.
+
+Recommended navigation:
+
+Settings
+  → Integrations
+      → SMS Configuration
+      → Email Configuration
+      → Communication Settings
+
+Communication Management
+  → Dashboard
+  → SMS History
+  → Email History
+  → Templates
+  → Campaigns
+  → Automation
+  → Scheduled Messages
+  → Reports
+
+Do not duplicate existing navigation pages if they already exist.
+
+A. UNIFIED DASHBOARD
+
+Display:
+- SMS messages sent.
+- SMS delivered.
+- SMS failed.
+- Email messages sent.
+- Email delivered.
+- Email failed.
+- Pending messages.
+- Scheduled messages.
+- Campaign statistics.
+- Provider connection health.
+- SMS usage.
+- Email usage.
+- Provider expenditure estimates where available.
+
+Include date filters, charts and branch filters.
+
+B. SMS SETTINGS
+
+Include:
+- Arkesel connection.
+- API credential management.
+- Sender ID.
+- Sandbox/live mode.
+- Connection test.
+- Provider balance where available.
+- Activation status.
+
+C. EMAIL SETTINGS
+
+Include:
+- SMTP/provider configuration.
+- Secure credential fields.
+- Sender address.
+- Sender name.
+- Reply-to address.
+- Encryption settings.
+- Connection test.
+- Test email sending.
+- Provider status.
+
+D. NOTIFICATION SETTINGS
+
+Provide separate SMS and email switches for all applicable notification categories.
+
+Allow administrators to select:
+- SMS only.
+- Email only.
+- Both.
+- Disabled.
+
+Allow separate templates for each channel.
+
+E. MESSAGE HISTORY
+
+Provide searchable tables for both channels.
+
+Display:
+- Date.
+- Recipient.
+- Notification category.
+- Message subject or preview.
+- Provider.
+- Delivery status.
+- Branch.
+- Related transaction/order.
+- Error details.
+- Delivery timestamps.
+
+Allow authorized users to inspect message details.
+
+## 11. COMMUNICATION QUEUE AND RELIABILITY
+
+Preserve and improve existing queue functionality.
+
+If no reliable queue exists, implement a database-backed processing architecture.
+
+Requirements:
+- Durable message processing.
+- Transactional outbox pattern.
+- Scheduled notifications.
+- Priority handling.
+- Retry with exponential backoff.
+- Maximum retry limits.
+- Idempotency.
+- Duplicate prevention.
+- Dead-letter handling.
+- Provider timeout management.
+- Queue monitoring.
+
+POS sales, payments and inventory transactions must not fail simply because an SMS or email provider is temporarily unavailable.
+
+Use reliable background processing compatible with Vercel.
+
+If Vercel Cron is used:
+- Secure scheduled endpoints.
+- Process bounded batches.
+- Prevent concurrent duplicate execution.
+- Respect execution limits.
+- Maintain retry state in the database.
+
+Do not rely on in-memory queues or long-running serverless requests.
+
+## 12. DELIVERY TRACKING AND WEBHOOKS
+
+Preserve existing webhook integrations where functional.
+
+Improve them to support:
+- Signature verification where provided.
+- Provider message reference matching.
+- Idempotent event processing.
+- Duplicate callback prevention.
+- Status reconciliation.
+- Failure recording.
+- Audit logging.
+
+SMS webhook:
+Use the documented Arkesel callback mechanism.
+
+Email webhooks:
+Implement provider-specific webhooks when supported.
+
+Do not assume all SMTP providers support delivery or open tracking.
+
+Maintain accurate distinctions between accepted, sent and delivered.
+
+## 13. SECURITY AND PERMISSIONS
+
+Integrate with existing RBAC.
+
+Suggested permissions:
+
+communication.view
+communication.configure
+communication.manage_credentials
+communication.send_test
+communication.view_sms_history
+communication.view_email_history
+communication.manage_templates
+communication.manage_automation
+communication.create_campaign
+communication.approve_campaign
+communication.send_campaign
+communication.view_reports
+
+Enforce server-side authorization.
+
+Protect:
+- API credentials.
+- Customer information.
+- Message contents.
+- Verification tokens.
+- Marketing contact lists.
+- Financial usage information.
+
+Apply consent and opt-out controls.
+
+Maintain audit records for administrative configuration changes and campaign actions.
+
+## 14. ENVIRONMENT VARIABLES
+
+Audit existing environment variables first.
+
+Retain working variable names and avoid duplicate configuration.
+
+Document any missing variables.
+
+Possible Arkesel configuration:
+
+ARKESEL_API_KEY=
+ARKESEL_SENDER_ID=REPENT
+ARKESEL_API_BASE_URL=https://sms.arkesel.com
+
+Email configuration should follow the existing SMTP/provider variable conventions.
+
+Never commit real credentials.
+
+Use separate credentials for development, preview and production.
+
+## 15. TESTING
+
+Test the existing implementation and every new or modified feature.
+
+SMS tests:
+- Arkesel connectivity.
+- Test SMS.
+- Invalid recipient.
+- Provider authentication failure.
+- Insufficient credits.
+- Delivery callbacks.
+- Duplicate callbacks.
+- OTP generation and verification.
+- Retry processing.
+
+Email tests:
+- SMTP connectivity.
+- Test email.
+- Invalid recipient.
+- Authentication failure.
+- HTML rendering.
+- Attachment handling.
+- Email verification.
+- Delivery callbacks.
+- Bounce handling.
+- Unsubscribe functionality.
+
+Integrated workflow tests:
+- Complete a POS sale and verify receipt notifications.
+- Record a payment and verify confirmation.
+- Trigger customer credit reminders.
+- Change order status.
+- Trigger inventory alerts.
+- Execute birthday notifications.
+- Create promotional campaigns.
+- Verify marketing consent.
+- Verify OTP.
+- Verify branch-specific permissions.
+
+Use mocked providers and sandbox environments.
+
+Do not consume live SMS credits or send real promotional emails during automated tests without explicit authorization.
+
+## 16. DEPLOYMENT AND MIGRATIONS
+
+Deploy through the existing GitHub and Vercel workflow.
+
+Preserve the existing Neon PostgreSQL database.
+
+Before modifying the database:
+- Inspect the existing schema.
+- Prepare non-destructive migrations.
+- Validate existing data compatibility.
+- Back up important production data using the available supported backup procedures.
+
+Never use destructive database resets.
+
+Validate:
+- Prisma schema.
+- Prisma Client generation.
+- TypeScript.
+- ESLint.
+- Automated tests.
+- Production build.
+- Environment variables.
+- Webhook endpoints.
+- Background processing.
+
+Do not declare the feature production-ready until the relevant checks pass.
+
+## 17. IMPLEMENTATION PHASES
+
+PHASE 1: Existing SMS and email audit.
+
+PHASE 2: Gap analysis and technical implementation plan.
+
+PHASE 3: Database and service-layer improvements.
+
+PHASE 4: Arkesel integration upgrades.
+
+PHASE 5: Existing email integration upgrades.
+
+PHASE 6: Unified notification engine.
+
+PHASE 7: Automated event integrations.
+
+PHASE 8: SMS and email management interface.
+
+PHASE 9: Campaigns, consent and delivery tracking.
+
+PHASE 10: Security, testing and optimization.
+
+PHASE 11: Vercel deployment and production verification.
+
+Complete each phase systematically.
+
+## 18. FINAL ACCEPTANCE REQUIREMENTS
+
+The project must demonstrate:
+
+1. Existing SMS functionality preserved and upgraded.
+2. Arkesel integration fully operational.
+3. Existing email functionality preserved and upgraded.
+4. Professional email configuration and sending.
+5. Transactional SMS and email.
+6. Promotional SMS and email.
+7. All eight notification categories integrated.
+8. SMS and email templates.
+9. Reliable background processing.
+10. Delivery tracking.
+11. Campaign management.
+12. Marketing consent and opt-out controls.
+13. Secure provider credentials.
+14. Branch-level notification controls.
+15. Role-based access control.
+16. Operational usage reporting.
+17. No financial liability transferred to KINGSTECH PLC.
+18. No duplicate or conflicting database structures.
+19. No regressions in existing POS features.
+20. Successful production build and deployment verification.
+
+## 19. REQUIRED COMPLETION REPORT
+
+After implementation, provide:
+
+- Initial audit findings.
+- Existing functionality preserved.
+- Features upgraded.
+- Features newly implemented.
+- Files modified and created.
+- Database migration summary.
+- SMS integration status.
+- Email integration status.
+- Security improvements.
+- Testing results.
+- Deployment results.
+- Outstanding external provider requirements.
+- Manual actions required from REPENT ENTERPRISE.
+
+Clearly distinguish between:
+- Implemented.
+- Tested successfully.
+- Configured.
+- Awaiting credentials.
+- Awaiting provider approval.
+- Awaiting live production verification.
+
+## FINAL DIRECTIVE
+
+This is an enterprise-level enhancement to an existing commercial POS system.
+
+Build upon what already exists.
+
+Complete what is missing.
+
+Improve what is weak.
+
+Secure what is exposed.
+
+Optimize what is inefficient.
+
+Preserve what works.
+
+Do not waste development time rebuilding existing functional features.
+
+The final result must be a unified, secure, reliable, scalable and professionally designed SMS and email communication infrastructure.
+
+All third-party communication operating costs must be borne directly by REPENT ENTERPRISE.
+
+KINGSTECH PLC remains the technology development and integration partner.
+
+**REPENT ENTERPRISE POS — DEVELOPED AND POWERED BY KINGSTECH PLC.**
