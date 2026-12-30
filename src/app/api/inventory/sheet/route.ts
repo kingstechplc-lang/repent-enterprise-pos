@@ -1,12 +1,21 @@
-// Repent Enterprise — Official Products & Inventory Sheet data (Task 80).
-// One authenticated call powering the branded printable PDF: the full ACTIVE
+// Repent Enterprise — Official Sheets data (Task 80 + follow-ups).
+// One authenticated call powering the branded printable PDFs: the full ACTIVE
 // catalogue with quantities on hand — org-wide for the proprietor, or scoped
 // to one branch — grouped by category, with live summary figures and a
-// document reference stamped in Ghana time. All money is integer minor units.
+// document reference stamped in Ghana time; or, with ?empty=true, the
+// lightweight payload for the BLANK stock-take sheet (org identity +
+// reference only — no catalogue, no stock queries). All money is integer
+// minor units.
 // Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
-import { sheetReference, type InventorySheetData, type SheetGroup, type SheetProductRow } from '@/components/modules/inventory-sheet-pdf';
+import {
+  sheetReference,
+  type InventorySheetData,
+  type SheetGroup,
+  type SheetProductRow,
+  type BlankSheetData,
+} from '@/components/modules/inventory-sheet-pdf';
 
 export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -27,6 +36,20 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
   if (branchScope) {
     const b = await db.branch.findUnique({ where: { id: branchScope }, select: { name: true } });
     scopeLabel = b ? `${b.name} — all its stock locations` : 'Selected branch';
+  }
+
+  // ---- blank stock-take sheet: org identity + reference, nothing else.
+  //  No catalogue or stock is read — the document prints empty numbered
+  //  lines to be completed by hand.
+  if (sp.get('empty') === 'true') {
+    const now = new Date();
+    const blank: BlankSheetData = {
+      org,
+      scope: { label: scopeLabel },
+      reference: sheetReference(now),
+      generatedAt: now.toISOString(),
+    };
+    return blank;
   }
 
   // Warehouse locations carry no branchId, so they surface only in the

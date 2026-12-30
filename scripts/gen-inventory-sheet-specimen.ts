@@ -1,15 +1,18 @@
-// Repent Enterprise — Official Products & Inventory Sheet SPECIMEN (Task 80).
-// Generates a print-ready sample of the branded A4 PDF using the EXACT code
-// path production uses (src/components/modules/inventory-sheet-pdf.ts), with
-// the development-seed catalogue (24 products, real prices & stock levels).
-// On production the owner generates the same document from her LIVE
-// inventory via Products → Official sheet (PDF).
+// Repent Enterprise — Official Sheets SPECIMENS (Task 80 + follow-ups).
+// Generates print-ready samples of the branded A4 PDFs using the EXACT code
+// path production uses (src/components/modules/inventory-sheet-pdf.ts):
+//   1. the filled Products & Inventory Sheet — development-seed catalogue
+//      (24 products, real prices & stock levels);
+//   2. the Blank Stock-Take Sheet — 72 numbered write-in lines.
+// On production the owner generates the same documents from her LIVE data
+// via Products → Official sheets (PDF), previewed in the dialog first.
 // Run: bun scripts/gen-inventory-sheet-specimen.ts
 // Developed and Powered by KINGSTECH PLC.
 import * as fs from 'fs';
 import * as path from 'path';
 import {
   buildInventorySheetPdf,
+  buildBlankInventorySheetPdf,
   sheetReference,
   type InventorySheetData,
   type SheetGroup,
@@ -129,6 +132,22 @@ async function main() {
   console.log(`summary: ${data.summary.products} products · ${data.summary.units} units · value=${data.summary.value} minor`);
   if (pages < 2) throw new Error('Expected the seed catalogue to spill onto 2+ pages');
   if (bytes.byteLength < 60_000) throw new Error('PDF suspiciously small — logos or content missing?');
+
+  // ---- the blank stock-take sheet through the same real builder ----
+  const blankDoc = await buildBlankInventorySheetPdf({
+    org: data.org,
+    scope: data.scope,
+    reference: data.reference,
+    generatedAt: data.generatedAt,
+  }, logos);
+  const blankOut = path.resolve(__dirname, '../download/REPENT-ENTERPRISE-Blank-Stock-Take-Sheet.pdf');
+  const blankBytes = blankDoc.output('arraybuffer') as ArrayBuffer;
+  fs.writeFileSync(blankOut, Buffer.from(blankBytes));
+  const blankPages = blankDoc.getNumberOfPages();
+  console.log('BLANK SPECIMEN generated:', blankOut);
+  console.log(`pages=${blankPages} bytes=${blankBytes.byteLength}`);
+  if (blankPages < 3) throw new Error('Expected the blank sheet to span 3+ pages');
+  if (blankBytes.byteLength < 60_000) throw new Error('Blank PDF suspiciously small — logos or content missing?');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
