@@ -315,19 +315,25 @@ export async function buildInventorySheetPdf(data: InventorySheetData, logos: Sh
     doc.setDrawColor(LINE[0], LINE[1], LINE[2]);
     doc.line(M + c * colW, y + 8, M + c * colW, y + 50);
   }
+  // Two stacked lines per cell, exactly like the KPI cards: gold marker +
+  // small-caps heading on the first baseline, value clear below it on its own
+  // baseline. (Reported in production: the first cut drew the value only
+  // 2.5pt under the heading — 8.2pt glyphs struck straight through labels
+  // like "PREPARED FOR" — so the separation is now measured, not eyeballed:
+  // label cap band ends at by-11, value caps start at by-5.9 → 5.1pt clear.)
   const metaPair = (col: number, row: number, label: string, value: string) => {
     const x = M + col * colW + 14;
-    const by = y + (row === 0 ? 21 : 42);
+    const by = y + (row === 0 ? 23 : 44);
+    doc.setFillColor(GOLD[0], GOLD[1], GOLD[2]);
+    doc.rect(x, by - 14.6, 3, 3, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5.8);
     doc.setTextColor(FAINT[0], FAINT[1], FAINT[2]);
-    doc.text(label.toUpperCase(), x, by - 8);
-    doc.setFillColor(GOLD[0], GOLD[1], GOLD[2]);
-    doc.rect(x, by - 12.2, 3, 3, 'F');
+    doc.text(label.toUpperCase(), x + 7, by - 11);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.2);
     doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
-    doc.text(truncPdf(doc, value, colW - 26), x + 7, by - 5.5);
+    doc.text(truncPdf(doc, value, colW - 26), x, by);
   };
   metaPair(0, 0, 'Prepared for', 'The Proprietor');
   metaPair(1, 0, 'Document ref', data.reference);

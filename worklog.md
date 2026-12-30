@@ -2873,3 +2873,20 @@ Deploy on push (auto). The proprietor opens **Products & Categories → Official
 **Operational status: REPENT ENTERPRISE now has its official Products & Inventory Sheet — a formal, branded, printable PDF of everything the shop stocks, with live figures, sign-off lines, the company logo on every page and the permanent KINGSTECH PLC credit — one click away from the Products module.**
 
 *Developed and Powered by KINGSTECH PLC*
+
+## Task 80 follow-up — production hotfix: the meta panel headings struck through their values (owner report: "contents/text are overlapping around these areas with their headings. Eg; the prepared for, is overlapping with the proprietor")
+
+**The report.** On the first live sheet the owner read the meta panel as six merged, strike-through lines — e.g. "PREPARED FOR" with "The Proprietor" written straight across it; same for DOCUMENT REF / GENERATED / SCOPE / CURRENCY / CATALOGUE. Everything else on the document she confirmed looks fine.
+
+**Root cause — one mangled helper, measured.** `metaPair()` in `inventory-sheet-pdf.ts` drew the value baseline only **2.5pt** below the label baseline (`by − 8` vs `by − 5.5`) while the value font is 8.2pt (cap height ≈ 5.9pt → glyphs rise to `by − 11.4`, straight through the label's band `by − 12.2 … by − 8`), and started the value at `x + 7` — inside the ~44pt-wide label's horizontal span. So every value struck directly through its heading; "PREPARED FOR"/"The Proprietor" (the widest pair) was simply the most visible of six identical collisions. The KPI cards, sign-off grid and footers were never affected — they already used proper label-above-value geometry.
+
+**Fix — the two-line cell the design intended, with measured separation.** Each cell now mirrors the KPI-card pattern: gold square + small-caps heading on the first baseline (`by − 11`), value on its own baseline below (`by`), baseline-to-baseline gap 11pt → **5.1pt of clear air** between the label's baseline and the value's cap top; values re-anchor from `x` (column-aligned) so nothing starts inside the label; row anchors moved 21/42 → 23/44 so the label line sits inside the divider band with balanced padding (7.8pt above row 1, 12.3pt below row 2). Truncation width and column fits unchanged (every real string fits untruncated).
+
+**Verified with three independent checks:**
+- **Geometric (authoritative)** — `scripts/check-sheet-meta.py`: parses `pdftotext -bbox` word boxes from the regenerated specimen; all six label bands (y 115.8–121.2 / 136.8–142.2) now sit **3.9pt clear** above their value bands (125.1–132.7 / 146.1–153.7); **0 overlapping word pairs in the panel, 0 anywhere on either page** (whole-document collision scan across every word pair on pages 1–2 — proves the fix introduced no regression anywhere else).
+- **Vision-model review** (crop + full page 1): PASS — each label clearly on its own line above its value with comfortable spacing, nothing touching dividers or borders, no truncation (60-DPI digit misreads like "NIS-20251230" are OCR fuzz; the bbox extraction gives the true text `INS-20261230-0009`, `24 products · 4 categories`).
+- **Specimen regenerated through the exact production code path** (`scripts/gen-inventory-sheet-specimen.ts`): 2 pages, 2.2 MB, all subtotals/grand total reconciling as before (24 products · 6,426 units · GHS 149,827.00) — only the six cell geometries moved. Lint clean.
+
+**Operational status: the official sheet's meta panel now reads as designed — six crisp labelled facts, nothing overlapping. The proprietor's next generated sheet is clean end to end.**
+
+*Developed and Powered by KINGSTECH PLC*
