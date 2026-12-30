@@ -42,8 +42,10 @@ export type NotifyConfig = {
   orgEmail: string | null;
   customerSms?: {
     enabled: boolean;
-    events: { key: string; label: string; on: boolean }[];
+    emailEnabled?: boolean; // Task 81 — the email channel alongside SMS
+    events: { key: string; label: string; on: boolean; emailOn?: boolean }[];
     sms: { configured: boolean; senderId: string | null; requiredVars: string[]; missingVars: string[] };
+    smtp?: { configured: boolean; requiredVars: string[] };
   };
 };
 
@@ -153,8 +155,8 @@ function DeliveryMethodsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged:
     setTesting(true);
     try {
       const d = await apiPost<{ summary: string; email: { status: string; error?: string; recipients: string[] }; sms: { status: string; error?: string; recipients: string[] } }>('/api/notifications/send-test');
-      const ok = d.email.status === 'SENT' || d.email.status === 'NO_RECIPIENTS' || d.email.status === 'NOT_CONFIGURED'
-        || d.sms.status === 'SENT' || d.sms.status === 'NO_RECIPIENTS' || d.sms.status === 'NOT_CONFIGURED';
+      const okChannel = (s: string) => ['SENT', 'QUEUED', 'DELIVERED', 'NO_RECIPIENTS', 'NOT_CONFIGURED', 'SKIPPED'].includes(s);
+      const ok = okChannel(d.email.status) || okChannel(d.sms.status);
       toast({
         title: ok ? 'Test dispatch complete' : 'Test delivery failed',
         description: d.summary,
@@ -474,12 +476,12 @@ function DailyDigestCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged: () 
   );
 }
 
-// ============================== Customer Order SMS ==========================
+// ============================== Customer Order Notifications ==================
 
 function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged: () => void }) {
   const { toast } = useToast();
   const [csms, setCsms] = useState<NonNullable<NotifyConfig['customerSms']>>(cfg.customerSms ?? {
-    enabled: false, events: [], sms: { configured: false, senderId: null, requiredVars: [], missingVars: [] },
+    enabled: false, emailEnabled: false, events: [], sms: { configured: false, senderId: null, requiredVars: [], missingVars: [] },
   });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -490,12 +492,15 @@ function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged
   if (prevCfg !== cfg) {
     setPrevCfg(cfg);
     setCsms(cfg.customerSms ?? {
-      enabled: false, events: [], sms: { configured: false, senderId: null, requiredVars: [], missingVars: [] },
+      enabled: false, emailEnabled: false, events: [], sms: { configured: false, senderId: null, requiredVars: [], missingVars: [] },
     });
   }
 
   const setEvent = (key: string, value: boolean) => {
     setCsms((c) => ({ ...c, events: c.events.map((e) => (e.key === key ? { ...e, on: value } : e)) }));
+  };
+  const setEmailEvent = (key: string, value: boolean) => {
+    setCsms((c) => ({ ...c, events: c.events.map((e) => (e.key === key ? { ...e, emailOn: value } : e)) }));
   };
 
   const save = async () => {
@@ -506,13 +511,15 @@ function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged
         customerSms: {
           enabled: csms.enabled,
           events: Object.fromEntries(csms.events.map((e) => [e.key, e.on])),
+          emailEnabled: csms.emailEnabled === true,
+          emailEvents: Object.fromEntries(csms.events.map((e) => [e.key, e.emailOn === true])),
         },
       });
       toast({
-        title: 'Customer SMS settings saved',
-        description: csms.enabled
-          ? 'Lifecycle updates now text the customer on every order. Attempts are audit-logged with their real outcome.'
-          : 'Customer SMS updates are OFF — no order messages are sent.',
+        title: 'Customer order notification settings saved',
+        description: csms.enabled || csms.emailEnabled
+          ? 'Lifecycle updates now reach the customer on the enabled channel(s), with delivery retries and honest history in Communication.'
+          : 'Customer order notifications are OFF — no order messages are sent.',
       });
       onChanged();
     } catch (err) {
@@ -540,14 +547,15 @@ function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium flex items-center gap-2">
-          <MessageSquare className="h-4 w-4" /> Customer Order SMS
+          <MessageSquare className="h-4 w-4" /> Customer Order Notifications
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-xs text-muted-foreground">
-          When enabled, customers receive a text message on the phone number they gave — at each step of their order
-          (using the same lifecycle the staff queue follows). Delivery details (pickup branch / delivery address) are
-          included where they matter.
+          When enabled, customers are notified on the channels you choose — at each step of their order
+          (using the same lifecycle the staff queue follows). SMS goes to the phone number they gave;
+          email goes to the address they gave (guest orders that included one). Delivery details
+          (pickup branch / delivery address) are included where they matter.
         </p>
 
         {/* Honest gateway banner */}
@@ -571,12 +579,12 @@ function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged
           </div>
         )}
 
-        {/* Master switch + per-event toggles */}
+        {/* Master switches + per-event toggles */}
         <div className="rounded-lg border divide-y">
           <div className="flex items-center gap-3 px-3 py-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">Send customers order updates</p>
-              <p className="text-xs text-muted-foreground">The master switch — no order SMS is sent while this is off.</p>
+              <p className="text-sm font-medium">Text customers about their orders (SMS)</p>
+              <p className="text-xs text-muted-foreground">The SMS master switch — no order text is sent while this is off.</p>
             </div>
             <Switch
               checked={csms.enabled}
@@ -584,19 +592,43 @@ function CustomerOrderSmsCard({ cfg, onChanged }: { cfg: NotifyConfig; onChanged
               aria-label="Enable customer order SMS updates"
             />
           </div>
+          <div className="flex items-center gap-3 px-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Email customers about their orders</p>
+              <p className="text-xs text-muted-foreground">
+                The email master switch — needs SMTP configured and an email address on the order.
+              </p>
+            </div>
+            <Switch
+              checked={csms.emailEnabled === true}
+              onCheckedChange={(v) => setCsms((c) => ({ ...c, emailEnabled: v }))}
+              aria-label="Enable customer order email updates"
+            />
+          </div>
           {csms.events.map((e) => (
             <div key={e.key} className="flex flex-col sm:flex-row sm:items-center gap-3 px-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{e.label}</p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Label htmlFor={`csms-${e.key}`} className="text-xs text-muted-foreground">Text the customer</Label>
-                <Switch
-                  id={`csms-${e.key}`}
-                  checked={e.on}
-                  onCheckedChange={(v) => setEvent(e.key, v)}
-                  aria-label={`${e.label} customer SMS`}
-                />
+              <div className="flex items-center gap-4 shrink-0">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor={`csms-${e.key}`} className="text-xs text-muted-foreground">SMS</Label>
+                  <Switch
+                    id={`csms-${e.key}`}
+                    checked={e.on}
+                    onCheckedChange={(v) => setEvent(e.key, v)}
+                    aria-label={`${e.label} customer SMS`}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor={`csmail-${e.key}`} className="text-xs text-muted-foreground">Email</Label>
+                  <Switch
+                    id={`csmail-${e.key}`}
+                    checked={e.emailOn === true}
+                    onCheckedChange={(v) => setEmailEvent(e.key, v)}
+                    aria-label={`${e.label} customer email`}
+                  />
+                </div>
               </div>
             </div>
           ))}

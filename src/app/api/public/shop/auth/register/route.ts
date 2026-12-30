@@ -24,6 +24,8 @@ const bodySchema = z.object({
   email: z.string().trim().min(3).max(160),
   phone: z.string().trim().max(40).optional().nullable(),
   password: z.string().min(1).max(128),
+  // Task 81 — optional birthday (consent-gated birthday greeting)
+  birthday: z.union([z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthday must be a YYYY-MM-DD date.'), z.literal(''), z.null()]).optional().nullable(),
   // Stage 8 (audit §17.8): optional, explicit, never-defaulted marketing
   // opt-in — the registration box is the only source of this flag (formFlag
   // normalises the JS-on boolean and the JS-off 'on' checkbox value).
@@ -53,6 +55,7 @@ export const POST = route({ public: true }, async (ctx) => {
         phone: raw.phone ?? null,
         password: input.password,
         marketing: formFlag(input.marketing as string | boolean | undefined),
+        ...(input.birthday ? { birthday: new Date(`${input.birthday}T00:00:00.000Z`) } : {}),
       },
       ctx.ip,
       req.headers.get('user-agent') ?? undefined

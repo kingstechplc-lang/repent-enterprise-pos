@@ -10,19 +10,22 @@
 // - notify() is the single dispatch path: it honours the admin's method
 //   choices, never throws (failures are recorded, not propagated), and
 //   deduplicates repeated events (same event + dedupKey within 12 h).
-// - HONESTY: email rows record the real SMTP outcome and SMS rows the real
-//   gateway outcome (SENT / FAILED / NOT_CONFIGURED / NO_RECIPIENTS /
-//   INVALID_PHONE); nothing is ever marked sent without the server
-//   accepting it. When In-app is off and both outbound channels are on, no
-//   visible notification is created — the attempts are recorded in the
-//   audit log.
+// - Task 81: the email/SMS legs now ENQUEUE through the durable outbox
+//   (src/lib/comms/engine.ts) instead of sending inline — providers being
+//   down no longer loses a notification; retries + delivery reconciliation
+//   are the engine's job, and terminal outcomes are mirrored back onto the
+//   Notification row (QUEUED → SENT/DELIVERED/FAILED/DEAD/NOT_CONFIGURED).
+// - HONESTY: nothing is ever marked sent without the provider accepting it;
+//   while queued, rows say QUEUED — no pretending.
 import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
-import { sendEmail, emailEnvelope, smtpConfigured, smtpFromAddress } from '@/lib/email';
-import { sendSms, smsConfigured } from '@/lib/sms';
+import { smsConfigured } from '@/lib/sms';
 import { normalizeGhanaPhone } from '@/lib/paystack';
+import { enqueueSms, enqueueEmail } from '@/lib/comms/engine';
+import { resolveTemplate, commsEmailEnvelope } from '@/lib/comms/templates';
+import { renderTemplate } from '@/lib/comms/types';
 
-export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER', 'ORDER_PAID', 'REVIEW_SUBMITTED', 'RETURN_REQUESTED'] as const;
+export const NOTIFICATION_EVENTS = ['LOW_STOCK', 'OUT_OF_STOCK', 'EXPIRING_STOCK', 'ANNOUNCEMENT', 'TEST', 'NEW_ORDER', 'ORDER_PAID', 'REVIEW_SUBMITTED', 'RETURN_REQUESTED'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export type EventMethods = { inApp: boolean; email: boolean; sms: boolean };
@@ -37,6 +40,11 @@ export const EVENT_META: Record<NotificationEvent, { label: string; type: string
     label: 'Out of stock',
     type: 'CRITICAL',
     description: 'A stock-tracked product reaches zero on hand (org-wide).',
+  },
+  EXPIRING_STOCK: {
+    label: 'Expiring stock',
+    type: 'WARNING',
+    description: 'Task 81 — an active batch expires within the configured window (daily sweep). Plan markdowns, promotions or supplier returns.',
   },
   ANNOUNCEMENT: {
     label: 'Announcements',
@@ -73,6 +81,7 @@ export const EVENT_META: Record<NotificationEvent, { label: string; type: string
 export const DEFAULT_METHODS: Record<NotificationEvent, EventMethods> = {
   LOW_STOCK: { inApp: true, email: false, sms: false },
   OUT_OF_STOCK: { inApp: true, email: false, sms: false },
+  EXPIRING_STOCK: { inApp: true, email: false, sms: false },
   ANNOUNCEMENT: { inApp: true, email: false, sms: false },
   TEST: { inApp: true, email: true, sms: true },
   NEW_ORDER: { inApp: true, email: false, sms: false },
@@ -165,8 +174,8 @@ export type NotifyResult = {
   event: NotificationEvent;
   deduped: boolean;
   inApp: { created: boolean; notificationId?: string };
-  email: { attempted: boolean; status: 'SKIPPED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'NO_RECIPIENTS'; error?: string; recipients: string[] };
-  sms: { attempted: boolean; status: 'SKIPPED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'NO_RECIPIENTS'; error?: string; recipients: string[] };
+  email: { attempted: boolean; status: 'SKIPPED' | 'QUEUED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'NO_RECIPIENTS'; error?: string; recipients: string[] };
+  sms: { attempted: boolean; status: 'SKIPPED' | 'QUEUED' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'NO_RECIPIENTS'; error?: string; recipients: string[] };
 };
 
 /**
@@ -228,7 +237,7 @@ export async function notify(opts: {
       out.inApp = { created: true, notificationId };
     }
 
-    // ---- email (SMTP) ----
+    // ---- email (SMTP, through the durable outbox) ----
     if (methods.email) {
       out.email.attempted = true;
       if (cfg.emailRecipients.length === 0) {
@@ -237,46 +246,54 @@ export async function notify(opts: {
           await db.notification.update({ where: { id: notificationId }, data: { emailStatus: 'NO_RECIPIENTS' } });
         }
       } else {
-        const org = await db.organization.findUnique({ where: { id: opts.orgId }, select: { name: true } });
-        const result = await sendEmail({
-          to: cfg.emailRecipients,
-          subject: `${opts.title} — ${org?.name ?? 'Repent Enterprise'}`,
-          text: `${opts.title}\n\n${opts.body}\n\n— Sent automatically by ${org?.name ?? 'Repent Enterprise'} POS (Developed and Powered by KINGSTECH PLC)`,
-          html: emailEnvelope(
-            org?.name ?? 'Repent Enterprise',
-            opts.title,
-            opts.body
-              .split('\n')
-              .map((l) => `<p style="margin:0 0 10px;">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
-              .join(''),
-          ),
-        });
-        out.email.status = result.status === 'SENT' ? 'SENT' : result.status;
-        out.email.error = result.error;
-        out.email.recipients = cfg.emailRecipients;
-        if (notificationId) {
-          await db.notification.update({
-            where: { id: notificationId },
-            data: {
-              emailStatus: result.status === 'SENT' ? 'SENT' : result.status,
-              ...(result.error ? { emailError: result.error } : {}),
-            },
-          });
+        const org = await db.organization.findUnique({ where: { id: opts.orgId }, select: { name: true, phone: true, email: true, address: true, currencySymbol: true } });
+        const orgName = org?.name ?? 'Repent Enterprise';
+        const tpl = await resolveTemplate(opts.orgId, 'EMAIL', 'STAFF_ALERT_EMAIL');
+        if (!tpl.body || !tpl.subject) {
+          out.email.status = 'SKIPPED'; // the admin deactivated the template — honest skip
+        } else {
+          const bodyHtml = opts.body
+            .split('\n')
+            .map((l) => `<p style="margin:0 0 10px;">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+            .join('');
+          const html = commsEmailEnvelope(org ?? { name: orgName }, { title: opts.title, bodyHtml });
+          let queued = 0;
+          for (const addr of cfg.emailRecipients) {
+            const r = await enqueueEmail({
+              orgId: opts.orgId,
+              to: addr,
+              subject: renderTemplate(tpl.subject, { title: opts.title, orgName }),
+              text: `${opts.title}\n\n${opts.body}\n\n— Sent automatically by ${orgName} POS (Developed and Powered by KINGSTECH PLC)`,
+              html,
+              category: 'STAFF_ALERT',
+              idempotencyKey: notificationId ? `notify:${notificationId}:email:${addr}` : null,
+              refs: { notificationId: notificationId ?? null, userId: opts.userId ?? null },
+            });
+            if (r.id && !r.duplicate) queued += 1;
+          }
+          out.email.status = queued > 0 ? 'QUEUED' : 'SKIPPED';
+          out.email.recipients = cfg.emailRecipients;
+          if (notificationId) {
+            await db.notification.update({
+              where: { id: notificationId },
+              data: { emailStatus: out.email.status },
+            });
+          }
         }
       }
-      // Email-only (in-app off) or any attempt: audit the real outcome.
+      // Audit the enqueue outcome; the engine audits the delivery outcome.
       await audit({
         orgId: opts.orgId,
         action: 'notification.email',
         entityType: 'Notification',
         entityId: notificationId,
-        outcome: out.email.status === 'SENT' ? 'SUCCESS' : 'FAILURE',
-        reason: out.email.status === 'SENT' ? undefined : `email ${out.email.status}${out.email.error ? `: ${out.email.error}` : ''}`,
+        outcome: out.email.status === 'QUEUED' ? 'SUCCESS' : 'FAILURE',
+        reason: out.email.status === 'QUEUED' ? undefined : `email ${out.email.status}`,
         meta: { event: opts.event, title: opts.title, emailStatus: out.email.status, recipientCount: cfg.emailRecipients.length },
       });
     }
 
-    // ---- SMS (Task 60 — the owner's per-event phone updates) ----
+    // ---- SMS (through the durable outbox — the owner's per-event phone updates) ----
     if (methods.sms) {
       out.sms.attempted = true;
       if (cfg.smsRecipients.length === 0) {
@@ -285,45 +302,43 @@ export async function notify(opts: {
           await db.notification.update({ where: { id: notificationId }, data: { smsStatus: 'NO_RECIPIENTS' } });
         }
       } else {
-        const org = await db.organization.findUnique({ where: { id: opts.orgId }, select: { name: true } });
-        const message = `${opts.title} — ${opts.body}`;
-        const failures: string[] = [];
-        for (const phone of cfg.smsRecipients) {
-          const result = await sendSms({ to: phone, message });
-          if (result.status !== 'SENT') failures.push(`${phone}: ${result.status}${result.error ? ` (${result.error.slice(0, 120)})` : ''}`);
-        }
-        const sent = cfg.smsRecipients.length - failures.length;
-        if (failures.length === 0) {
-          out.sms.status = 'SENT';
-          out.sms.recipients = cfg.smsRecipients;
-        } else if (sent === 0) {
-          out.sms.status = failures[0].includes('NOT_CONFIGURED') ? 'NOT_CONFIGURED' : 'FAILED';
-          out.sms.error = failures.join('; ').slice(0, 400);
+        const tpl = await resolveTemplate(opts.orgId, 'SMS', 'STAFF_ALERT_SMS');
+        if (!tpl.body) {
+          out.sms.status = 'SKIPPED';
         } else {
-          out.sms.status = 'FAILED'; // partial — honest: not every recipient got it
-          out.sms.error = `${sent}/${cfg.smsRecipients.length} sent. Failed: ${failures.join('; ')}`.slice(0, 400);
+          const message = renderTemplate(tpl.body, { title: opts.title, body: opts.body }).slice(0, 400);
+          let queued = 0;
+          for (const phone of cfg.smsRecipients) {
+            const r = await enqueueSms({
+              orgId: opts.orgId,
+              to: phone,
+              message,
+              category: 'STAFF_ALERT',
+              idempotencyKey: notificationId ? `notify:${notificationId}:sms:${phone}` : null,
+              refs: { notificationId: notificationId ?? null, userId: opts.userId ?? null },
+            });
+            if (r.id && !r.duplicate) queued += 1;
+          }
+          out.sms.status = queued > 0 ? 'QUEUED' : 'SKIPPED';
           out.sms.recipients = cfg.smsRecipients;
-        }
-        if (notificationId) {
-          await db.notification.update({
-            where: { id: notificationId },
-            data: {
-              smsStatus: out.sms.status,
-              ...(out.sms.error ? { smsError: out.sms.error } : {}),
-            },
-          });
+          if (notificationId) {
+            await db.notification.update({
+              where: { id: notificationId },
+              data: { smsStatus: out.sms.status },
+            });
+          }
         }
       }
-      // Audit the honest SMS outcome, same as email.
+      // Audit the enqueue outcome, same as email.
       await audit({
         orgId: opts.orgId,
         action: 'notification.sms',
         entityType: 'Notification',
         entityId: notificationId,
-        outcome: out.sms.status === 'SENT' ? 'SUCCESS' : 'FAILURE',
-        reason: out.sms.status === 'SENT'
+        outcome: out.sms.status === 'QUEUED' ? 'SUCCESS' : 'FAILURE',
+        reason: out.sms.status === 'QUEUED'
           ? undefined
-          : `sms ${out.sms.status}${out.sms.error ? `: ${out.sms.error}` : ''}${smsConfigured() ? '' : ' — set SMS_API_KEY + SMS_SENDER_ID to arm the gateway'}`,
+          : `sms ${out.sms.status}${smsConfigured() ? '' : ' — set SMS_API_KEY + SMS_SENDER_ID to arm the gateway'}`,
         meta: { event: opts.event, title: opts.title, smsStatus: out.sms.status, recipientCount: cfg.smsRecipients.length },
       });
     }
@@ -502,7 +517,7 @@ export async function maybeSendDailyDigest(orgId: string, now = new Date(), forc
       // --- honest numbers + copy ---
       const [nums, org] = await Promise.all([
         computeDailySales(orgId, now),
-        db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
+        db.organization.findUnique({ where: { id: orgId }, select: { name: true, phone: true, email: true, address: true, currencySymbol: true } }),
       ]);
       const orgName = org?.name ?? 'Repent Enterprise';
       const asAt = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
@@ -530,42 +545,59 @@ export async function maybeSendDailyDigest(orgId: string, now = new Date(), forc
         },
       });
 
-      // --- outbound pushes, honest per-channel outcomes on the row ---
+      // --- outbound pushes, through the durable outbox (Task 81) ---
       let emailStatus: string | undefined;
       let smsStatus: string | undefined;
       if (cfg.digest.email && cfg.emailRecipients.length > 0) {
-        const result = await sendEmail({
-          to: cfg.emailRecipients,
-          subject: `${title} — ${orgName}`,
-          text: `${title}\n\n${body}\n\n— Sent automatically by ${orgName} POS (Developed and Powered by KINGSTECH PLC)`,
-          html: emailEnvelope(
-            orgName,
-            title,
-            body
-              .split('\n')
-              .map((l) => `<p style="margin:0 0 10px;">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
-              .join(''),
-          ),
-        });
-        emailStatus = result.status;
-        await db.notification.update({
-          where: { id: row.id },
-          data: { emailStatus: result.status, ...(result.error ? { emailError: result.error } : {}) },
-        });
+        const tpl = await resolveTemplate(orgId, 'EMAIL', 'DIGEST_EMAIL');
+        if (tpl.body && tpl.subject) {
+          const bodyHtml = body
+            .split('\n')
+            .map((l) => `<p style="margin:0 0 10px;">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+            .join('');
+          const html = commsEmailEnvelope(org ?? { name: orgName }, { title, bodyHtml, reference: `digest-${today}` });
+          let queued = 0;
+          for (const addr of cfg.emailRecipients) {
+            const r = await enqueueEmail({
+              orgId,
+              to: addr,
+              subject: renderTemplate(tpl.subject, { title, orgName }),
+              text: `${title}\n\n${body}\n\n— Sent automatically by ${orgName} POS (Developed and Powered by KINGSTECH PLC)`,
+              html,
+              category: 'DIGEST',
+              idempotencyKey: `digest:${today}:email:${addr}`,
+              refs: { notificationId: row.id },
+            });
+            if (r.id && !r.duplicate) queued += 1;
+          }
+          emailStatus = queued > 0 ? 'QUEUED' : 'SKIPPED';
+          await db.notification.update({
+            where: { id: row.id },
+            data: { emailStatus },
+          });
+        }
       }
       if (cfg.digest.sms && cfg.smsRecipients.length > 0) {
-        const failures: string[] = [];
-        let anySent = false;
-        for (const phone of cfg.smsRecipients) {
-          const result = await sendSms({ to: phone, message: smsText });
-          if (result.status === 'SENT') anySent = true;
-          else failures.push(`${phone}: ${result.status}${result.error ? ` (${result.error.slice(0, 100)})` : ''}`);
+        const tpl = await resolveTemplate(orgId, 'SMS', 'DIGEST_SMS');
+        if (tpl.body) {
+          let queued = 0;
+          for (const phone of cfg.smsRecipients) {
+            const r = await enqueueSms({
+              orgId,
+              to: phone,
+              message: renderTemplate(tpl.body, { body: smsText }),
+              category: 'DIGEST',
+              idempotencyKey: `digest:${today}:sms:${phone}`,
+              refs: { notificationId: row.id },
+            });
+            if (r.id && !r.duplicate) queued += 1;
+          }
+          smsStatus = queued > 0 ? 'QUEUED' : 'SKIPPED';
+          await db.notification.update({
+            where: { id: row.id },
+            data: { smsStatus },
+          });
         }
-        smsStatus = failures.length === 0 ? 'SENT' : anySent ? 'FAILED' : failures[0].includes('NOT_CONFIGURED') ? 'NOT_CONFIGURED' : 'FAILED';
-        await db.notification.update({
-          where: { id: row.id },
-          data: { smsStatus, ...(failures.length ? { smsError: failures.join('; ').slice(0, 400) } : {}) },
-        });
       }
       await audit({
         orgId,

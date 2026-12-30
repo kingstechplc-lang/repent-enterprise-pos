@@ -98,7 +98,12 @@ model Organization {
   flashSales                FlashSale[] // Task 56 storefront flash sales (time-window sale prices)
   shopNotifications         ShopNotification[] // Task 60 storefront customer in-app notifications
   creditApprovals           CreditApproval[] // Task 61 — purchase-credit approval ledger (physical shops)
-  shopSupportContacts       ShopSupportContact[] // Task 61 — online-shop WhatsApp support contacts
+  shopSupportContacts       ShopSupportContact[]
+  smsMessages               SmsMessage[] // Task 81 — unified SMS outbox/history
+  emailMessages             EmailMessage[] // Task 81 — unified email outbox/history
+  messageTemplates          MessageTemplate[] // Task 81 — per-channel message templates
+  campaigns                 Campaign[] // Task 81 — coordinated SMS/email marketing campaigns
+  communicationEvents       CommunicationDeliveryEvent[] // Task 81 — provider delivery-event ledger (webhooks/reports)
 }
 
 model Counter {
@@ -1228,6 +1233,7 @@ model Customer {
   phone           String?
   email           String?
   address         String?
+  birthday        DateTime? // Task 81 — optional; automated birthday greetings (consent-gated)
   customerGroupId String?
   type            String   @default("RETAIL")
   // Wholesale account fields
@@ -2205,6 +2211,7 @@ model ShopCustomer {
   passwordHash String
   name         String
   phone        String?
+  birthday     DateTime? // Task 81 — optional; automated birthday greetings (consent-gated)
   isActive     Boolean  @default(true) // disable switch for staff (abuse) — login blocked, history kept
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -2581,4 +2588,196 @@ model ShopSupportContact {
   org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId, isActive, sortOrder])
+}
+
+// ======================= TASK 81 — UNIFIED SMS/EMAIL COMMUNICATIONS ============
+// The enterprise communication infrastructure (master upgrade: audit → harden
+// → complete the SMS + email stack, preserving every working integration).
+// DESIGN (the codebase's honest-adapter discipline):
+//   - SmsMessage/EmailMessage are BOTH the durable transactional outbox AND
+//     the searchable delivery history: business flows enqueue rows (QUEUED,
+//     idempotency-keyed, optionally scheduled), a bounded worker processes
+//     them (bell-poll after() while staff are online + the daily cron sweep),
+//     with exponential-backoff retries and DEAD-lettering.
+//   - POS sales/payments never fail because a provider was down — enqueue is
+//     a local DB write; delivery happens later with full retry state.
+//   - status: QUEUED | SENDING | SENT | DELIVERED | FAILED | RETRYING | DEAD
+//     | NOT_CONFIGURED | INVALID_PHONE | CANCELLED | SKIPPED_CONSENT.
+//     HONESTY: plain SMTP has no delivery reports — an email the server
+//     ACCEPTED is SENT (not DELIVERED); SMS rows say DELIVERED only when the
+//     Arkesel report/callback actually says so.
+//   - Business links are PLAIN ids (the CreditApproval/gatewayPayment
+//     discipline): comms records never cascade into money records.
+//   - category: SALE_RECEIPT | PAYMENT_CONFIRMED | CREDIT_REMINDER
+//     | ORDER_LIFECYCLE | BIRTHDAY | CAMPAIGN | STAFF_ALERT | DIGEST | TEST | OTP
+//   - Costs: REPENT ENTERPRISE owns/funds the Arkesel + email accounts. The
+//     system records usage and shows clearly-labelled ESTIMATES only.
+model SmsMessage {
+  id             String    @id @default(cuid())
+  orgId          String
+  branchId       String? // stamped when the triggering record is branch-bound (filters)
+  direction      String    @default("OUT") // OUT today; IN reserved for future opt-out keyword parsing
+  category       String
+  recipient      String // E.164 without '+': 233241234567 — the Arkesel wire format
+  recipientName  String?
+  message        String
+  senderId       String?
+  provider       String    @default("ARKESEL")
+  providerRef    String? // the Arkesel message UUID — delivery-report/webhook reconciliation key
+  status         String    @default("QUEUED")
+  error          String?
+  attempts       Int       @default(0)
+  priority       Int       @default(0)
+  segments       Int       @default(1) // ceil(len/160) usage estimate
+  scheduledAt    DateTime?
+  nextRetryAt    DateTime?
+  lastAttemptAt  DateTime?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  idempotencyKey String?   @unique
+  saleId         String? // PLAIN link — never a cascade
+  orderId        String?
+  paymentId      String?
+  campaignId     String?
+  customerId     String?
+  shopCustomerId String?
+  userId         String?
+  notificationId String? // linked staff Notification row (STAFF_ALERT/DIGEST)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, nextRetryAt])
+  @@index([orgId, category, createdAt])
+  @@index([orgId, createdAt])
+  @@index([campaignId])
+  @@index([provider, providerRef])
+}
+
+model EmailMessage {
+  id             String    @id @default(cuid())
+  orgId          String
+  branchId       String?
+  category       String
+  toEmail        String
+  toName         String?
+  subject        String
+  bodyText       String? // rendered text snapshot (≤4000 chars) for history inspection
+  bodyHtml       String? // FINAL rendered HTML, built once at enqueue — the worker sends exactly this
+  attachments    String? // JSON meta [{ type: 'SALE_RECEIPT_PDF', refId, filename }] — built at send time
+  replyTo        String?
+  fromAddress    String?
+  provider       String    @default("SMTP")
+  providerRef    String? // SMTP message id when the server returns one
+  status         String    @default("QUEUED")
+  error          String?
+  attempts       Int       @default(0)
+  priority       Int       @default(0)
+  scheduledAt    DateTime?
+  nextRetryAt    DateTime?
+  lastAttemptAt  DateTime?
+  sentAt         DateTime?
+  deliveredAt    DateTime? // stays null on plain SMTP — we never fake delivery
+  idempotencyKey String?   @unique
+  saleId         String?
+  orderId        String?
+  paymentId      String?
+  campaignId     String?
+  customerId     String?
+  shopCustomerId String?
+  userId         String?
+  notificationId String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, nextRetryAt])
+  @@index([orgId, category, createdAt])
+  @@index([orgId, createdAt])
+  @@index([campaignId])
+}
+
+// Task 81 — per-channel message templates. Built-ins are seeded per org on
+// first use (isBuiltIn) and every event category resolves its copy through
+// the active template; admins may edit bodies/subjects or clone their own.
+// channel: SMS | EMAIL ; body uses {{placeholder}} tokens resolved at render.
+model MessageTemplate {
+  id          String   @id @default(cuid())
+  orgId       String
+  channel     String
+  code        String // stable reference, e.g. SALE_RECEIPT_SMS / CREDIT_REMINDER_EMAIL
+  name        String
+  category    String
+  description String?
+  subject     String? // EMAIL only
+  body        String
+  isBuiltIn   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, channel, code])
+  @@index([orgId, channel, isActive])
+}
+
+// Task 81 — coordinated SMS/email marketing campaigns. Audience resolution
+// runs at preview/send time and enqueues one message row per recipient, so
+// delivery reporting is the message history itself (campaignId link).
+// status: DRAFT | SCHEDULED | SENDING | COMPLETED | PARTIAL | CANCELLED
+// audience JSON: { source: CUSTOMERS | SHOP_CUSTOMERS | BOTH, groupId?, consentOnly }
+model Campaign {
+  id              String    @id @default(cuid())
+  orgId           String
+  name            String
+  channel         String    @default("BOTH") // SMS | EMAIL | BOTH
+  status          String    @default("DRAFT")
+  audience        String // JSON — resolved from the saved segment
+  smsBody         String?
+  emailSubject    String?
+  emailBody       String? // {{placeholder}} tokens; rendered per recipient at send time
+  smsTemplateId   String? // optional origin template (content is snapshotted above)
+  emailTemplateId String?
+  scheduledAt     DateTime?
+  queuedAt        DateTime?
+  sentAt          DateTime?
+  recipients      Int       @default(0) // resolved audience size at send/preview
+  skipped         Int       @default(0) // consent opt-outs + missing/invalid addresses
+  sentCount       Int       @default(0)
+  failedCount     Int       @default(0)
+  costEstimate    Int       @default(0) // pesewas — clearly-labelled ESTIMATE at the configured rate
+  createdBy       String?
+  approvedBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([orgId, status])
+}
+
+// Task 81 — provider delivery-event ledger (Arkesel callbacks today; the
+// same table keeps report-poll reconciliations traceable). dedupKey makes
+// processing idempotent: the X-Arkesel-Webhook-Id never applies twice.
+model CommunicationDeliveryEvent {
+  id          String    @id @default(cuid())
+  orgId       String?
+  channel     String    @default("SMS")
+  provider    String    @default("ARKESEL")
+  dedupKey    String    @unique // provider + callback id (or report batch key)
+  messageRef  String? // provider message UUID the event describes
+  status      String?
+  payload     String? // JSON snapshot (≤8000 chars) — audit + reconciliation
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@index([messageRef])
+  @@index([orgId, createdAt])
 }

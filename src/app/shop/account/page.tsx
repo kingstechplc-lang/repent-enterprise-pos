@@ -316,6 +316,13 @@ export default async function ShopAccountPage({
               <label htmlFor="prof-phone" className="mt-3 block text-xs font-semibold text-slate-600">Phone</label>
               <input id="prof-phone" name="phone" type="tel" maxLength={40} defaultValue={customer.phone ?? ''} placeholder="e.g. 024 000 0000" className={inputCls} />
               <p className="mt-1 text-[11px] text-slate-500">Used to prefill checkout — each order also stores its own copy.</p>
+              <label htmlFor="prof-birthday" className="mt-3 block text-xs font-semibold text-slate-600">Birthday</label>
+              <input
+                id="prof-birthday" name="birthday" type="date"
+                defaultValue={customer.birthday ? String(customer.birthday).slice(0, 10) : ''}
+                className={inputCls}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">A little something on your day — only if you opted into offers.</p>
               <button
                 type="submit"
                 className="mt-4 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"

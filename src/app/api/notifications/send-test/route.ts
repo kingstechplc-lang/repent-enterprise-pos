@@ -1,8 +1,10 @@
 // Repent Enterprise — notification test delivery: runs one TEST event through
 // the SAME dispatch path as real events (notify()), so the result is an honest
 // end-to-end report of what each configured method actually did:
-// in-app created/not, email SENT/FAILED/NOT_CONFIGURED/NO_RECIPIENTS, and
-// (Task 60) SMS SENT/FAILED/NOT_CONFIGURED/NO_RECIPIENTS.
+// in-app created/not, email QUEUED/FAILED/NOT_CONFIGURED/NO_RECIPIENTS, and
+// SMS QUEUED/FAILED/NOT_CONFIGURED/NO_RECIPIENTS — Task 81: outbound sends
+// enqueue through the durable outbox, so "QUEUED" is the success state here
+// (the worker delivers with retries; outcomes land on the row + this feed).
 // Developed and Powered by KINGSTECH PLC.
 import { route, audit } from '@/lib/api';
 import { notify } from '@/lib/notifications';
@@ -27,7 +29,7 @@ export const POST = route({ permission: 'settings.manage' }, async (ctx) => {
     entityType: 'Notification',
     entityId: result.inApp.notificationId ?? undefined,
     outcome:
-      result.email.status === 'SENT' || result.sms.status === 'SENT' || (!result.email.attempted && !result.sms.attempted)
+      ['SENT', 'QUEUED', 'DELIVERED'].includes(result.email.status) || ['SENT', 'QUEUED', 'DELIVERED'].includes(result.sms.status) || (!result.email.attempted && !result.sms.attempted)
         ? 'SUCCESS'
         : 'FAILURE',
     meta: {

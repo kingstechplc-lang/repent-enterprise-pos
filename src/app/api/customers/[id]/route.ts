@@ -168,6 +168,8 @@ const patchSchema = z.object({
   phone: phoneField,
   email: emailField,
   address: textField(300),
+  // Task 81 — optional birthday for the consent-gated automated greeting
+  birthday: z.union([z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthday must be a YYYY-MM-DD date.'), z.literal(''), z.null()]).nullish(),
   customerGroupId: z.string().trim().max(50).nullish(),
   notes: textField(2000),
   isActive: z.boolean().optional(),
@@ -211,6 +213,7 @@ export const PATCH = route({ permission: 'customers.manage' }, async (ctx) => {
   }
   if (input.email !== undefined) data.email = input.email && input.email !== '' ? input.email : null;
   if (input.address !== undefined) data.address = input.address ?? null;
+  if (input.birthday !== undefined) data.birthday = input.birthday ? new Date(`${input.birthday}T00:00:00.000Z`) : null;
   if (input.notes !== undefined) data.notes = input.notes ?? null;
   if (input.isActive !== undefined) data.isActive = input.isActive;
   if (input.businessName !== undefined) data.businessName = input.businessName ?? null;

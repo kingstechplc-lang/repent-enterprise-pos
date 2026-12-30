@@ -9,6 +9,8 @@ import { db } from '@/lib/db';
 import { nextCode } from '@/lib/numbering';
 import { applyStockMovement, allocateBatchesFEFO } from '@/lib/inventory';
 import { checkStockAlerts } from '@/lib/notifications';
+import { queueSaleReceipt } from '@/lib/comms/events';
+import { processCommsQueue } from '@/lib/comms/engine';
 import { postSaleJournal, postLoyaltyEarnJournal } from '@/lib/accounting';
 import { bestLineDiscount, taxPortionInclusive } from '@/lib/pricing';
 import { resolveStorefront } from '@/lib/storefront';
@@ -613,6 +615,15 @@ export const POST = route({ permission: 'sales.create' }, async (ctx) => {
   // is durably committed; checkStockAlerts never throws, so a notification
   // failure can never affect the completed sale.
   after(() => checkStockAlerts(orgId, input.lines.map((l) => l.productId)));
+  // Task 81 — the customer's receipt (SMS/email per the admin's automation
+  // config) is enqueued post-commit, and a small queue tick delivers it
+  // while the customer is still at the till. Never blocks the response.
+  after(async () => {
+    const saleId = result.sale?.id;
+    if (!saleId) return;
+    await queueSaleReceipt(orgId, saleId);
+    await processCommsQueue({ orgId, max: 6 });
+  });
 
   return result;
 });

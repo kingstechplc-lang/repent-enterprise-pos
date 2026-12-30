@@ -103,16 +103,18 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
   },
   {
     key: 'sms',
-    name: 'SMS Gateway (Arkesel-shaped)',
+    name: 'SMS Gateway (Arkesel)',
     category: 'messaging',
-    purpose: 'Transaction alerts, order updates and customer messaging over Ghana bulk-SMS (Arkesel v2 contract — any Arkesel-shaped gateway works).',
-    docsUrl: 'https://arkesel.com',
-    testKind: 'format',
-    testNote: 'Arkesel-shaped gateways have no test endpoint that does not send a real SMS — the check validates the credential shape; the first real send proves the key.',
+    purpose: 'Customer receipts, order updates, reminders, campaigns and staff alerts over Ghana bulk-SMS (the official Arkesel v2 API — send, balance, delivery reports, OTP).',
+    docsUrl: 'https://developers.arkesel.com',
+    testKind: 'live',
+    testNote: 'The Test button runs the zero-cost Arkesel balance probe — it proves the API key without sending an SMS. Use Test delivery in Communication for a real end-to-end send.',
     fields: [
-      { key: 'apiKey', label: 'API key', envVar: 'SMS_API_KEY', required: true, secret: true, placeholder: 'Your Arkesel API key' },
-      { key: 'senderId', label: 'Sender ID', envVar: 'SMS_SENDER_ID', required: true, secret: false, placeholder: 'e.g. REPENT' },
-      { key: 'endpoint', label: 'API endpoint', envVar: 'SMS_API_URL', required: false, secret: false, placeholder: 'https://sms.arkesel.com/api/v2/sendsms (default)' },
+      { key: 'apiKey', label: 'API key', envVar: 'SMS_API_KEY', required: true, secret: true, placeholder: 'Your Arkesel API key', help: 'Arkesel Dashboard → SMS API → generate. REPENT ENTERPRISE owns this account and its credits.' },
+      { key: 'senderId', label: 'Sender ID', envVar: 'SMS_SENDER_ID', required: true, secret: false, placeholder: 'e.g. REPENT', help: 'The approved sender name customers see. Change it any time after provider approval.' },
+      { key: 'endpoint', label: 'API endpoint', envVar: 'SMS_API_URL', required: false, secret: false, placeholder: 'https://sms.arkesel.com (default)', help: 'Optional override — the full send-endpoint URL for Arkesel-shaped proxies.' },
+      { key: 'sandbox', label: 'Sandbox mode', envVar: 'SMS_SANDBOX', required: false, secret: false, placeholder: 'true / false (default)', help: 'true = Arkesel accepts messages but does NOT deliver them and never burns credit — safe testing before the account is funded.' },
+      { key: 'webhookSecret', label: 'Delivery-callback secret', envVar: 'ARKESEL_WEBHOOK_SECRET', required: false, secret: true, placeholder: 'from GET /api/v2/webhooks/secret', help: 'Generate the secret on the Arkesel dashboard; callbacks are then verified and processed at /api/webhooks/arkesel. Without it, deliveries are still reconciled by the daily report poll.' },
     ],
   },
   {
@@ -139,6 +141,8 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
       { key: 'user', label: 'Username', envVar: 'SMTP_USER', required: true, secret: false, placeholder: 'usually the full mailbox address' },
       { key: 'pass', label: 'Password / app password', envVar: 'SMTP_PASS', required: true, secret: true, placeholder: '••••••••' },
       { key: 'from', label: 'From address', envVar: 'SMTP_FROM', required: false, secret: false, placeholder: 'defaults to the username' },
+      { key: 'fromName', label: 'From display name', envVar: 'SMTP_FROM_NAME', required: false, secret: false, placeholder: 'e.g. Repent Enterprise', help: 'The sender name customers see in their inbox.' },
+      { key: 'replyTo', label: 'Reply-To address', envVar: 'SMTP_REPLY_TO', required: false, secret: false, placeholder: 'an inbox you actually read', help: 'Replies from customers go here (defaults to the From address).' },
       { key: 'secure', label: 'Force implicit TLS', envVar: 'SMTP_SECURE', required: false, secret: false, placeholder: 'true / false (auto: true on port 465)' },
     ],
   },
@@ -238,6 +242,15 @@ async function getMasterKey(orgId: string): Promise<Buffer> {
     update: { value: fresh },
   });
   return Buffer.from(fresh, 'hex');
+}
+
+/**
+ * Task 81 — HMAC signing key for stateless public tokens (the email
+ * unsubscribe link). Same key material as the credential store: env key when
+ * provided, else the org's persisted random key (auto-created on first use).
+ */
+export async function getOrgSigningKey(orgId: string): Promise<Buffer> {
+  return getMasterKey(orgId);
 }
 
 // ---------------------------------------------------------------------------
@@ -663,18 +676,44 @@ export async function testIntegrationConnection(providerKey: string): Promise<Te
     case 'sms': {
       const apiKey = merged('SMS_API_KEY');
       const sender = merged('SMS_SENDER_ID');
-      if (!apiKey || !sender) return { ok: false, kind: 'format', message: 'SMS needs both the API key and the sender ID.', at: now() };
-      if (apiKey.length < 6) return { ok: false, kind: 'format', message: 'That API key looks too short for an Arkesel-shaped gateway.', at: now() };
-      if (sender.length < 3 || sender.length > 11) return { ok: false, kind: 'format', message: 'Sender IDs are 3–11 characters on Ghanaian networks.', at: now() };
+      if (!apiKey || !sender) return { ok: false, kind: 'live', message: 'SMS needs both the API key and the sender ID.', at: now() };
+      if (apiKey.length < 6) return { ok: false, kind: 'live', message: 'That API key looks too short for an Arkesel-shaped gateway.', at: now() };
+      if (sender.length < 3 || sender.length > 11) return { ok: false, kind: 'live', message: 'Sender IDs are 3–11 characters on Ghanaian networks.', at: now() };
       const endpoint = merged('SMS_API_URL');
       if (endpoint) {
         try {
           new URL(endpoint);
         } catch {
-          return { ok: false, kind: 'format', message: 'The custom API endpoint is not a valid URL.', at: now() };
+          return { ok: false, kind: 'live', message: 'The custom API endpoint is not a valid URL.', at: now() };
         }
       }
-      return { ok: true, kind: 'format', message: 'Format check passed — this gateway has no test endpoint that does not send a real SMS; the first real send proves the key.', at: now() };
+      // Task 81 — LIVE probe: the zero-cost Arkesel balance endpoint proves
+      // the API key (and reports the business's own credit balance) without
+      // sending anything. Custom Arkesel-shaped proxies without this endpoint
+      // still pass on the shape checks with an honest note.
+      const customProxy = endpoint && !endpoint.includes('arkesel.com');
+      if (customProxy) {
+        return { ok: true, kind: 'live', message: 'Format checks passed for the custom gateway endpoint. Live balance probing only applies to Arkesel itself — use a Test delivery in Communication to prove the path end to end.', at: now() };
+      }
+      try {
+        const base = (merged('SMS_API_URL') || 'https://sms.arkesel.com').replace(/\/+$/, '');
+        const apiRoot = base.indexOf('/api/') > 0 ? base.slice(0, base.indexOf('/api/')) : base;
+        const res = await fetchWithTimeout(`${apiRoot}/api/v2/clients/balance-details`, {
+          method: 'GET',
+          headers: { 'api-key': apiKey },
+        });
+        let parsed: any = null;
+        try { parsed = await res.json(); } catch { parsed = null; }
+        if (res.ok && parsed?.status === 'success') {
+          const b = parsed?.data;
+          const balance = b?.sms_balance !== undefined && b?.sms_balance !== null ? String(b.sms_balance) : null;
+          return { ok: true, kind: 'live', message: `Verified with Arkesel — the API key is accepted.${balance ? ` SMS credit balance: ${balance}.` : ''}${merged('SMS_SANDBOX') === 'true' ? ' Sandbox mode is ON: messages are accepted but not delivered to networks.' : ''}`, at: now() };
+        }
+        if (res.status === 401 || res.status === 403) return { ok: false, kind: 'live', message: 'Arkesel rejected the API key — check the key in the Arkesel dashboard (SMS API section).', at: now() };
+        return { ok: false, kind: 'live', message: `Arkesel answered HTTP ${res.status} — the balance probe was not accepted.`, at: now() };
+      } catch (err: any) {
+        return { ok: false, kind: 'live', message: `Could not reach Arkesel: ${err?.name === 'AbortError' ? 'timed out' : String(err?.message ?? err).slice(0, 160)}`, at: now() };
+      }
     }
 
     case 'vercel_blob': {

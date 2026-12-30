@@ -548,7 +548,7 @@ export function formatQty(n: number | null | undefined): string {
   return (n ?? 0).toLocaleString('en-GH');
 }
 
-export function Badge2({ children, tone = 'slate' }: { children: React.ReactNode; tone?: 'slate' | 'green' | 'amber' | 'rose' | 'sky' | 'navy' | 'gold' }) {
+export function Badge2({ children, tone = 'slate', title }: { children: React.ReactNode; tone?: 'slate' | 'green' | 'amber' | 'rose' | 'sky' | 'navy' | 'gold'; title?: string }) {
   const tones = {
     slate: 'bg-slate-100 text-slate-700',
     green: 'bg-emerald-100 text-emerald-800',
@@ -558,5 +558,7 @@ export function Badge2({ children, tone = 'slate' }: { children: React.ReactNode
     navy: 'bg-navy-100 text-navy-800',
     gold: 'bg-gold-100 text-gold-900',
   };
-  return <Badge variant="outline" className={`${tones[tone]} border-transparent`}>{children}</Badge>;
+  // Task 81 — optional title: the honest error/hint tooltip used across the
+  // comms badges (also fixes the long-standing title-typing complaints).
+  return <Badge variant="outline" className={`${tones[tone]} border-transparent`} {...(title ? { title } : {})}>{children}</Badge>;
 }

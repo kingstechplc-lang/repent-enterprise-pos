@@ -89,6 +89,8 @@ const createSchema = z.object({
   phone: phoneField,
   email: emailField,
   address: textField(300),
+  // Task 81 — optional birthday for the consent-gated automated greeting
+  birthday: z.union([z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthday must be a YYYY-MM-DD date.'), z.literal(''), z.null()]).nullish(),
   type: z.enum(CUSTOMER_TYPES).default('RETAIL'),
   customerGroupId: z.string().trim().max(50).nullish(),
   businessName: textField(160),
@@ -131,6 +133,7 @@ export const POST = route({ permission: 'customers.manage' }, async (ctx) => {
         phone,
         email,
         address: input.address ?? null,
+        birthday: input.birthday ? new Date(`${input.birthday}T00:00:00.000Z`) : null,
         type: input.type,
         customerGroupId: input.customerGroupId ?? null,
         businessName: input.businessName ?? null,

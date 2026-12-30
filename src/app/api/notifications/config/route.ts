@@ -56,13 +56,16 @@ export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
       missingVars: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'].filter((v) => !(process.env[v] && process.env[v]!.trim() !== '')),
     },
     orgEmail: org?.email ?? null,
-    // Task 48 — customer order-SMS lifecycle settings + honest gateway status.
+    // Task 48 — customer order notification settings + honest gateway status
+    // (Task 81: both channels — SMS and email).
     customerSms: {
       enabled: customerSms.enabled,
+      emailEnabled: customerSms.emailEnabled,
       events: CUSTOMER_SMS_EVENTS.map((ev) => ({
         key: ev,
         label: CUSTOMER_SMS_EVENT_LABELS[ev],
         on: customerSms.events[ev],
+        emailOn: customerSms.emailEvents[ev],
       })),
       sms: {
         configured: smsConfigured(),
@@ -70,20 +73,29 @@ export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
         requiredVars: ['SMS_API_KEY', 'SMS_SENDER_ID'],
         missingVars: smsMissingVars(),
       },
+      smtp: {
+        configured: smtpConfigured(),
+        requiredVars: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'],
+      },
     },
   };
 });
 
-// ---- PATCH: update methods / recipients / customer-SMS (settings managers) ----
+// ---- PATCH: update methods / recipients / customer notifications (settings managers) ----
+const eventKeysRecord = z.record(z.string(), z.boolean()).refine(
+  (rec) => {
+    const keys = Object.keys(rec);
+    return keys.length === CUSTOMER_SMS_EVENTS.length && keys.every((k) => (CUSTOMER_SMS_EVENTS as readonly string[]).includes(k));
+  },
+  { message: `Events must list exactly these keys: ${CUSTOMER_SMS_EVENTS.join(', ')}.` },
+);
+
 const customerSmsSchema = z.object({
   enabled: z.boolean(),
-  events: z.record(z.string(), z.boolean()).refine(
-    (rec) => {
-      const keys = Object.keys(rec);
-      return keys.length === CUSTOMER_SMS_EVENTS.length && keys.every((k) => (CUSTOMER_SMS_EVENTS as readonly string[]).includes(k));
-    },
-    { message: `Events must list exactly these keys: ${CUSTOMER_SMS_EVENTS.join(', ')}.` },
-  ),
+  events: eventKeysRecord,
+  // Task 81 — the email channel (same per-event opt-in shape, same Setting row)
+  emailEnabled: z.boolean().optional(),
+  emailEvents: eventKeysRecord.optional(),
 });
 
 const digestSchema = z.object({
@@ -192,13 +204,25 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
     },
   });
 
-  // Task 48 — the customer-SMS settings live in their own Setting row so the
+  // Task 48 — the customer-notification settings live in their own Setting row so the
   // staff notification config and this one can never clobber each other.
   if (data.customerSms) {
+    const existingCustomerSms = await db.setting.findUnique({ where: { orgId_key: { orgId, key: 'customer_sms' } } });
+    let baseCustomerSms: Record<string, unknown> = {};
+    if (existingCustomerSms) {
+      try { const v = JSON.parse(existingCustomerSms.value); if (v && typeof v === 'object') baseCustomerSms = v as Record<string, unknown>; } catch { baseCustomerSms = {}; }
+    }
+    const mergedCustomerSms = {
+      ...baseCustomerSms,
+      enabled: data.customerSms.enabled,
+      events: data.customerSms.events,
+      ...(data.customerSms.emailEnabled !== undefined ? { emailEnabled: data.customerSms.emailEnabled } : {}),
+      ...(data.customerSms.emailEvents !== undefined ? { emailEvents: data.customerSms.emailEvents } : {}),
+    };
     await db.setting.upsert({
       where: { orgId_key: { orgId, key: 'customer_sms' } },
-      update: { value: JSON.stringify({ enabled: data.customerSms.enabled, events: data.customerSms.events }) },
-      create: { orgId, key: 'customer_sms', value: JSON.stringify({ enabled: data.customerSms.enabled, events: data.customerSms.events }) },
+      update: { value: JSON.stringify(mergedCustomerSms) },
+      create: { orgId, key: 'customer_sms', value: JSON.stringify(mergedCustomerSms) },
     });
     await audit({
       orgId,
@@ -210,6 +234,8 @@ export const PATCH = route({ permission: 'settings.manage' }, async (ctx) => {
         changed: [
           `enabled:${data.customerSms.enabled}`,
           `events:${Object.entries(data.customerSms.events).map(([k, v]) => `${k}=${v}`).join('; ')}`,
+          ...(data.customerSms.emailEnabled !== undefined ? [`emailEnabled:${data.customerSms.emailEnabled}`] : []),
+          ...(data.customerSms.emailEvents !== undefined ? [`emailEvents:${Object.entries(data.customerSms.emailEvents).map(([k, v]) => `${k}=${v}`).join('; ')}`] : []),
         ],
       },
     });

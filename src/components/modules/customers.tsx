@@ -48,6 +48,7 @@ type CustomerDetail = {
   customer: {
     id: string; code: string; name: string; phone: string | null; email: string | null; address: string | null;
     type: string; customerGroupId: string | null; groupName: string | null; groupDiscountBp: number | null;
+    birthday: string | null;
     businessName: string | null; taxId: string | null; creditLimit: number; creditTermsDays: number;
     priceListName: string | null; salesRepName: string | null; wholesaleStatus: string;
     deliveryAddress: string | null; deliveryNotes: string | null; notes: string | null;
@@ -76,14 +77,14 @@ export function tierOf(points: number): 'Bronze' | 'Silver' | 'Gold' {
 }
 
 type CustomerForm = {
-  name: string; phone: string; email: string; address: string;
+  name: string; phone: string; email: string; address: string; birthday: string;
   type: 'RETAIL' | 'WHOLESALE'; customerGroupId: string;
   businessName: string; taxId: string; wholesaleStatus: string; creditLimit: number;
   deliveryAddress: string; deliveryNotes: string; notes: string;
 };
 
 const EMPTY_FORM: CustomerForm = {
-  name: '', phone: '', email: '', address: '', type: 'RETAIL', customerGroupId: '',
+  name: '', phone: '', email: '', address: '', birthday: '', type: 'RETAIL', customerGroupId: '',
   businessName: '', taxId: '', wholesaleStatus: 'ACTIVE', creditLimit: 0,
   deliveryAddress: '', deliveryNotes: '', notes: '',
 };
@@ -152,6 +153,7 @@ export default function CustomersModule() {
       phone: c.phone ?? '',
       email: c.email ?? '',
       address: c.address ?? '',
+      birthday: c.birthday ? String(c.birthday).slice(0, 10) : '',
       type: c.type === 'WHOLESALE' ? 'WHOLESALE' : 'RETAIL',
       customerGroupId: c.customerGroupId ?? '',
       businessName: c.businessName ?? '',
@@ -176,6 +178,7 @@ export default function CustomersModule() {
       phone: form.phone.trim() || null,
       email: form.email.trim() || null,
       address: form.address.trim() || null,
+      birthday: form.birthday || null,
       customerGroupId: form.customerGroupId || null,
       notes: form.notes.trim() || null,
     };
@@ -371,6 +374,11 @@ export default function CustomersModule() {
             <Field label="Email">
               <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" type="email" />
             </Field>
+            <Field label="Birthday (optional)" hint="Used once a year for the consent-gated birthday greeting (Communication → Automation).">
+              <Input type="date" value={form.birthday} onChange={(e) => setForm({ ...form, birthday: e.target.value })} />
+            </Field>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Customer type">
               <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as 'RETAIL' | 'WHOLESALE' })}>
                 <SelectTrigger className="bg-background" aria-label="Customer type"><SelectValue /></SelectTrigger>

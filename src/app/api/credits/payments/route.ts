@@ -8,9 +8,11 @@
 // GET — the recent repayment feed for the Purchase Credits page (who paid,
 // how, against which invoices).
 import { z } from 'zod';
+import { after } from 'next/server';
 import { route, validate, pagination, listResponse, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { recordCreditRepayment, REPAYMENT_METHODS } from '@/lib/credit';
+import { queuePaymentConfirmation } from '@/lib/comms/events';
 
 const postSchema = z.object({
   customerId: z.string().min(1),
@@ -46,6 +48,10 @@ export const POST = route({ permission: 'wholesale.invoices.manage' }, async (ct
       invoicesSettled: result.invoicesSettled,
     },
   });
+
+  // Task 81 — the customer's payment confirmation (SMS/email per the admin's
+  // automation config) is enqueued post-commit; never blocks the response.
+  after(() => queuePaymentConfirmation(orgId, result.payment.id));
 
   return {
     ok: true,

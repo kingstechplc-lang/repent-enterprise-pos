@@ -2,8 +2,13 @@
 // Developed and Powered by KINGSTECH PLC.
 //
 // HONEST BOUNDARY: email works ONLY when the SMTP_* environment variables are
-// configured. With no credentials, every send returns NOT_CONFIGURED — the
-// system never pretends an email was sent.
+// configured (env, or the encrypted Integrations store injected by the shared
+// route() wrapper). With no credentials, every send returns NOT_CONFIGURED —
+// the system never pretends an email was sent.
+//
+// HONEST DELIVERY: plain SMTP has no delivery reports. An email the server
+// ACCEPTED is SENT — never DELIVERED; the comms layer only sets DELIVERED
+// from a real provider delivery report.
 //
 // Environment contract (see .env.example):
 //   SMTP_HOST   SMTP server hostname, e.g. smtp.zoho.com
@@ -11,10 +16,19 @@
 //   SMTP_USER   mailbox username (usually the full address)
 //   SMTP_PASS   mailbox password / app password
 //   SMTP_FROM   optional From header (defaults to SMTP_USER)
+//   SMTP_FROM_NAME optional sender DISPLAY name ("Repent Enterprise")
+//   SMTP_REPLY_TO   optional Reply-To header
 //   SMTP_SECURE optional: 'true' forces implicit TLS regardless of port
 import nodemailer from 'nodemailer';
 
 export type EmailStatus = 'SENT' | 'FAILED' | 'NOT_CONFIGURED';
+
+export type EmailAttachment = {
+  filename: string;
+  /** raw bytes — built server-side at send time, never from client input */
+  content: Buffer;
+  contentType?: string;
+};
 
 export type EmailResult = {
   status: EmailStatus;
@@ -23,6 +37,8 @@ export type EmailResult = {
   from: string | null;
   accepted: string[];
   rejected: string[];
+  /** SMTP message id, when the server returns one (weak providerRef) */
+  messageId?: string | null;
   error?: string;
 };
 
@@ -37,6 +53,19 @@ export function smtpConfigured(): boolean {
 
 export function smtpFromAddress(): string {
   return process.env.SMTP_FROM?.trim() || process.env.SMTP_USER || '';
+}
+
+/** `"Display name" <address>` — the sender line customers actually see. */
+export function smtpFromHeader(): string {
+  const addr = smtpFromAddress();
+  const name = process.env.SMTP_FROM_NAME?.trim();
+  if (!name || !addr) return addr;
+  return `"${name.replace(/["\\]/g, '')}" <${addr}>`;
+}
+
+export function smtpReplyTo(): string | null {
+  const r = process.env.SMTP_REPLY_TO?.trim();
+  return r && r.length > 0 ? r : null;
 }
 
 function buildTransporter() {
@@ -56,15 +85,19 @@ function buildTransporter() {
 }
 
 /**
- * Sends a plain email to the given recipients. NEVER THROWS — failures are
+ * Sends an email to the given recipients. NEVER THROWS — failures are
  * returned as { status: 'FAILED', error } so callers can record an honest
- * outcome instead of crashing the surrounding business flow.
+ * outcome instead of crashing the surrounding business flow. Supports an
+ * optional replyTo and server-built attachments (validated by the caller;
+ * see comms/engine.ts for the size/type budget).
  */
 export async function sendEmail(opts: {
   to: string[];
   subject: string;
   text: string;
   html?: string;
+  replyTo?: string | null;
+  attachments?: EmailAttachment[];
 }): Promise<EmailResult> {
   if (!smtpConfigured()) {
     return { status: 'NOT_CONFIGURED', host: null, from: null, accepted: [], rejected: [] };
@@ -76,11 +109,21 @@ export async function sendEmail(opts: {
   try {
     const transporter = buildTransporter();
     const info = await transporter.sendMail({
-      from: smtpFromAddress(),
+      from: smtpFromHeader(),
       to,
       subject: opts.subject,
       text: opts.text,
-      ...(opts.html ? { html: opts.html } : {}),
+      html: opts.html ?? undefined,
+      replyTo: opts.replyTo ?? smtpReplyTo() ?? undefined,
+      ...(opts.attachments && opts.attachments.length > 0
+        ? {
+            attachments: opts.attachments.slice(0, 5).map((a) => ({
+              filename: a.filename.slice(0, 120),
+              content: a.content,
+              contentType: a.contentType ?? 'application/octet-stream',
+            })),
+          }
+        : {}),
     });
     return {
       status: info.accepted && info.accepted.length > 0 ? 'SENT' : 'FAILED',
@@ -88,6 +131,7 @@ export async function sendEmail(opts: {
       from: smtpFromAddress(),
       accepted: info.accepted ?? [],
       rejected: info.rejected ?? [],
+      messageId: typeof info.messageId === 'string' ? info.messageId.slice(0, 200) : null,
       error: info.accepted && info.accepted.length > 0 ? undefined : 'SMTP server accepted no recipients.',
     };
   } catch (err: any) {

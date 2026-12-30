@@ -1,9 +1,11 @@
 // Repent Enterprise — customer payments: receipt recording with FIFO invoice
 // allocation, AR-clearing journals, and duplicate guard. Developed and Powered by KINGSTECH PLC.
 import { z } from 'zod';
+import { after } from 'next/server';
 import { route, validate, ApiError, audit, pagination, listResponse } from '@/lib/api';
 import { db } from '@/lib/db';
 import { postCustomerPaymentJournal } from '@/lib/accounting';
+import { queuePaymentConfirmation } from '@/lib/comms/events';
 import type { Prisma } from '@prisma/client';
 
 type Tx = Prisma.TransactionClient;
@@ -243,6 +245,10 @@ export const POST = route({ permission: 'wholesale.invoices.manage' }, async (ct
       completedOrders: result.completedOrders,
     },
   });
+
+  // Task 81 — the customer's payment confirmation (SMS/email per the admin's
+  // automation config) is enqueued post-commit; never blocks the response.
+  after(() => queuePaymentConfirmation(orgId, result.paymentId));
 
   return result;
 });

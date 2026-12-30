@@ -11,6 +11,8 @@ import { route, validate, audit, pagination, listResponse, ApiError } from '@/li
 import { db } from '@/lib/db';
 import { NOTIFICATION_TYPES } from '@/lib/types';
 import { notify, maybeSendDailyDigest } from '@/lib/notifications';
+import { processCommsQueue } from '@/lib/comms/engine';
+import { finalizeCampaign } from '@/lib/comms/campaigns';
 
 export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
   const orgId = ctx.user.orgId!;
@@ -24,8 +26,20 @@ export const GET = route({ permission: 'notifications.view' }, async (ctx) => {
   // sales summary fires punctually at the owner's chosen time without any
   // added latency (the check runs after the response). The exactly-once
   // claim lives in the Setting row, so polling can never double-send.
+  //
+  // Task 81 — the same heartbeat now also drains the communication outbox
+  // (a small bounded batch: receipts, retries, scheduled messages — near-
+  // realtime while anyone is signed in; the daily cron sweep covers the
+  // quiet hours) and folds finished campaigns to their final status.
   after(async () => {
     await maybeSendDailyDigest(orgId);
+    await processCommsQueue({ orgId, max: 8 });
+    const sending = await db.campaign.findMany({
+      where: { orgId, status: 'SENDING' },
+      select: { id: true },
+      take: 5,
+    });
+    for (const c of sending) await finalizeCampaign(c.id);
   });
 
   const where: Prisma.NotificationWhereInput = {

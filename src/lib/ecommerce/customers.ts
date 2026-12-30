@@ -88,6 +88,7 @@ export type PublicCustomer = {
   email: string;
   name: string;
   phone: string | null;
+  birthday?: Date | null; // Task 81 — optional; consent-gated birthday greeting
   createdAt: Date; // Task 61 — “member since” on the account page
 };
 
@@ -99,7 +100,7 @@ async function customerByToken(orgId: string, token: string | null): Promise<Pub
       revokedAt: true,
       expiresAt: true,
       customer: {
-        select: { id: true, orgId: true, email: true, name: true, phone: true, isActive: true, createdAt: true },
+        select: { id: true, orgId: true, email: true, name: true, phone: true, birthday: true, isActive: true, createdAt: true },
       },
     },
   });
@@ -204,7 +205,7 @@ async function claimGuestOrders(orgId: string, email: string, customerId: string
 
 export async function registerShopCustomer(
   orgId: string,
-  input: { name: string; email: string; phone: string | null; password: string; marketing?: boolean },
+  input: { name: string; email: string; phone: string | null; password: string; marketing?: boolean; birthday?: Date | null },
   ip?: string,
   userAgent?: string
 ): Promise<{ customer: PublicCustomer; token: string }> {
@@ -219,8 +220,8 @@ export async function registerShopCustomer(
   }
 
   const created = await db.shopCustomer.create({
-    data: { orgId, email, name, phone, passwordHash: hashPassword(password) },
-    select: { id: true, email: true, name: true, phone: true, createdAt: true },
+    data: { orgId, email, name, phone, passwordHash: hashPassword(password), birthday: input.birthday ?? null },
+    select: { id: true, email: true, name: true, phone: true, birthday: true, createdAt: true },
   });
 
   // Stage 8 (audit §17.8): purpose-limited marketing consent — recorded even
@@ -422,7 +423,7 @@ export async function changeShopCustomerPassword(
 export async function updateShopCustomerProfile(
   orgId: string,
   customerId: string,
-  input: { name: string; phone: string | null }
+  input: { name: string; phone: string | null; birthday?: Date | null }
 ): Promise<PublicCustomer> {
   const name = validateName(input.name);
   const phone = validatePhone(input.phone);
@@ -431,10 +432,10 @@ export async function updateShopCustomerProfile(
   if (!own) throw new ApiError(401, 'UNAUTHENTICATED', 'Please sign in.');
   const updated = await db.shopCustomer.update({
     where: { id: customerId },
-    data: { name, phone },
-    select: { id: true, email: true, name: true, phone: true, createdAt: true },
+    data: { name, phone, ...(input.birthday !== undefined ? { birthday: input.birthday } : {}) },
+    select: { id: true, email: true, name: true, phone: true, birthday: true, createdAt: true },
   });
-  return { id: updated.id, email: updated.email, name: updated.name, phone: updated.phone, createdAt: updated.createdAt };
+  return { id: updated.id, email: updated.email, name: updated.name, phone: updated.phone, birthday: updated.birthday, createdAt: updated.createdAt };
 }
 
 // ---------------------------------------------------------------------------

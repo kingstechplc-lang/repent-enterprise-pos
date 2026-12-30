@@ -40,12 +40,17 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
 /** Task 60 — the honest per-row SMS outcome badge (mirrors EmailStatusBadge). */
 function SmsStatusBadge({ n }: { n: NotificationRow }) {
   if (!n.smsStatus) return null;
-  const map: Record<string, { tone: 'green' | 'rose' | 'amber' | 'slate'; icon: React.ReactNode; label: string }> = {
+  const map: Record<string, { tone: 'green' | 'rose' | 'amber' | 'slate' | 'sky'; icon: React.ReactNode; label: string }> = {
     SENT: { tone: 'green', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS sent' },
+    DELIVERED: { tone: 'green', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS delivered' },
+    QUEUED: { tone: 'sky', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS queued' },
+    RETRYING: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS retrying' },
     FAILED: { tone: 'rose', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS failed' },
+    DEAD: { tone: 'rose', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS dead-letter' },
     NOT_CONFIGURED: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS not configured' },
     NO_RECIPIENTS: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS: no recipients' },
     INVALID_PHONE: { tone: 'amber', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS: invalid phone' },
+    SKIPPED: { tone: 'slate', icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: 'SMS: skipped' },
   };
   const cfg = map[n.smsStatus] ?? { tone: 'slate' as const, icon: <Smartphone className="h-3 w-3 mr-1 inline" />, label: `SMS: ${n.smsStatus.toLowerCase()}` };
   return (
@@ -68,11 +73,15 @@ export function openNotificationLink(link: string, setView: (v: string) => void)
 
 function EmailStatusBadge({ n }: { n: NotificationRow }) {
   if (!n.emailStatus) return null;
-  const map: Record<string, { tone: 'green' | 'rose' | 'amber' | 'slate'; icon: React.ReactNode; label: string }> = {
+  const map: Record<string, { tone: 'green' | 'rose' | 'amber' | 'slate' | 'sky'; icon: React.ReactNode; label: string }> = {
     SENT: { tone: 'green', icon: <Mail className="h-3 w-3 mr-1 inline" />, label: 'Email sent' },
+    QUEUED: { tone: 'sky', icon: <Mail className="h-3 w-3 mr-1 inline" />, label: 'Email queued' },
+    RETRYING: { tone: 'amber', icon: <Mail className="h-3 w-3 mr-1 inline" />, label: 'Email retrying' },
     FAILED: { tone: 'rose', icon: <MailX className="h-3 w-3 mr-1 inline" />, label: 'Email failed' },
+    DEAD: { tone: 'rose', icon: <MailX className="h-3 w-3 mr-1 inline" />, label: 'Email dead-letter' },
     NOT_CONFIGURED: { tone: 'amber', icon: <MailX className="h-3 w-3 mr-1 inline" />, label: 'Email not configured' },
     NO_RECIPIENTS: { tone: 'amber', icon: <MailX className="h-3 w-3 mr-1 inline" />, label: 'Email: no recipients' },
+    SKIPPED: { tone: 'slate', icon: <Mail className="h-3 w-3 mr-1 inline" />, label: 'Email: skipped' },
   };
   const cfg = map[n.emailStatus] ?? { tone: 'slate' as const, icon: <Mail className="h-3 w-3 mr-1 inline" />, label: `Email: ${n.emailStatus.toLowerCase()}` };
   return (

@@ -117,3 +117,71 @@ a test-send with honest outcomes.
 ---
 
 *Repent Enterprise — POS & Retail Management System. Developed and Powered by KINGSTECH PLC.*
+
+## 10. Task 81 — the unified SMS + email communication infrastructure
+
+Everything below from sections 1–9 still works exactly as documented; Task 81
+built the enterprise layer ON TOP of it (audit → harden → complete — never
+rebuild). The nav now has a **Communication** group: **SMS & Email Hub** +
+**Notifications**.
+
+### Architecture
+
+- **Durable outbox** — every outbound send (staff alerts, digest, order
+  updates, receipts, reminders, campaigns) is first written as a
+  `SmsMessage`/`EmailMessage` row (QUEUED, idempotency-keyed, optionally
+  scheduled), then delivered by a bounded worker: the bell-poll `after()`
+  tick (every ~60 s while anyone is signed in) + the daily
+  `/api/cron/comms` sweep at 08:00 Ghana time. Retries use exponential
+  backoff (1m → 5m → 25m → 2h, max 4 attempts) then DEAD-letter with a
+  manual Retry. Providers being down never loses a message and never blocks
+  a POS sale.
+- **Arkesel (official v2 API)** — send (`/api/v2/sms/send`), balance probe
+  (`/api/v2/clients/balance-details`), batch delivery reports
+  (`/api/v2/sms/message-reports`), OTP generate/verify (`/api/otp/*`),
+  E.164 recipients (233…), sandbox mode (`SMS_SANDBOX=true` — accepted but
+  not delivered, no credit), and signed delivery callbacks
+  (`/api/webhooks/arkesel`, HMAC-SHA256 `v1=`, verified against
+  `ARKESEL_WEBHOOK_SECRET`; idempotent by callback id). The Integrations →
+  SMS Test button runs the zero-cost live balance probe.
+- **Email** — any SMTP provider; `SMTP_FROM_NAME` / `SMTP_REPLY_TO` added;
+  attachments supported (sales-receipt emails carry a generated PDF
+  receipt); HONESTY: plain SMTP has no delivery reports — SENT means
+  accepted, DELIVERED is never claimed.
+- **Delivery tracking** — SMS rows are promoted SENT → DELIVERED (or
+  FAILED) only from the provider's own words (webhook or report poll).
+  Email rows honestly stop at SENT.
+- **Templates** — admin-editable per event (`MessageTemplate`, built-ins
+  seeded on first visit, live preview). Automated events resolve copy by
+  code; deactivated templates cause honest skips.
+- **The eight automated categories** — sales receipts (SMS/email + PDF),
+  payment confirmations, credit reminders (upcoming + overdue,
+  gap-throttled), order lifecycle (SMS + NEW email channel), inventory
+  alerts (incl. the new EXPIRING_STOCK daily sweep), birthday greetings
+  (marketing-consent gated, once per customer per year), campaigns, and
+  Arkesel OTP. All OFF by default — opt in per event from
+  Communication → Automation.
+- **Campaigns** — coordinated SMS/email with live consent-filtered audience
+  preview, cost ESTIMATES at the configured rate, approve → schedule/send
+  separation, unsubscribe links (stateless HMAC tokens → the MARKETING
+  consent ledgers), and per-recipient reports from the message history.
+- **RBAC** — `communication.view`, `.view_history`, `.view_reports`,
+  `.configure`, `.send_test`, `.manage_templates`, `.manage_automation`,
+  `.create_campaign`, `.approve_campaign`, `.send_campaign`. Existing
+  permission-based roles created before Task 81 need these added by an
+  admin (Staff & Access Control) to see the hub; super admins bypass.
+
+### Financial responsibility (binding)
+
+REPENT ENTERPRISE owns and funds its Arkesel account (SMS credits + Main
+balance for OTP) and its email/SMTP account. KINGSTECH PLC is the technology
+partner only — the system surfaces balances and clearly-labelled usage
+ESTIMATES for operations, never invoices, and no configuration in this
+system can charge KINGSTECH PLC.
+
+### Cron
+
+`vercel.json` runs two daily crons: `/api/cron/digests` (23:58) and
+`/api/cron/comms` (08:00). Both require `CRON_SECRET` + bearer auth (set it
+in Vercel → Project → Settings → Environment Variables). The in-app
+heartbeat keeps things punctual while staff are signed in regardless.

@@ -5,30 +5,31 @@
 //   - Configured ONLY when SMS_API_KEY + SMS_SENDER_ID are both set — until
 //     then sendSms() reports the honest NOT_CONFIGURED and NOTHING is sent
 //     (and nothing pretends to be sent).
-//   - Provider: the Arkesel v2 shape (Ghana's most common bulk-SMS API) —
-//     POST {sender, message, recipients:[…]} with an `api-key` header. Any
+//   - Provider: Arkesel v2 (the adapter in src/lib/comms/arkesel.ts follows
+//     the OFFICIAL OpenAPI spec — send/balance/reports/OTP). Any
 //     Arkesel-shaped gateway can be pointed at instead via the optional
-//     SMS_API_URL override (e.g. a Hubtel/MNotify proxy or a self-hosted
-//     relay that speaks the same JSON contract).
+//     SMS_API_URL override (honoured as a full endpoint URL).
+//   - E.164: recipients are normalized into the Arkesel wire format
+//     (233XXXXXXXXX) before any call — local 0…, +233… and 233… all work.
 //   - Amounts of personal data: a phone number + the message text, nothing
 //     else — no PII is ever attached to gateway calls beyond delivery needs.
 //   - Never throws: callers get a typed result and record it honestly
 //     (audit rows); the business flow NEVER fails because an SMS could not
 //     be delivered.
-import { normalizeGhanaPhone } from '@/lib/paystack';
+//   - Task 81: durable delivery now goes through the SmsMessage outbox
+//     (src/lib/comms/engine.ts); this direct adapter is the thin send path
+//     the worker and legacy test routes use.
+import { arkeselSend, arkeselApiKey, arkeselSenderId } from '@/lib/comms/arkesel';
+import { toArkeselE164 } from '@/lib/comms/types';
 
-const DEFAULT_SMS_ENDPOINT = 'https://sms.arkesel.com/api/v2/sendsms';
-const SMS_TIMEOUT_MS = 10_000;
-const MAX_MESSAGE_CHARS = 400; // ~2.5 segments — lifecycle SMS are far shorter by design
+export const DEFAULT_SMS_ENDPOINT = 'https://sms.arkesel.com/api/v2/sms/send'; // current documented v2 path
 
 export function smsApiKey(): string | null {
-  const key = process.env.SMS_API_KEY?.trim();
-  return key && key.length > 5 ? key : null;
+  return arkeselApiKey();
 }
 
 export function smsSenderId(): string | null {
-  const id = process.env.SMS_SENDER_ID?.trim();
-  return id && id.length > 0 ? id : null;
+  return arkeselSenderId();
 }
 
 /** The single gate for every SMS send — honest until credentials exist. */
@@ -43,49 +44,32 @@ export function smsMissingVars(): string[] {
 export type SmsResult = {
   status: 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | 'INVALID_PHONE';
   error?: string;
-  /** the normalized recipient actually used (or null when nothing was sent) */
+  /** the E.164 recipient actually used (or null when nothing was sent) */
   recipient?: string | null;
+  /** the Arkesel message UUID, when the gateway returned one — delivery-report key */
+  providerRef?: string | null;
+  /** terminal failures (auth/balance/validation) should not be blind-retried */
+  retryable?: boolean;
 };
 
-/** Send one SMS to one Ghana-format phone. Never throws. */
+/** Send one SMS to one Ghana-format phone (E.164-normalized). Never throws. */
 export async function sendSms(opts: { to: string; message: string }): Promise<SmsResult> {
-  const recipient = normalizeGhanaPhone(opts.to ?? '');
+  const recipient = toArkeselE164(opts.to ?? '');
   if (!recipient) return { status: 'INVALID_PHONE', recipient: null };
   if (!smsConfigured()) return { status: 'NOT_CONFIGURED', recipient };
-  const message = (opts.message ?? '').slice(0, MAX_MESSAGE_CHARS);
+  const message = (opts.message ?? '').slice(0, 400); // ~2.5 segments — lifecycle SMS stay short
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SMS_TIMEOUT_MS);
-    try {
-      const res = await fetch(process.env.SMS_API_URL?.trim() || DEFAULT_SMS_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'api-key': smsApiKey()! },
-        body: JSON.stringify({ sender: smsSenderId(), message, recipients: [recipient] }),
-        signal: controller.signal,
-      });
-      const body = await res.text().catch(() => '');
-      if (!res.ok) {
-        // Arkesel-shaped gateways answer non-2xx with a JSON message — keep a
-        // short, honest slice of it for the audit row.
-        let reason = '';
-        try {
-          const j = JSON.parse(body);
-          reason = String(j?.message ?? '');
-        } catch {
-          reason = body;
-        }
-        return { status: 'FAILED', error: `HTTP ${res.status}${reason ? `: ${reason.slice(0, 180)}` : ''}`, recipient };
-      }
-      return { status: 'SENT', recipient };
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch (err: any) {
-    return {
-      status: 'FAILED',
-      error: err?.name === 'AbortError' ? `Timed out after ${SMS_TIMEOUT_MS / 1000}s.` : String(err?.message ?? err).slice(0, 200),
-      recipient,
-    };
+  const result = await arkeselSend({ recipients: [recipient], message });
+  if (result.status === 'SENT') {
+    const match = result.messageIds.find((m) => m.recipient.replace(/^\+/, '') === recipient);
+    return { status: 'SENT', recipient, providerRef: match?.id ?? null };
   }
+  if (result.error === 'NOT_CONFIGURED') return { status: 'NOT_CONFIGURED', recipient };
+  if (result.error === 'NO_RECIPIENTS') return { status: 'INVALID_PHONE', recipient };
+  return {
+    status: 'FAILED',
+    recipient,
+    error: result.error,
+    retryable: result.failureKind === 'RETRYABLE',
+  };
 }

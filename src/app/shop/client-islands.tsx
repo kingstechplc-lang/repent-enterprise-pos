@@ -1224,6 +1224,13 @@ export function RegisterForm() {
         <input id="reg-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={40} className={authInputCls} />
       </div>
       <div>
+        <label htmlFor="reg-birthday" className="block text-sm font-semibold text-slate-700">
+          Birthday <span className="font-normal text-slate-400">(optional — a little something on your day)</span>
+        </label>
+        <input id="reg-birthday" name="birthday" type="date" className={authInputCls} />
+        <p className="mt-1 text-xs text-slate-500">Only used to send you a birthday greeting — and only if you tick the offers box.</p>
+      </div>
+      <div>
         <label htmlFor="reg-password" className="block text-sm font-semibold text-slate-700">
           Password <span className="text-rose-600" aria-hidden>*</span>
         </label>

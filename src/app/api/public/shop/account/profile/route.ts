@@ -16,6 +16,8 @@ import { shopCustomerFromRequest, updateShopCustomerProfile } from '@/lib/ecomme
 const bodySchema = z.object({
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().max(40).optional().nullable(),
+  // Task 81 — optional birthday (consent-gated birthday greeting)
+  birthday: z.union([z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthday must be a YYYY-MM-DD date.'), z.literal(''), z.null()]).optional().nullable(),
 });
 
 export const POST = route({ public: true }, async (ctx) => {
@@ -37,6 +39,7 @@ export const POST = route({ public: true }, async (ctx) => {
     const updated = await updateShopCustomerProfile(org.id, customer.id, {
       name: input.name,
       phone: raw.phone ?? null,
+      ...(input.birthday !== undefined ? { birthday: input.birthday ? new Date(`${input.birthday}T00:00:00.000Z`) : null } : {}),
     });
     if (isForm) return shopRedirect(req, '/shop/account', { saved: 'profile' });
     return NextResponse.json({ ok: true, data: { customer: updated } });
