@@ -8,6 +8,19 @@
 // a fully-designed static default so the page is always beautiful and never
 // errors: marketing content must not depend on database uptime.
 import { listPublicCategories, resolvePublicOrg } from '@/lib/ecommerce/catalog';
+import { headers } from 'next/headers';
+import {
+  listRecentPosts,
+  listNavPages,
+  listActiveFaqsSafe,
+  listActiveTestimonialsSafe,
+  getSiteSettings,
+  type PublicPost,
+  type FaqRow,
+  type TestimonialRow,
+  type NavPage,
+  type SiteContentSettings,
+} from '@/lib/site/content';
 
 /** Curated category imagery generated for the site (public/site/*.png). */
 const CATEGORY_IMAGES = [
@@ -58,6 +71,17 @@ export type SiteData = {
   categories: SiteCategory[];
   /** True when the org record was actually read from the database. */
   live: boolean;
+  // ---- Task 83: admin-managed content (safe reads, designed fallbacks) ----
+  /** Owner's presentation overrides (announcement strip, hero copy…). */
+  settings: SiteContentSettings;
+  /** Active FAQs from the CMS; falls back to the designed defaults below. */
+  faqs: { q: string; a: string }[];
+  /** Active testimonials from the CMS; falls back to the designed defaults. */
+  testimonials: { name: string; area: string; quote: string; rating: number }[];
+  /** Latest published posts for the home teaser (possibly empty). */
+  recentPosts: PublicPost[];
+  /** Published pages the owner pinned into the public navigation. */
+  navPages: NavPage[];
 };
 
 const FALLBACK: SiteData = {
@@ -81,6 +105,19 @@ const FALLBACK: SiteData = {
     blurb: CATEGORY_BLURBS[i],
   })),
   live: false,
+  // Designed defaults for the CMS-managed blocks (the pre-Task-83 copy):
+  // empty tables and unreachable databases keep the site exactly as
+  // beautiful and as honest as it was — only what the owner writes changes it.
+  settings: {
+    announcement: null,
+    heroTitle: null,
+    heroSubtitle: null,
+    openingHours: null,
+  },
+  faqs: [],
+  testimonials: [],
+  recentPosts: [],
+  navPages: [],
 };
 
 /** Maps live published categories onto curated site cards. */
@@ -96,6 +133,9 @@ function toSiteCategories(names: { name: string; slug: string | null }[], start:
 /**
  * Loads site data; never throws. Database failures fall back to the curated
  * static content (see header note) — a marketing page must always render.
+ * CMS blocks (settings, FAQs, testimonials, posts, nav pages) are safe reads
+ * that degrade the same way: the designed copy stays when the table is empty
+ * or the database is unreachable.
  */
 export async function getSiteData(): Promise<SiteData> {
   try {
@@ -111,6 +151,15 @@ export async function getSiteData(): Promise<SiteData> {
         categories = [...first, ...rest].slice(0, 6);
       }
     } catch { /* categories are enrichment, never load-bearing */ }
+    // Task 83 — every CMS block is a SAFE read (catches its own DB errors,
+    // answers empty on failure) so this aggregate can never fail the page.
+    const [settings, faqRows, testimonialRows, recentPosts, navPages] = await Promise.all([
+      getSiteSettings(org.id),
+      listActiveFaqsSafe(org.id),
+      listActiveTestimonialsSafe(org.id),
+      listRecentPosts(org.id, 3),
+      listNavPages(org.id),
+    ]);
     return {
       ...FALLBACK,
       orgName: org.name ?? FALLBACK.orgName,
@@ -119,10 +168,32 @@ export async function getSiteData(): Promise<SiteData> {
       address: org.address ?? null,
       categories,
       live: true,
+      settings,
+      faqs: faqRows.map((f: FaqRow) => ({ q: f.question, a: f.answer })),
+      testimonials: testimonialRows.map((t: TestimonialRow) => ({
+        name: t.name,
+        area: t.area,
+        quote: t.quote,
+        rating: t.rating,
+      })),
+      recentPosts,
+      navPages,
     };
   } catch {
     return FALLBACK;
   }
+}
+
+/** '' when this request is served on the configured site host (clean URLs:
+ *  /blog, /pages/x — the middleware rewrites into /site/*); '/site' anywhere
+ *  else (POS host, previews). The same contract shopPrefix() holds for /shop.
+ *  Await headers() per request — no caching of hosts. */
+export async function sitePrefix(): Promise<string> {
+  const configured = siteHost();
+  if (!configured) return '/site';
+  const h = (await headers()).get('x-forwarded-host') ?? (await headers()).get('host') ?? '';
+  const host = h.split(',')[0].trim().toLowerCase();
+  return host === configured ? '' : '/site';
 }
 
 /** The marketing site's own host, when the owner configures the real domain. */

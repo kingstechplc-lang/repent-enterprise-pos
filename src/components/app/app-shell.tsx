@@ -59,6 +59,7 @@ const Modules: Record<string, React.LazyExoticComponent<React.ComponentType>> = 
   branches: React.lazy(() => import('@/components/modules/branches')),
   storefronts: React.lazy(() => import('@/components/modules/storefronts')),
   ecommerce: React.lazy(() => import('@/components/modules/ecommerce')),
+  'site-content': React.lazy(() => import('@/components/modules/site-content')), // Task 83 — website CMS desk
   staff: React.lazy(() => import('@/components/modules/staff')),
   notifications: React.lazy(() => import('@/components/modules/notifications')),
   communication: React.lazy(() => import('@/components/modules/communication')), // Task 81 — unified SMS/email hub

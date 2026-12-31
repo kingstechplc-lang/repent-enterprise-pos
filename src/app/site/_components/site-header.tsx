@@ -10,7 +10,9 @@ import Image from 'next/image';
 import { Menu, Phone, ShoppingBag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const NAV = [
+export type SiteNavLink = { href: string; label: string };
+
+const NAV: SiteNavLink[] = [
   { href: '#why', label: 'Why us' },
   { href: '#categories', label: 'Categories' },
   { href: '#services', label: 'Services' },
@@ -19,7 +21,25 @@ const NAV = [
   { href: '#visit', label: 'Contact' },
 ];
 
-export function SiteHeader({ orgName, phone, staffHref }: { orgName: string; phone: string | null; staffHref: string }) {
+export function SiteHeader({
+  orgName,
+  phone,
+  staffHref,
+  prefix = '',
+  extraNav = [],
+  announcement = null,
+}: {
+  orgName: string;
+  phone: string | null;
+  staffHref: string;
+  /** '' on the site host, '/site' in path-based routing. */
+  prefix?: string;
+  /** CMS-managed links (blog, custom pages) appended to the static nav. */
+  extraNav?: SiteNavLink[];
+  /** The owner's announcement-strip override, when set. */
+  announcement?: string | null;
+}) {
+  const nav = [...NAV, ...extraNav];
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const phoneHref = phone ? `tel:${phone.replace(/\s+/g, '')}` : null;
@@ -37,12 +57,14 @@ export function SiteHeader({ orgName, phone, staffHref }: { orgName: string; pho
         scrolled ? 'bg-navy-950/95 shadow-lg shadow-navy-950/40 backdrop-blur' : 'bg-navy-950'
       }`}
     >
-      {/* Announcement strip — the conversion headline, always visible. */}
+      {/* Announcement strip — the conversion headline, always visible; the
+          owner's announcement (Website & Content → Settings) overrides it. */}
       <div className="bg-gradient-to-r from-gold-500 via-gold-400 to-gold-500 text-navy-950">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-1.5 text-[11px] font-semibold sm:text-xs">
           <ShoppingBag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">
-            Shop online — fast delivery across Ghana · Pay with Mobile Money, card or cash on delivery
+            {announcement ??
+              'Shop online — fast delivery across Ghana · Pay with Mobile Money, card or cash on delivery'}
           </span>
           {phone && (
             <a href={`tel:${phone.replace(/\s+/g, '')}`} className="ml-1 hidden items-center gap-1 sm:flex hover:underline">
@@ -53,7 +75,7 @@ export function SiteHeader({ orgName, phone, staffHref }: { orgName: string; pho
       </div>
 
       <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-        <a href="#top" className="flex items-center gap-2.5" aria-label={`${orgName} — home`}>
+        <a href={`${prefix}/`} className="flex items-center gap-2.5" aria-label={`${orgName} — home`}>
           <Image
             src="/brand/logo-emblem-640.png"
             alt={`${orgName} logo`}
@@ -71,7 +93,7 @@ export function SiteHeader({ orgName, phone, staffHref }: { orgName: string; pho
         </a>
 
         <ul className="hidden items-center gap-1 lg:flex">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <li key={n.href}>
               <a
                 href={n.href}
@@ -127,7 +149,7 @@ export function SiteHeader({ orgName, phone, staffHref }: { orgName: string; pho
               </button>
             </div>
             <ul className="flex-1 overflow-y-auto px-2 py-3" style={{ scrollbarWidth: 'thin' }}>
-              {NAV.map((n) => (
+              {nav.map((n) => (
                 <li key={n.href}>
                   <a
                     href={n.href}

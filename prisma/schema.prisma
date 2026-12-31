@@ -104,6 +104,12 @@ model Organization {
   messageTemplates          MessageTemplate[] // Task 81 — per-channel message templates
   campaigns                 Campaign[] // Task 81 — coordinated SMS/email marketing campaigns
   communicationEvents       CommunicationDeliveryEvent[] // Task 81 — provider delivery-event ledger (webhooks/reports)
+  sitePosts                 SitePost[] // Task 83 — public website blog/announcement posts
+  sitePages                 SitePage[] // Task 83 — public website custom pages
+  siteFaqs                  SiteFaq[] // Task 83 — public website FAQ entries
+  siteTestimonials          SiteTestimonial[] // Task 83 — public website testimonials
+  siteMessages              SiteMessage[] // Task 83 — public contact-form inbox
+  siteSubscribers           SiteSubscriber[] // Task 83 — public newsletter subscribers
 }
 
 model Counter {
@@ -247,21 +253,21 @@ model StockLocation {
 // ============================ ACCESS CONTROL ================================
 
 model User {
-  id           String    @id @default(cuid())
-  orgId        String? // null only pre-setup
-  email        String    @unique
-  username     String?   @unique // Task 65 — optional sign-in handle (lowercase; email still works)
-  name         String
-  phone        String?
-  passwordHash String
-  mustChangePassword Boolean @default(false) // Task 65 — admin-issued credentials force a self-chosen password at next sign-in
-  isActive     Boolean   @default(true)
-  isSuperAdmin Boolean   @default(false)
-  roleId       String?
-  branchId     String? // null => org-wide scope (super admins)
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  orgId              String? // null only pre-setup
+  email              String    @unique
+  username           String?   @unique // Task 65 — optional sign-in handle (lowercase; email still works)
+  name               String
+  phone              String?
+  passwordHash       String
+  mustChangePassword Boolean   @default(false) // Task 65 — admin-issued credentials force a self-chosen password at next sign-in
+  isActive           Boolean   @default(true)
+  isSuperAdmin       Boolean   @default(false)
+  roleId             String?
+  branchId           String? // null => org-wide scope (super admins)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   org                       Organization?          @relation(fields: [orgId], references: [id], onDelete: Cascade)
   role                      Role?                  @relation(fields: [roleId], references: [id], onDelete: SetNull)
@@ -1226,7 +1232,7 @@ model OutreachExpense {
 
 // type: RETAIL | WHOLESALE ; wholesaleStatus: ACTIVE | HOLD | INACTIVE
 model Customer {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   orgId           String
   code            String
   name            String
@@ -1235,21 +1241,21 @@ model Customer {
   address         String?
   birthday        DateTime? // Task 81 — optional; automated birthday greetings (consent-gated)
   customerGroupId String?
-  type            String   @default("RETAIL")
+  type            String    @default("RETAIL")
   // Wholesale account fields
   businessName    String?
   taxId           String?
-  creditLimit     Int      @default(0)
-  creditTermsDays Int      @default(0)
+  creditLimit     Int       @default(0)
+  creditTermsDays Int       @default(0)
   priceListId     String?
   salesRepId      String?
-  wholesaleStatus String   @default("ACTIVE")
+  wholesaleStatus String    @default("ACTIVE")
   deliveryAddress String?
   deliveryNotes   String?
   notes           String?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   org              Organization           @relation(fields: [orgId], references: [id], onDelete: Restrict)
   customerGroup    CustomerGroup?         @relation(fields: [customerGroupId], references: [id], onDelete: SetNull)
@@ -1756,14 +1762,14 @@ model AiModel {
   code            String // provider model id sent to the API, e.g. openai/gpt-oss-20b
   displayName     String
   description     String?
-  pricingType     String @default("Paid") // "Paid" | "Free (rate-limited)" | custom label
+  pricingType     String    @default("Paid") // "Paid" | "Free (rate-limited)" | custom label
   inputPriceUsd   Float? // USD per 1M input tokens (null = n/a)
   outputPriceUsd  Float? // USD per 1M output tokens (null = n/a)
-  temperature     Float   @default(0.7) // per-request temperature this model chats with
+  temperature     Float     @default(0.7) // per-request temperature this model chats with
   temperatureNote String? // vendor guidance, e.g. "0.2 (clinical/docs) · 0.7 (general chat)"
-  maxTokens       Int     @default(2048) // completion cap sent per request
+  maxTokens       Int       @default(2048) // completion cap sent per request
   maxTokensNote   String? // vendor guidance, e.g. "65536 API max · suggested 1024–2048"
-  contextWindow   Int     @default(131072)
+  contextWindow   Int       @default(131072)
   capabilities    String? // comma-separated: "Text in/out,Reasoning,Tool calling,…"
   isActive        Boolean   @default(true) // inactive = hidden from the assistant picker
   isDefault       Boolean   @default(false) // used when a request carries no model choice
@@ -2205,16 +2211,16 @@ model PublicAction {
 // (the identity); name/phone are conveniences for checkout prefill and can
 // differ from the per-order contact snapshot kept on ShopOrder.
 model ShopCustomer {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   orgId        String
   email        String
   passwordHash String
   name         String
   phone        String?
   birthday     DateTime? // Task 81 — optional; automated birthday greetings (consent-gated)
-  isActive     Boolean  @default(true) // disable switch for staff (abuse) — login blocked, history kept
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  isActive     Boolean   @default(true) // disable switch for staff (abuse) — login blocked, history kept
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   org           Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
   sessions      ShopCustomerSession[]
@@ -2750,7 +2756,7 @@ model Campaign {
   failedCount     Int       @default(0)
   costEstimate    Int       @default(0) // pesewas — clearly-labelled ESTIMATE at the configured rate
   createdBy       String?
-  approvedBy       String?
+  approvedBy      String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -2780,4 +2786,146 @@ model CommunicationDeliveryEvent {
 
   @@index([messageRef])
   @@index([orgId, createdAt])
+}
+
+// ============================================================================
+// ================== PUBLIC WEBSITE CMS (Task 83) ============================
+// ============================================================================
+// The marketing website (/site — Task 79) grows from a hand-designed static
+// page into an admin-managed CONTENT system: the owner publishes blog posts,
+// guides and announcements, writes custom pages (About, Careers…), curates
+// the FAQs and testimonials the landing page renders, and reads real leads.
+// Conventions carried over from the rest of the schema:
+// - Enum-like fields are String, validated at application level
+//   (src/lib/site/content.ts) — status: DRAFT | PUBLISHED; post type:
+//   POST | ANNOUNCEMENT | GUIDE; message status: NEW | READ | ARCHIVED.
+// - Bodies are GFM markdown (the same dialect the AI surfaces render).
+// - Read paths are HONEST BY FALLBACK: when the database is unreachable the
+//   site keeps its designed static defaults; empty tables fall back to the
+//   built-in copy. Nothing published is ever fabricated.
+// - No personal data beyond what the visitor freely submits; contact-form
+//   submissions carry no session, only the submitted fields + timestamp.
+
+// Blog posts, guides and announcements — one table, the `type` field styles
+// them differently on the public site (a GUIDE shows a reading time, an
+// ANNOUNCEMENT is a short dated notice). `authorName` stores the PERSON's
+// name (Task 82 rule: credit people, never bare roles).
+model SitePost {
+  id          String    @id @default(cuid())
+  orgId       String
+  type        String    @default("POST") // POST | ANNOUNCEMENT | GUIDE
+  title       String
+  slug        String // url-safe, unique per org, created from the title (editable)
+  excerpt     String    @default("") // plain-text summary for cards + meta description
+  body        String    @default("") // GFM markdown
+  coverImage  String? // URL/path for the card + detail hero (nullable = typographic card)
+  tags        String    @default("") // comma-separated lowercase tags
+  authorName  String    @default("") // display credit — a real person's name
+  status      String    @default("DRAFT") // DRAFT | PUBLISHED
+  featured    Boolean   @default(false) // pinned to the top of the blog index
+  publishedAt DateTime? // set on first publish; edits keep the original date
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, slug])
+  @@index([orgId, status, publishedAt])
+  @@index([orgId, type, status])
+}
+
+// Custom website pages rendered from markdown (About us, Careers, Delivery
+// policy…). `showInNav` + `navLabel` + `sortOrder` let the owner add pages to
+// the public header/footer navigation without touching code.
+model SitePage {
+  id        String   @id @default(cuid())
+  orgId     String
+  title     String
+  slug      String // url-safe, unique per org
+  navLabel  String   @default("") // link text in the public nav (blank → not linked)
+  showInNav Boolean  @default(false)
+  sortOrder Int      @default(0)
+  body      String   @default("") // GFM markdown
+  status    String   @default("DRAFT") // DRAFT | PUBLISHED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, slug])
+  @@index([orgId, status, showInNav, sortOrder])
+}
+
+// The landing page's FAQ accordion (and its JSON-LD FAQPage schema) renders
+// these rows; an inactive row simply drops out of both.
+model SiteFaq {
+  id        String   @id @default(cuid())
+  orgId     String
+  question  String
+  answer    String // plain text (multi-sentence answers render as one block)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, isActive, sortOrder])
+}
+
+// Customer testimonials on the landing page; rating is 1–5 stars.
+model SiteTestimonial {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  area      String   @default("") // e.g. 'Accra', 'Kumasi'
+  quote     String
+  rating    Int      @default(5)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, isActive, sortOrder])
+}
+
+// Contact-form submissions from the public site — the owner's lead inbox
+// (Website & Content → Inbox). No session, no tracking: only what the visitor
+// typed and when. status: NEW | READ | ARCHIVED.
+model SiteMessage {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  email     String   @default("")
+  phone     String   @default("")
+  subject   String   @default("")
+  message   String
+  status    String   @default("NEW")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, createdAt])
+}
+
+// Newsletter subscribers from the public site's subscribe form
+// (email + optional name). Unsubscribing sets unsubscribedAt and keeps the
+// row auditable; email is LOWERCASED and unique per org.
+model SiteSubscriber {
+  id             String    @id @default(cuid())
+  orgId          String
+  email          String
+  name           String    @default("")
+  source         String    @default("site") // where they signed up (site footer, blog…)
+  unsubscribedAt DateTime? // set = opted out; the row stays for audit
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, email])
+  @@index([orgId, unsubscribedAt, createdAt])
 }

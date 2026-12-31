@@ -343,6 +343,157 @@ async function main() {
     },
   });
 
+  // ---------------- website CMS demo content (Task 83) ----------------
+  // The marketing website's admin-managed content. The FAQs and testimonials
+  // carry over the DESIGNED defaults the static site shipped with (so a fresh
+  // seed renders the same landing page), while the posts/page demo what the
+  // owner can publish. All of it is clearly DEMO material — the owner writes
+  // real content in Website & Content.
+  const faqSeed: Array<[string, string]> = [
+    ['Where do you deliver?', 'We deliver across Ghana. Orders within Accra and nearby areas typically arrive the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.'],
+    ['How can I pay for my order?', 'Pay the way that suits you: Mobile Money, debit/credit card through a secure payment gateway, or cash on delivery in serviceable areas. All online payments are processed securely — your details are never stored on our servers.'],
+    ['Are your baby products genuine and safe?', 'Yes. We source from authorised distributors and reputable brands, and every batch we stock is tracked — including expiry dates — by our inventory system, so what reaches your baby is fresh, authentic and safe.'],
+    ['Do you sell wholesale or in bulk?', 'Yes. Shops, schools, hospitals and institutions can order in bulk at discounted wholesale prices. Call or message us with your list and we will prepare a quotation for you.'],
+    ['Can I visit your physical store?', 'Absolutely — we would love to welcome you. Visit us at our store location to shop in person, see products first-hand and get friendly advice from our team.'],
+    ['How do I know my order went through?', 'After checkout you receive an order confirmation immediately on screen, and our team follows up by phone or WhatsApp to confirm delivery details. You can also review every order in your account page on the online shop.'],
+  ];
+  for (let i = 0; i < faqSeed.length; i++) {
+    await db.siteFaq.create({ data: { orgId: org.id, question: faqSeed[i][0], answer: faqSeed[i][1], sortOrder: i, isActive: true } });
+  }
+  const testimonialSeed: Array<[string, string, string]> = [
+    ['Ama', 'Accra', 'Ordering diapers and formula online saved me so much time. The delivery was quick and everything arrived exactly as described — fresh and well packed.'],
+    ['Efua', 'Kumasi', 'Their baby skincare section is the best I have found in Ghana. Genuine products, fair prices, and the team actually advises you like family.'],
+    ['Yaw', 'Tema', 'I buy household goods for my shop in bulk from Repent Enterprise. Wholesale prices are honest and they never miss a delivery. A very reliable partner.'],
+  ];
+  for (let i = 0; i < testimonialSeed.length; i++) {
+    await db.siteTestimonial.create({ data: { orgId: org.id, name: testimonialSeed[i][0], area: testimonialSeed[i][1], quote: testimonialSeed[i][2], rating: 5, sortOrder: i, isActive: true } });
+  }
+  const days = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+  const postSeed = [
+    {
+      type: 'GUIDE', title: 'Choosing the right diaper size for your baby', tags: 'baby-care, diapers',
+      excerpt: 'Leaks and blow-outs are almost always a size problem, not a brand problem. Here is how Ghanaian mothers can read the fit and move up at the right time.',
+      coverImage: '/site/cat-diapers.png', featured: true, publishedAt: days(4),
+      author: 'Efua Boakye — Retail Supervisor',
+      body: `A diaper that fits well keeps your baby dry and comfortable around the clock. A poorly fitted one leaks — and most leaks are **fit problems**, not product problems.
+
+## Read the fit, not just the weight
+
+Weight ranges on the pack are a guide, not a rule. Watch these three signs instead:
+
+- **Red marks** on the waist or thighs mean the diaper is too tight — go up a size.
+- **Gaps at the legs** mean it is too loose, and leaks will follow.
+- **Frequent blow-outs** at the back usually mean the size is too small.
+
+## Move up without wasting money
+
+When a size no longer fits, finish the current pack during the day (when you change often) and start the new size for nights — where absorbency matters most.
+
+> Buy small packs when testing a new size; buy in bulk once the fit is right. Our shop team can help you compare brands before you commit to a carton.
+
+## The Ghana weather factor
+
+Heat and humidity mean babies drink more and need more absorbency at night. A size up for bedtime keeps everyone sleeping longer.`,
+    },
+    {
+      type: 'ANNOUNCEMENT', title: 'Same-day delivery now running across Greater Accra', tags: 'delivery, accra',
+      excerpt: 'Orders placed before 2:00 pm now reach most Greater Accra addresses the same working day — with our usual nationwide service for the rest of Ghana.',
+      coverImage: null, featured: false, publishedAt: days(9),
+      author: 'Kwabena Mensah — Branch Manager',
+      body: `We are excited to announce that **same-day delivery** is now running across Greater Accra.
+
+- Place your order before **2:00 pm**
+- Pay with Mobile Money, card, or cash on delivery
+- Receive it the same working day
+
+For regional destinations, our trusted courier partners continue to deliver promptly — same or next working day for most towns.
+
+Questions about your area? Message us on WhatsApp and we will confirm before you order.`,
+    },
+    {
+      type: 'POST', title: 'Why we track expiry dates on every batch', tags: 'baby-care, trust',
+      excerpt: 'Formula and baby cereal are food — freshness is safety. A look inside how our inventory system keeps only what is genuinely fresh on the shelves.',
+      coverImage: '/site/cat-feeding.png', featured: false, publishedAt: days(21),
+      author: 'Nana Yaa Asantewaa — Inventory Officer',
+      body: `When you buy infant formula from a shop, you are trusting them with your baby's nutrition. We take that seriously — here is how.
+
+## Every batch is tracked
+
+Our inventory system records the batch and expiry date of every delivery we receive. Nothing reaches the shelf without that record.
+
+## First-in, first-out, always
+
+Stock rotates so the oldest fresh batch sells first. Anything approaching its date is flagged weeks ahead — never left to chance.
+
+| What we track | What it means for you |
+| --- | --- |
+| Batch numbers | Full traceability back to the supplier |
+| Expiry dates | Freshness checked on every shelf |
+| Stock levels | The website shows real availability |
+
+## The honest promise
+
+If a product cannot stay fresh on our shelves, we do not sell it. That has been the rule since day one, and the system simply makes sure we keep it.`,
+    },
+    {
+      type: 'POST', title: 'Draft: preparing our wholesale price guide (not yet live)', tags: 'wholesale',
+      excerpt: 'Working draft for the upcoming bulk-order guide — internal numbers to be finalised.',
+      coverImage: null, featured: false, publishedAt: null,
+      author: 'Yaw Darko — Wholesale Representative',
+      body: `Draft notes for the wholesale guide — do not publish until management signs off the tier numbers.
+
+- Tier 1: 10+ units
+- Tier 2: 50+ units
+- Tier 3: 200+ units (carton pricing)
+
+Still to add: delivery terms for regional bulk orders.`,
+    },
+  ];
+  for (const p of postSeed) {
+    const tags = Array.from(new Set(p.tags.split(',').map((t: string) => t.trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))).join(', ');
+    await db.sitePost.create({
+      data: {
+        orgId: org.id, type: p.type, title: p.title,
+        slug: p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120),
+        excerpt: p.excerpt, body: p.body, coverImage: p.coverImage, tags,
+        authorName: p.author,
+        status: p.publishedAt ? 'PUBLISHED' : 'DRAFT',
+        featured: p.featured, publishedAt: p.publishedAt,
+      },
+    });
+  }
+  await db.sitePage.create({
+    data: {
+      orgId: org.id, title: 'About us',
+      slug: 'about', navLabel: 'About us', showInNav: true, sortOrder: 10,
+      status: 'PUBLISHED',
+      body: `## Our story
+
+Repent Enterprise is a family-run Ghanaian shop serving mothers, babies and households. What began as a single counter serving our neighbourhood has grown into a shop trusted by families across the country — without losing the personal touch.
+
+## What we stand for
+
+- **Genuine products only.** We buy from authorised distributors — never imitations.
+- **Honest prices.** The price on the shelf is the price you pay.
+- **Advice like family.** Our team helps you choose right, not spend more.
+
+## Where we are headed
+
+Today we serve our community in-store, online with nationwide delivery, and wholesale for shops, schools and institutions. Tomorrow, the same promise — at a bigger scale.`,
+    },
+  });
+  await db.siteSubscriber.create({
+    data: { orgId: org.id, email: 'ama.mensah@example.com', name: 'Ama Mensah', source: 'site' },
+  });
+  await db.siteMessage.create({
+    data: {
+      orgId: org.id, name: 'Adjoa Sarpong', email: 'adjoa.sarpong@example.com', phone: '024 555 0199',
+      subject: 'Bulk order for a creche',
+      message: 'Good afternoon. I run a creche in Dansoman and need monthly supplies of diapers and wipes for about 30 children. Could you prepare a wholesale quotation? Thank you!',
+      status: 'NEW',
+    },
+  });
+
   console.log('Seed complete.');
   console.log('Login: admin@repententerprise.com / Admin@123 (DEMO — change before production use)');
 }

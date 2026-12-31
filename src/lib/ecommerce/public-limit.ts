@@ -19,7 +19,7 @@ import { createHash } from 'crypto';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
 
-export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth', 'public.shop.payment', 'public.shop.payment-status', 'public.shop.coupon', 'public.shop.review', 'public.shop.return', 'public.shop.order-cancel'] as const;
+export const PUBLIC_ACTION_BUCKETS = ['public.shop.cart', 'public.shop.order', 'public.shop.auth', 'public.shop.payment', 'public.shop.payment-status', 'public.shop.coupon', 'public.shop.review', 'public.shop.return', 'public.shop.order-cancel', 'public.site.contact', 'public.site.subscribe'] as const;
 export type PublicActionBucket = (typeof PUBLIC_ACTION_BUCKETS)[number];
 
 const WINDOW_MS = {
@@ -32,6 +32,8 @@ const WINDOW_MS = {
   'public.shop.review': 10 * 60_000, // Stage 7 review submissions
   'public.shop.return': 10 * 60_000, // Stage 7 return requests
   'public.shop.order-cancel': 10 * 60_000, // Task 61 customer self-cancellations
+  'public.site.contact': 10 * 60_000, // Task 83 — public contact-form submissions
+  'public.site.subscribe': 10 * 60_000, // Task 83 — public newsletter sign-ups
 } as const;
 
 const DEFAULT_MAX: Record<PublicActionBucket, number> = {
@@ -44,6 +46,8 @@ const DEFAULT_MAX: Record<PublicActionBucket, number> = {
   'public.shop.review': 10,
   'public.shop.return': 5,
   'public.shop.order-cancel': 5, // Task 61 — a customer cancels their own orders sparingly
+  'public.site.contact': 5, // Task 83 — contact form: sparing by design
+  'public.site.subscribe': 12, // Task 83 — subscribe: generous (harmless, self-upserting)
 };
 
 const ENV_NAME: Record<PublicActionBucket, string> = {
@@ -56,6 +60,8 @@ const ENV_NAME: Record<PublicActionBucket, string> = {
   'public.shop.review': 'PUBLIC_REVIEW_RATE_LIMIT_MAX',
   'public.shop.return': 'PUBLIC_RETURN_RATE_LIMIT_MAX',
   'public.shop.order-cancel': 'PUBLIC_ORDER_CANCEL_RATE_LIMIT_MAX',
+  'public.site.contact': 'SITE_CONTACT_RATE_LIMIT_MAX',
+  'public.site.subscribe': 'SITE_SUBSCRIBE_RATE_LIMIT_MAX',
 };
 
 function envMax(name: string, fallback: number): number {

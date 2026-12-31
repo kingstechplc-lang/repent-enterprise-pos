@@ -101,6 +101,9 @@ export const PERMISSIONS: Record<string, string> = {
   'ecommerce.catalog.manage': 'Publish/unpublish online catalog items and manage shop settings',
   'ecommerce.orders.view': 'View online shop orders (Stage 3 order queue)',
   'ecommerce.orders.manage': 'Confirm, fulfil and cancel online shop orders',
+  // Task 83 — public website content management (blog, pages, FAQs, testimonials, inbox)
+  'content.view': 'View website content (blog, pages, FAQs, testimonials, contact inbox)',
+  'content.manage': 'Create, edit and publish website content, and manage the inbox',
 };
 
 export const ROLE_DEFAULTS: Record<string, { description: string; permissions: string[] }> = {

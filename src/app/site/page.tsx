@@ -18,17 +18,23 @@ import {
 } from '@/components/ui/accordion';
 import {
   ArrowRight, BadgeCheck, Baby, Boxes, CheckCircle2, Clock, Gift, HeartHandshake,
-  MapPin, MessageCircle, Phone, ShieldCheck, ShoppingBag, Sparkles,
+  MapPin, MessageCircle, Newspaper, Phone, ShieldCheck, ShoppingBag, Sparkles,
   Star, Store, Truck, Wallet,
 } from 'lucide-react';
-import { getSiteData, siteHost, staffSignInHref } from './_lib';
+import { getSiteData, siteHost, sitePrefix, staffSignInHref } from './_lib';
 import { Reveal } from './_components/reveal';
 import { SiteHeader } from './_components/site-header';
+import { SiteFooter } from './_components/site-footer';
+import { PostCard } from './_components/post-card';
+import { ContactForm } from './_components/contact-form';
+import { NewsletterForm } from './_components/newsletter-form';
 
 export const dynamic = 'force-dynamic';
 
 // ---------------------------------------------------------------------------
-// Marketing copy (single source so JSON-LD and visible text always agree)
+// Marketing copy (single source so JSON-LD and visible text always agree).
+// These are the DESIGNED DEFAULTS — the CMS rows in the database replace them
+// the moment the owner writes real content (Website & Content admin module).
 // ---------------------------------------------------------------------------
 const FAQS: { q: string; a: string }[] = [
   {
@@ -74,6 +80,7 @@ const TESTIMONIALS = [
 
 export default async function MarketingSitePage() {
   const data = await getSiteData();
+  const prefix = await sitePrefix();
   const host = siteHost();
   const base = host ? `https://${host}` : '';
   const phone = data.phone;
@@ -81,6 +88,15 @@ export default async function MarketingSitePage() {
   const whatsappHref = data.whatsapp
     ? `https://wa.me/${data.whatsapp.replace(/[^\d]/g, '')}?text=${encodeURIComponent('Hello Repent Enterprise! I would like to make an enquiry.')}`
     : null;
+  // CMS content, with the designed defaults as fallback (empty table → the
+  // static copy below; unreachable DB → the same — never a broken section).
+  const faqs = data.faqs.length > 0 ? data.faqs : FAQS;
+  const testimonials =
+    data.testimonials.length > 0
+      ? data.testimonials
+      : TESTIMONIALS.map((t) => ({ ...t, rating: 5 }));
+  const heroTitle = data.settings.heroTitle;
+  const heroSubtitle = data.settings.heroSubtitle;
 
   // ---- Structured data (Organization + Store + WebSite + FAQPage) ----
   const jsonLd: Record<string, unknown>[] = [
@@ -123,7 +139,7 @@ export default async function MarketingSitePage() {
   }
   jsonLd.push({
     '@type': 'FAQPage',
-    mainEntity: FAQS.map((f) => ({
+    mainEntity: faqs.map((f) => ({
       '@type': 'Question',
       name: f.q,
       acceptedAnswer: { '@type': 'Answer', text: f.a },
@@ -142,10 +158,20 @@ export default async function MarketingSitePage() {
       >
         Skip to content
       </a>
-      <SiteHeader orgName={data.orgName} phone={phone} staffHref={staffSignInHref()} />
+      <SiteHeader
+        orgName={data.orgName}
+        phone={phone}
+        staffHref={staffSignInHref()}
+        prefix={prefix}
+        announcement={data.settings.announcement}
+        extraNav={[
+          { href: `${prefix}/blog`, label: 'Blog' },
+          ...data.navPages.map((p) => ({ href: `${prefix}/pages/${p.slug}`, label: p.label })),
+        ]}
+      />
       <main id="main" className="flex-1">
         {/* ================================================= HERO */}
-        <section id="top" aria-labelledby="hero-heading" className="relative overflow-hidden bg-navy-950">
+        <section id="top" aria-labelledby="hero-heading" className="relative scroll-mt-28 overflow-hidden bg-navy-950">
           {/* Ambient gold glows */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
             <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-gold-500/10 blur-3xl" />
@@ -159,15 +185,25 @@ export default async function MarketingSitePage() {
                 Trusted by Ghanaian families
               </p>
               <h1 id="hero-heading" className="mt-5 font-serif text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
-                Everything your family needs,{' '}
-                <span className="bg-gradient-to-r from-gold-300 via-gold-200 to-gold-400 bg-clip-text text-transparent">
-                  all in one place
-                </span>
+                {heroTitle ? (
+                  heroTitle
+                ) : (
+                  <>
+                    Everything your family needs,{' '}
+                    <span className="bg-gradient-to-r from-gold-300 via-gold-200 to-gold-400 bg-clip-text text-transparent">
+                      all in one place
+                    </span>
+                  </>
+                )}
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-navy-100 sm:text-lg">
-                {data.orgName} brings you genuine mother &amp; baby essentials and quality general
-                merchandise — with fair prices, expert advice, and the convenience of shopping online
-                from anywhere in Ghana.
+                {heroSubtitle ?? (
+                  <>
+                    {data.orgName} brings you genuine mother &amp; baby essentials and quality general
+                    merchandise — with fair prices, expert advice, and the convenience of shopping online
+                    from anywhere in Ghana.
+                  </>
+                )}
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a
@@ -269,7 +305,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= CATEGORIES */}
-        <section id="categories" aria-labelledby="categories-heading" className="bg-gradient-to-b from-navy-50/60 via-white to-white">
+        <section id="categories" aria-labelledby="categories-heading" className="scroll-mt-28 bg-gradient-to-b from-navy-50/60 via-white to-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Browse by category</p>
@@ -318,7 +354,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= WHY US */}
-        <section id="why" aria-labelledby="why-heading" className="bg-navy-950">
+        <section id="why" aria-labelledby="why-heading" className="scroll-mt-28 bg-navy-950">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-400">Why families choose us</p>
@@ -389,7 +425,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= SERVICES */}
-        <section id="services" aria-labelledby="services-heading" className="bg-gradient-to-b from-navy-50/70 via-white to-white">
+        <section id="services" aria-labelledby="services-heading" className="scroll-mt-28 bg-gradient-to-b from-navy-50/70 via-white to-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">What we offer</p>
@@ -417,6 +453,38 @@ export default async function MarketingSitePage() {
             </ul>
           </div>
         </section>
+
+        {/* ================================================= BLOG (CMS) */}
+        {data.recentPosts.length > 0 && (
+          <section id="news" aria-labelledby="news-heading" className="bg-gradient-to-b from-white via-navy-50/60 to-white">
+            <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+              <Reveal>
+                <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">From our blog</p>
+                <h2 id="news-heading" className="mt-3 text-center font-serif text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">
+                  News, guides &amp; mother-wisdom
+                </h2>
+                <p className="mx-auto mt-4 max-w-2xl text-center text-[15px] leading-relaxed text-navy-500">
+                  Practical baby-care advice, new-arrival highlights and shop news — written by our team for Ghanaian families.
+                </p>
+              </Reveal>
+              <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {data.recentPosts.map((p, i) => (
+                  <Reveal as="li" key={p.slug} delay={i * 60} className="h-full">
+                    <PostCard post={p} prefix={prefix} priority={i === 0} />
+                  </Reveal>
+                ))}
+              </ul>
+              <div className="mt-9 text-center">
+                <a
+                  href={`${prefix}/blog`}
+                  className="inline-flex items-center gap-2 rounded-xl bg-navy-900 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-navy-800"
+                >
+                  <Newspaper className="h-4 w-4" aria-hidden="true" /> All posts &amp; announcements <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* ================================================= CTA BAND */}
         <section aria-labelledby="cta-heading" className="relative overflow-hidden">
@@ -450,7 +518,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= TESTIMONIALS */}
-        <section id="reviews" aria-labelledby="reviews-heading" className="bg-white">
+        <section id="reviews" aria-labelledby="reviews-heading" className="scroll-mt-28 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Kind words</p>
@@ -459,11 +527,11 @@ export default async function MarketingSitePage() {
               </h2>
             </Reveal>
             <ul className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-              {TESTIMONIALS.map((t, i) => (
-                <Reveal as="li" key={t.name} delay={i * 80}>
+              {testimonials.map((t, i) => (
+                <Reveal as="li" key={`${t.name}-${i}`} delay={i * 80}>
                   <figure className="flex h-full flex-col rounded-2xl border border-navy-100 bg-gradient-to-b from-white to-navy-50/50 p-7 shadow-sm">
-                    <div className="flex gap-0.5 text-gold-500" aria-label="5 out of 5 stars">
-                      {Array.from({ length: 5 }).map((_, s) => (
+                    <div className="flex gap-0.5 text-gold-500" aria-label={`${t.rating} out of 5 stars`}>
+                      {Array.from({ length: t.rating }).map((_, s) => (
                         <Star key={s} className="h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" />
                       ))}
                     </div>
@@ -486,7 +554,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= FAQ */}
-        <section id="faq" aria-labelledby="faq-heading" className="bg-navy-50/70">
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-28 bg-navy-50/70">
           <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <h2 id="faq-heading" className="text-center font-serif text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">
@@ -494,7 +562,7 @@ export default async function MarketingSitePage() {
               </h2>
             </Reveal>
             <Accordion type="single" collapsible className="mt-9 space-y-3">
-              {FAQS.map((f, i) => (
+              {faqs.map((f, i) => (
                 <AccordionItem
                   key={f.q}
                   value={`q-${i}`}
@@ -513,7 +581,7 @@ export default async function MarketingSitePage() {
         </section>
 
         {/* ================================================= VISIT / CONTACT */}
-        <section id="visit" aria-labelledby="visit-heading" className="bg-white">
+        <section id="visit" aria-labelledby="visit-heading" className="scroll-mt-28 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
               <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Visit or contact us</p>
@@ -521,136 +589,104 @@ export default async function MarketingSitePage() {
                 We would love to serve you
               </h2>
             </Reveal>
-            <ul className="mx-auto mt-10 grid max-w-4xl grid-cols-1 gap-5 sm:grid-cols-2">
-              {[
-                {
-                  icon: MapPin, t: 'Our store',
-                  body: data.address ?? 'Visit our physical store — ask us for directions by phone or WhatsApp and we will guide you.',
-                  href: null,
-                },
-                {
-                  icon: Phone, t: 'Call us',
-                  body: phone ? `Talk to our team on ${phone} — orders, wholesale quotes and advice.` : 'Call us to place orders, request wholesale quotes or ask for advice.',
-                  href: phoneHref,
-                  action: 'Call now',
-                },
-                {
-                  icon: MessageCircle, t: 'WhatsApp',
-                  body: 'Message us anytime — product availability, order status, bulk price lists.',
-                  href: whatsappHref,
-                  action: 'Chat on WhatsApp',
-                },
-                {
-                  icon: Clock, t: 'Opening hours',
-                  body: 'Monday to Saturday, 8:00 am – 7:00 pm. Sundays and public holidays, 10:00 am – 5:00 pm.',
-                  href: null,
-                },
-              ].map((c, i) => (
-                <Reveal as="li" key={c.t} delay={i * 60}>
-                  <article className="flex h-full items-start gap-4 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gold-100 text-gold-700">
-                      <c.icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h3 className="text-[15px] font-bold text-navy-900">{c.t}</h3>
-                      <p className="mt-1.5 text-[13.5px] leading-relaxed text-navy-500">{c.body}</p>
-                      {c.href && (
-                        <a
-                          href={c.href}
-                          className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-bold text-emerald-700 transition hover:text-emerald-800"
-                        >
-                          {c.action} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                      )}
-                    </div>
-                  </article>
-                </Reveal>
-              ))}
-            </ul>
+            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2">
+              <ul className="grid content-start grid-cols-1 gap-5 sm:grid-cols-2">
+                {[
+                  {
+                    icon: MapPin, t: 'Our store',
+                    body: data.address ?? 'Visit our physical store — ask us for directions by phone or WhatsApp and we will guide you.',
+                    href: null,
+                  },
+                  {
+                    icon: Phone, t: 'Call us',
+                    body: phone ? `Talk to our team on ${phone} — orders, wholesale quotes and advice.` : 'Call us to place orders, request wholesale quotes or ask for advice.',
+                    href: phoneHref,
+                    action: 'Call now',
+                  },
+                  {
+                    icon: MessageCircle, t: 'WhatsApp',
+                    body: 'Message us anytime — product availability, order status, bulk price lists.',
+                    href: whatsappHref,
+                    action: 'Chat on WhatsApp',
+                  },
+                  {
+                    icon: Clock, t: 'Opening hours',
+                    body: data.settings.openingHours ??
+                      'Monday to Saturday, 8:00 am – 7:00 pm. Sundays and public holidays, 10:00 am – 5:00 pm.',
+                    href: null,
+                  },
+                ].map((c, i) => (
+                  <Reveal as="li" key={c.t} delay={i * 60}>
+                    <article className="flex h-full items-start gap-4 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gold-100 text-gold-700">
+                        <c.icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3 className="text-[15px] font-bold text-navy-900">{c.t}</h3>
+                        <p className="mt-1.5 text-[13.5px] leading-relaxed text-navy-500">{c.body}</p>
+                        {c.href && (
+                          <a
+                            href={c.href}
+                            className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-bold text-emerald-700 transition hover:text-emerald-800"
+                          >
+                            {c.action} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  </Reveal>
+                ))}
+              </ul>
+              {/* The real contact form — submissions land in the owner's
+                  Website & Content → Inbox (Task 83). */}
+              <Reveal delay={120}>
+                <div className="rounded-2xl border border-navy-100 bg-gradient-to-b from-navy-50/60 to-white p-6 shadow-sm sm:p-8">
+                  <h3 className="font-serif text-xl font-bold text-navy-900">Send us a message</h3>
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-navy-500">
+                    Wholesale quotes, product questions, delivery requests — write once, we reply fast.
+                  </p>
+                  <div className="mt-6">
+                    <ContactForm />
+                  </div>
+                </div>
+              </Reveal>
+            </div>
           </div>
         </section>
       </main>
 
-      {/* ================================================= FOOTER */}
-      <footer className="mt-auto bg-navy-950">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-14">
-          <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <Image
-                  src="/brand/logo-emblem-640.png"
-                  alt={`${data.orgName} logo`}
-                  width={44}
-                  height={44}
-                  className="h-10 w-10 rounded-xl ring-1 ring-gold-400/40"
-                />
-                <span className="font-serif text-lg font-extrabold tracking-tight text-white">{data.orgName}</span>
-              </div>
-              <p className="mt-4 max-w-xs text-[13px] leading-relaxed text-navy-200">
-                {data.tagline}
-              </p>
-            </div>
-            <nav aria-label="Explore">
-              <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Explore</h2>
-              <ul className="mt-4 space-y-2.5 text-[13.5px]">
-                <li><a href="#why" className="text-navy-200 transition hover:text-gold-300">Why choose us</a></li>
-                <li><a href="#categories" className="text-navy-200 transition hover:text-gold-300">Categories</a></li>
-                <li><a href="#services" className="text-navy-200 transition hover:text-gold-300">Our services</a></li>
-                <li><a href="#faq" className="text-navy-200 transition hover:text-gold-300">FAQ</a></li>
-                <li><a href="#visit" className="text-navy-200 transition hover:text-gold-300">Contact us</a></li>
-              </ul>
-            </nav>
-            <nav aria-label="Shop">
-              <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Shop</h2>
-              <ul className="mt-4 space-y-2.5 text-[13.5px]">
-                <li><a href="/shop" className="text-navy-200 transition hover:text-gold-300">Online catalogue</a></li>
-                {data.categories.slice(0, 4).map((c) => (
-                  <li key={c.name}><a href={c.href} className="text-navy-200 transition hover:text-gold-300">{c.name}</a></li>
-                ))}
-              </ul>
-            </nav>
-            <div>
-              <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Get in touch</h2>
-              <ul className="mt-4 space-y-3 text-[13.5px] text-navy-200">
-                {data.address && (
-                  <li className="flex items-start gap-2.5">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" /> {data.address}
-                  </li>
-                )}
-                {phone && (
-                  <li>
-                    <a href={phoneHref ?? undefined} className="flex items-center gap-2.5 transition hover:text-gold-300">
-                      <Phone className="h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" /> {phone}
-                    </a>
-                  </li>
-                )}
-                {whatsappHref && (
-                  <li>
-                    <a href={whatsappHref} className="flex items-center gap-2.5 transition hover:text-gold-300">
-                      <MessageCircle className="h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" /> WhatsApp us
-                    </a>
-                  </li>
-                )}
-                <li className="flex items-start gap-2.5">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" />
-                  Mon–Sat 8am–7pm · Sun 10am–5pm
-                </li>
-              </ul>
-            </div>
+      {/* ================================================= NEWSLETTER BAND */}
+      <section aria-labelledby="newsletter-heading" className="bg-navy-950">
+        <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 py-12 text-center sm:px-6">
+          <div className="pointer-events-none" aria-hidden="true">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-500/15 text-gold-300">
+              <Newspaper className="h-6 w-6" aria-hidden="true" />
+            </span>
           </div>
-        </div>
-        <div className="border-t border-white/10">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-center text-xs text-navy-300 sm:flex-row sm:px-6 sm:text-left">
-            <p>© {new Date().getFullYear()} {data.orgName}. All rights reserved.</p>
-            <p className="flex items-center gap-1.5">
-              Developed and Powered by <span className="font-semibold text-gold-300">KINGSTECH PLC</span>
-              <a href={staffSignInHref()} className="ml-2 text-navy-300 underline decoration-gold-500/50 underline-offset-2 transition hover:text-gold-300">
-                Staff sign-in
-              </a>
+          <div>
+            <h2 id="newsletter-heading" className="font-serif text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Stay in the loop for your family
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-navy-200">
+              New arrivals, seasonal offers and practical baby-care tips — straight from our team in Ghana to your inbox. No spam, unsubscribe anytime.
             </p>
           </div>
+          <NewsletterForm source="home" />
         </div>
-      </footer>
+      </section>
+
+      <SiteFooter
+        orgName={data.orgName}
+        tagline={data.tagline}
+        address={data.address}
+        phone={phone}
+        phoneHref={phoneHref}
+        whatsappHref={whatsappHref}
+        staffHref={staffSignInHref()}
+        prefix={prefix}
+        navPages={data.navPages}
+        categories={data.categories}
+      />
     </>
   );
 }

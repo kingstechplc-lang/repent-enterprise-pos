@@ -6,7 +6,7 @@ import {
   Warehouse, Users, Heart, Baby, Tags, Building2, UserCog, Wallet, CreditCard, BookOpen,
   BarChart3, Bell, ScrollText, Plug, Settings, Cloud, Store, Factory, ArrowLeftRight, Scale,
   HandCoins, Gift, Sparkles, ShoppingBag, Route, Printer, ShieldCheck, Globe, Rocket,
-  MessageSquare,
+  MessageSquare, Newspaper,
 } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; icon: any; permission: string | string[]; group: string };
@@ -99,6 +99,7 @@ export const NAV: NavGroup[] = [
       { key: 'branches', label: 'Branches', icon: Building2, permission: 'branches.view', group: 'Administration' },
       { key: 'storefronts', label: 'Storefronts & Shops', icon: ShoppingBag, permission: 'storefronts.view', group: 'Administration' },
       { key: 'ecommerce', label: 'Online Shop', icon: Globe, permission: ['ecommerce.catalog.view', 'ecommerce.orders.view'], group: 'Administration' },
+      { key: 'site-content', label: 'Website & Content', icon: Newspaper, permission: 'content.view', group: 'Administration' }, // Task 83 — the public site's CMS
       { key: 'staff', label: 'Staff & Access Control', icon: UserCog, permission: 'users.view', group: 'Administration' },
       { key: 'sync', label: 'Offline & Sync', icon: Cloud, permission: 'pos.access', group: 'Administration' },
       { key: 'audit', label: 'Audit Logs', icon: ScrollText, permission: 'audit.view', group: 'Administration' },
