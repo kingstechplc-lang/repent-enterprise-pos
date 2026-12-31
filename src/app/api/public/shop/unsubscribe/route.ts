@@ -1,7 +1,8 @@
 // Repent Enterprise — public one-click email unsubscribe (Task 81): the
 // stateless HMAC token in every marketing email lands here. GET shows a
 // brand-styled confirm page (no session, no JS), POST flips the MARKETING
-// consent OFF in the same ledger campaigns consult. Rate-limited.
+// consent OFF in the same ledger campaigns consult - for newsletter
+// recipients (Task 84) that is the SiteSubscriber opt-out stamp. Rate-limited.
 // Developed and Powered by KINGSTECH PLC.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
@@ -38,14 +39,21 @@ async function renderFor(token: string, confirmed: boolean): Promise<Response> {
   }
   const org = await db.organization.findUnique({ where: { id: target.orgId }, select: { name: true, phone: true, email: true } });
   const orgName = org?.name ?? 'Repent Enterprise';
+  // Task 84 - newsletter subscribers came from the website form, not an
+  // account, so the copy points them back to the site (not an account page).
+  const isNewsletter = target.kind === 'SUBSCRIBER';
   if (confirmed) {
-    return page(orgName, `<p style="margin:0 0 10px;"><b>You are unsubscribed.</b></p><p style="margin:0 0 10px;">You will receive no more marketing emails from ${orgName}. Your order and account notifications are unaffected.</p><p style="margin:0;">Changed your mind? Opt back in from your account page or tell us the next time you shop.</p>`);
+    return page(orgName, isNewsletter
+      ? `<p style="margin:0 0 10px;"><b>You are unsubscribed.</b></p><p style="margin:0 0 10px;">You will receive no more marketing emails from ${orgName}.</p><p style="margin:0;">Changed your mind? Opt back in any time from the newsletter box on our website.</p>`
+      : `<p style="margin:0 0 10px;"><b>You are unsubscribed.</b></p><p style="margin:0 0 10px;">You will receive no more marketing emails from ${orgName}. Your order and account notifications are unaffected.</p><p style="margin:0;">Changed your mind? Opt back in from your account page or tell us the next time you shop.</p>`);
   }
   const form = `<form method="post" action="/api/public/shop/unsubscribe" style="margin:14px 0 0;">
     <input type="hidden" name="token" value="${token.replace(/"/g, '&quot;')}"/>
     <button type="submit" style="background:#0f2447;color:#ffffff;border:0;border-radius:8px;padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;">Confirm unsubscribe</button>
   </form>`;
-  return page(orgName, `<p style="margin:0 0 10px;">You are about to stop receiving <b>marketing emails</b> from ${orgName}.</p><p style="margin:0 0 6px;">Transaction emails (receipts, order updates, payment confirmations) are unaffected.</p>${form}`);
+  return page(orgName, isNewsletter
+    ? `<p style="margin:0 0 10px;">You are about to stop receiving <b>marketing emails</b> from ${orgName} - the newsletter you subscribed to on our website.</p>${form}`
+    : `<p style="margin:0 0 10px;">You are about to stop receiving <b>marketing emails</b> from ${orgName}.</p><p style="margin:0 0 6px;">Transaction emails (receipts, order updates, payment confirmations) are unaffected.</p>${form}`);
 }
 
 export async function GET(req: NextRequest) {

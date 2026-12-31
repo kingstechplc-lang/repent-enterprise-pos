@@ -448,6 +448,22 @@ If a product cannot stay fresh on our shelves, we do not sell it. That has been 
 
 Still to add: delivery terms for regional bulk orders.`,
     },
+    {
+      type: 'POST', title: 'Scheduled demo: this post goes live by itself (demo)', tags: 'demo, scheduled',
+      excerpt: 'DEMO SCHEDULED POST — rewrite or delete me. It stays hidden until its go-live time arrives, then appears on the website automatically.',
+      coverImage: null, featured: false, publishedAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      status: 'SCHEDULED' as const,
+      author: 'Efua Boakye — Retail Supervisor',
+      body: `This is a **scheduled demo post** created by the development seed — it is not real news.
+
+It demonstrates Task 84 scheduled publishing: the go-live time below is set two weeks from the moment the database was seeded, and the website publishes this post **by itself** at that time — nobody needs to be signed in.
+
+- Until then it is invisible on the public blog (and excluded from the RSS feed and sitemap).
+- In the POS it shows a *scheduled* badge with the go-live date in Website & Content → Posts.
+- An owner can publish it immediately with the publish-now button, or take it back to draft.
+
+Replace this demo with your real announcement — or delete it.`,
+    },
   ];
   for (const p of postSeed) {
     const tags = Array.from(new Set(p.tags.split(',').map((t: string) => t.trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))).join(', ');
@@ -457,7 +473,7 @@ Still to add: delivery terms for regional bulk orders.`,
         slug: p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120),
         excerpt: p.excerpt, body: p.body, coverImage: p.coverImage, tags,
         authorName: p.author,
-        status: p.publishedAt ? 'PUBLISHED' : 'DRAFT',
+        status: (p as { status?: string }).status ?? (p.publishedAt ? 'PUBLISHED' : 'DRAFT'),
         featured: p.featured, publishedAt: p.publishedAt,
       },
     });

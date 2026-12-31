@@ -20,6 +20,11 @@
 //   T12 stale-SENDING crash recovery
 //   T13 server-side receipt PDF renders (%PDF magic, non-empty)
 //   T14 unsubscribe token round-trip + MARKETING consent revoked
+//   T15 (Task 84) the newsletter list as a pre-built campaign audience:
+//        legacy audience shapes parse onto sources, subscriber resolution
+//        (email-only, opt-outs excluded, overlap counted), live audience
+//        options, preview warnings, subscriber-ref'd email enqueue +
+//        idempotent re-run, and the newsletter unsubscribe round-trip
 import * as http from 'http';
 import { readFileSync } from 'fs';
 
@@ -94,6 +99,7 @@ const { verifyArkeselCallback, arkeselBalance, arkeselSend, arkeselMessageReport
 const { buildUnsubscribeToken, verifyUnsubscribeToken, revokeMarketingConsent } = await import('../src/lib/comms/unsubscribe');
 const { runCreditReminderSweep, getAutomationConfig, saveAutomationConfig } = await import('../src/lib/comms/events');
 const { buildSaleReceiptPdf } = await import('../src/lib/comms/receipt-pdf');
+const { parseAudience, resolveAudience, previewCampaign, executeCampaignSend, listAudienceOptions, audienceLabel } = await import('../src/lib/comms/campaigns');
 const { db } = await import('../src/lib/db');
 
 const org = (await db.organization.findFirst({ select: { id: true, name: true, currencySymbol: true } }))!;
@@ -235,6 +241,10 @@ const bal = await arkeselBalance();
 check('balance parsed from the documented shape', bal.smsBalance === 123 && bal.mainBalance === 9.99, `sms=${bal.smsBalance} main=${bal.mainBalance}`);
 
 console.log('\nT11 — credit reminder sweep: queues once, never duplicates');
+// Re-run hygiene (Task 84): the reminder counts below are per-RUN — rows a
+// previous harness run queued would break them, so they are removed first.
+await db.smsMessage.deleteMany({ where: { orgId: org.id, category: 'CREDIT_REMINDER' } });
+await db.emailMessage.deleteMany({ where: { orgId: org.id, category: 'CREDIT_REMINDER' } });
 // The dev seed has no customers — the harness creates its own (name/phone/
 // email + marketing consent granted), exactly as the owner's directory rows.
 const harnessCustomer = await db.customer.create({
@@ -321,6 +331,144 @@ if (customer) {
     const consent = await db.customerConsent.findUnique({ where: { customerId_type: { customerId: customer.id, type: 'MARKETING' } } });
     check('MARKETING consent revoked (the ledger campaigns read)', ok && consent?.granted === false && Boolean(consent?.revokedAt));
   }
+}
+
+console.log('\nT15 — the newsletter list as a pre-built campaign audience (Task 84)');
+{
+  // Clean only what a PREVIOUS harness run may have left behind.
+  await db.siteSubscriber.deleteMany({ where: { orgId: org.id, email: { contains: 'harness' } } });
+  const oldCampaigns = await db.campaign.findMany({ where: { orgId: org.id, name: { startsWith: 'HARNESS T15' } }, select: { id: true } });
+  for (const c of oldCampaigns) {
+    await db.smsMessage.deleteMany({ where: { campaignId: c.id } });
+    await db.emailMessage.deleteMany({ where: { campaignId: c.id } });
+  }
+  await db.campaign.deleteMany({ where: { orgId: org.id, name: { startsWith: 'HARNESS T15' } } });
+
+  // T15 keeps its OWN deterministic baseline: previous-run T15 customers
+  // (and their rows) are removed, and expectations are computed from a
+  // captured baseline instead of assuming an empty org. T14's consent
+  // revocation on the T11 customer is left untouched.
+  const oldT15Customers = await db.customer.findMany({ where: { orgId: org.id, name: 'Harness Newsletter Customer' }, select: { id: true } });
+  for (const c of oldT15Customers) {
+    await db.smsMessage.deleteMany({ where: { customerId: c.id } });
+    await db.emailMessage.deleteMany({ where: { customerId: c.id } });
+    await db.customerConsent.deleteMany({ where: { customerId: c.id } });
+    await db.invoice.deleteMany({ where: { customerId: c.id } });
+  }
+  await db.customer.deleteMany({ where: { orgId: org.id, name: 'Harness Newsletter Customer' } });
+  const t15Customer = await db.customer.create({
+    data: {
+      orgId: org.id, code: `HARN-T15-${Date.now().toString().slice(-6)}`, name: 'Harness Newsletter Customer',
+      phone: '0244123456', email: 'harness-customer@example.com', type: 'RETAIL',
+    },
+    select: { id: true, email: true },
+  });
+  await db.customerConsent.create({ data: { customerId: t15Customer.id, type: 'MARKETING', granted: true, source: 'harness', grantedAt: new Date() } });
+
+  // Re-run hygiene: T14 revokes THIS run's harness customer, but consent rows
+  // of EARLIER runs' customers must never linger granted — revoke them all
+  // BEFORE the baseline capture so the consented set is exactly the baseline
+  // + t15Customer from here on.
+  const prevHarnessCustomers = await db.customer.findMany({ where: { orgId: org.id, name: 'Harness Customer' }, select: { id: true } });
+  if (prevHarnessCustomers.length > 0) {
+    await db.customerConsent.updateMany({
+      where: { customerId: { in: prevHarnessCustomers.map((c) => c.id) }, type: 'MARKETING', granted: true },
+      data: { granted: false, revokedAt: new Date() },
+    });
+  }
+
+  const bothLists0 = parseAudience(JSON.stringify({ sources: ['SUBSCRIBERS', 'CUSTOMERS'], consentOnly: true }));
+  const subsOnly0 = parseAudience(JSON.stringify({ sources: ['SUBSCRIBERS'], consentOnly: true }));
+  const baseEmail = await resolveAudience(org.id, bothLists0, 'EMAIL');
+  const baseSubsActive = baseEmail.members.filter((m) => m.kind === 'SUBSCRIBER').length;
+  const baseSmsSkip = (await resolveAudience(org.id, subsOnly0, 'SMS')).skippedNoContact;
+
+  // 1 — audience shape parsing: legacy singulars map onto the sources list.
+  check('legacy BOTH parses to customers + shop accounts',
+    JSON.stringify(parseAudience(JSON.stringify({ source: 'BOTH' })).sources) === JSON.stringify(['CUSTOMERS', 'SHOP_CUSTOMERS']));
+  check('legacy SHOP_CUSTOMERS parses',
+    parseAudience(JSON.stringify({ source: 'SHOP_CUSTOMERS' })).sources[0] === 'SHOP_CUSTOMERS');
+  check('new sources array honoured (subscribers)',
+    JSON.stringify(parseAudience(JSON.stringify({ sources: ['SUBSCRIBERS', 'CUSTOMERS'] })).sources) === JSON.stringify(['SUBSCRIBERS', 'CUSTOMERS']));
+  check('garbage audience falls back to POS customers',
+    JSON.stringify(parseAudience('not json').sources) === JSON.stringify(['CUSTOMERS']));
+  check('unknown source keys dropped, empty falls back',
+    JSON.stringify(parseAudience(JSON.stringify({ sources: ['NOPE'] })).sources) === JSON.stringify(['CUSTOMERS']));
+  check('audienceLabel spells the combined list (stored order preserved)',
+    audienceLabel(parseAudience(JSON.stringify({ sources: ['SUBSCRIBERS', 'CUSTOMERS'] }))) === 'Newsletter subscribers + POS customers');
+
+  // 2 — subscribers: two active (one shares the consented customer's address), one opted out.
+  const subA = await db.siteSubscriber.create({ data: { orgId: org.id, email: 'harness-sub-a@example.com', name: 'Ama News', source: 'harness' } });
+  const subB = await db.siteSubscriber.create({ data: { orgId: org.id, email: 'harness-customer@example.com', name: '', source: 'harness' } }); // same address as the consented customer
+  const subC = await db.siteSubscriber.create({ data: { orgId: org.id, email: 'harness-sub-c@example.com', name: 'Opted Out', source: 'harness', unsubscribedAt: new Date() } });
+
+  const bothLists = bothLists0;
+  const emailResolved = await resolveAudience(org.id, bothLists, 'EMAIL');
+  check('email audience = baseline + 2 active subscribers (opt-out excluded)',
+    emailResolved.members.length === baseEmail.members.length + 2 && emailResolved.members.filter((m) => m.kind === 'SUBSCRIBER').length === baseSubsActive + 2,
+    JSON.stringify(emailResolved.members.map((m) => `${m.kind}:${m.email}`)));
+  check('subscribers have no phone + honest name fallback', emailResolved.members.every((m) => m.kind !== 'SUBSCRIBER' || (m.phone === null && m.name.length > 0)));
+  check('opted-out subscriber never resolves', emailResolved.members.every((m) => m.id !== subC.id));
+  check('same address on two lists counted as duplicateEmails', emailResolved.duplicateEmails === baseEmail.duplicateEmails + 1, String(emailResolved.duplicateEmails));
+
+  const smsResolved = await resolveAudience(org.id, parseAudience(JSON.stringify({ sources: ['SUBSCRIBERS'] })), 'SMS');
+  check('SMS to subscribers-only: every address lands in the honest no-contact skip',
+    smsResolved.members.length === 0 && smsResolved.skippedNoContact === baseSmsSkip + 2, `${smsResolved.members.length} members / ${smsResolved.skippedNoContact} skipped`);
+
+  // 3 — the pre-built audience options carry live counts.
+  const options = await listAudienceOptions(org.id);
+  const subsOpt = options.find((o) => o.key === 'SUBSCRIBERS');
+  const custOpt = options.find((o) => o.key === 'CUSTOMERS');
+  check('audience options list all three pre-builts', options.length === 3 && options.every((o) => typeof o.count === 'number'));
+  check('subscriber option counts ACTIVE subscribers only', subsOpt?.count === baseSmsSkip + 2, String(subsOpt?.count));
+  check('customer option counts consented customers', Boolean(custOpt && custOpt.count >= 1), String(custOpt?.count));
+
+  // 4 — a real campaign row: preview + send through the production path.
+  const campaign = await db.campaign.create({
+    data: {
+      orgId: org.id, name: 'HARNESS T15 newsletter blast', channel: 'BOTH', status: 'DRAFT',
+      audience: JSON.stringify({ sources: ['SUBSCRIBERS', 'CUSTOMERS'], groupId: null, consentOnly: true }),
+      smsBody: 'Hi {{customerName}}, news from {{orgName}} - click nothing, this is a harness.',
+      emailSubject: 'News for {{customerName}}',
+      emailBody: '<p>Hello {{customerName}}, harness newsletter content.</p>',
+      approvedBy: cashier?.id ?? null,
+    },
+    select: { id: true },
+  });
+  const preview = await previewCampaign(org.id, campaign.id);
+  check('preview resolves the full live audience with honest skip counts',
+    preview?.audience.members === baseEmail.members.length + 2 && preview.audience.skippedNoContact === baseEmail.skippedNoContact && preview.audience.skippedNoConsent === baseEmail.skippedNoConsent, JSON.stringify(preview?.audience));
+  check('preview carries the combined audience label (stored order)', preview?.campaign.audienceLabel === 'Newsletter subscribers + POS customers');
+  check('preview warns subscribers cannot receive SMS (BOTH channel)', preview?.warnings.some((w) => w.includes('cannot receive SMS')) === true);
+  check('preview warns about the duplicate address', preview?.warnings.some((w) => w.includes('more than one chosen list')) === true);
+  check('preview email sample renders (branded envelope)', Boolean(preview?.sampleEmail?.html?.includes('KINGSTECH')));
+
+  const sent = await executeCampaignSend(org.id, campaign.id);
+  check('send enqueues 1 SMS (the consented customer phone) + an email per member',
+    sent?.queuedSms === 1 && sent?.queuedEmail === baseEmail.members.length + 2, JSON.stringify(sent));
+  const subEmailRow = await db.emailMessage.findFirst({ where: { campaignId: campaign.id, toEmail: 'harness-sub-a@example.com' } });
+  check('subscriber email row links back via subscriberId', subEmailRow?.subscriberId === subA.id && subEmailRow.customerId === null && subEmailRow.shopCustomerId === null);
+  check('subscriber idempotency key is per-person stable', subEmailRow?.idempotencyKey === `campaign:${campaign.id}:email:SUBSCRIBER:${subA.id}`);
+  const custEmailRow = await db.emailMessage.findFirst({ where: { campaignId: campaign.id, toEmail: 'harness-customer@example.com', customerId: t15Customer.id } });
+  check('customer email row links via customerId (same address, two people-records)', Boolean(custEmailRow));
+  const again = await executeCampaignSend(org.id, campaign.id);
+  check('re-send refused (campaign locked after first run)', again === null);
+
+  // 5 — the newsletter unsubscribe round-trip removes the address everywhere.
+  const token = await buildUnsubscribeToken(org.id, 'SUBSCRIBER', subA.id);
+  check('subscriber unsubscribe token built', Boolean(token));
+  const target = token ? await verifyUnsubscribeToken(token) : null;
+  check('token verifies with kind SUBSCRIBER', target?.kind === 'SUBSCRIBER' && target?.id === subA.id && target?.orgId === org.id);
+  check('old customer-kind token still verifies (both kinds live side by side)', Boolean(await verifyUnsubscribeToken(String(await buildUnsubscribeToken(org.id, 'CUSTOMER', t15Customer.id)))));
+  const revoked = await revokeMarketingConsent(org.id, { kind: 'SUBSCRIBER', id: subA.id });
+  const subARow = await db.siteSubscriber.findUnique({ where: { id: subA.id } });
+  check('revoke stamps unsubscribedAt on the newsletter row', revoked && Boolean(subARow?.unsubscribedAt));
+  const afterOptOut = await resolveAudience(org.id, bothLists, 'EMAIL');
+  check('next resolve drops the opted-out subscriber automatically',
+    afterOptOut.members.length === baseEmail.members.length + 1 && afterOptOut.members.every((m) => m.id !== subA.id), `${afterOptOut.members.length} members`);
+  const optionsAfter = await listAudienceOptions(org.id);
+  check('audience option count reflects the opt-out live', optionsAfter.find((o) => o.key === 'SUBSCRIBERS')?.count === baseSmsSkip + 1);
+  void subB; void subC;
 }
 
 server.close();

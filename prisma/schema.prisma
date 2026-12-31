@@ -2647,6 +2647,7 @@ model SmsMessage {
   campaignId     String?
   customerId     String?
   shopCustomerId String?
+  subscriberId   String? // Task 84 — SiteSubscriber when a campaign mails the newsletter list
   userId         String?
   notificationId String? // linked staff Notification row (STAFF_ALERT/DIGEST)
   createdAt      DateTime  @default(now())
@@ -2692,6 +2693,7 @@ model EmailMessage {
   campaignId     String?
   customerId     String?
   shopCustomerId String?
+  subscriberId   String? // Task 84 — SiteSubscriber when a campaign mails the newsletter list
   userId         String?
   notificationId String?
   createdAt      DateTime  @default(now())
@@ -2821,9 +2823,9 @@ model SitePost {
   coverImage  String? // URL/path for the card + detail hero (nullable = typographic card)
   tags        String    @default("") // comma-separated lowercase tags
   authorName  String    @default("") // display credit — a real person's name
-  status      String    @default("DRAFT") // DRAFT | PUBLISHED
+  status      String    @default("DRAFT") // DRAFT | SCHEDULED | PUBLISHED (Task 84: SCHEDULED goes live automatically at publishedAt)
   featured    Boolean   @default(false) // pinned to the top of the blog index
-  publishedAt DateTime? // set on first publish; edits keep the original date
+  publishedAt DateTime? // set on first publish; edits keep the original date; Task 84: a future value on a SCHEDULED post is the go-live moment (public reads gate by time, no cron needed)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

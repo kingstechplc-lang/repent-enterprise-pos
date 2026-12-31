@@ -3019,3 +3019,38 @@ sitemap.xml now also lists /blog, every PUBLISHED post (/blog/{slug}) and every 
 **Operational status: the public website is now a real content system — posts, announcements, guides, custom pages, FAQs, testimonials, hero/announcement/hours copy, a contact-form inbox and a newsletter list, all written by the owner from the POS, all rendered live on the marketing site with the same honesty discipline (designed fallbacks, honest empty states, no fabricated content), and every write audit-logged.**
 
 *Developed and Powered by KINGTECH PLC*
+
+## Task 84 — THE NEWSLETTER JOINS CAMPAIGNS + SCHEDULED PUBLISHING (owner request: "wire the newsletter list into Communication campaigns as a pre-built audience, or add scheduled publishing for posts" — both delivered)
+
+Two features the owner named, both built on the Task 81 comms infrastructure and the Task 83 content system, both under the same honesty discipline.
+
+### A. The newsletter list as a pre-built campaign audience
+The campaign audience grew from a single choice to **combinable pre-built audiences** — POS customers (marketing consent), shop accounts (consent), and the website's **newsletter subscribers** — with LIVE counts in the New-campaign dialog (new `GET /api/comms/campaigns/audiences`).
+
+- **Consent is the subscription.** A subscriber IS marketing consent (they asked for it on the public site); `unsubscribedAt` is the opt-out. Opt-outs — via the admin list or the unsubscribe link in every campaign email — leave every future send automatically because the audience is resolved LIVE at preview AND send.
+- **Audience storage evolved additively**: the campaign's snapshotted JSON now stores `sources: [...]`; the Task 81 singular shapes (`CUSTOMERS`/`SHOP_CUSTOMERS`/`BOTH`) parse onto the same list forever — old campaigns keep resolving. One `audienceLabel()` spells every combination for the table, badges and preview.
+- **Honest edges, by design**: subscribers carry email addresses only — an SMS-only campaign to subscribers is refused at creation (API) and guarded in the dialog (amber hint + disabled Create); with SMS+Email they land in the honest no-contact skip count. The same address on two chosen lists is counted (`duplicateEmails`) and warned in the preview, never silently merged.
+- **The unsubscribe link works for subscribers**: the stateless HMAC token gains kind `'n'`; the public opt-out page stamps `SiteSubscriber.unsubscribedAt` (that IS the newsletter consent ledger) with subscriber-aware copy ("Opt back in any time from the newsletter box on our website"), and the next campaign re-resolve drops the address.
+- **Message rows keep a plain `subscriberId` ref** (additive column on SmsMessage + EmailMessage, same pattern as customerId/shopCustomerId) with per-person idempotency keys — the delivery report IS the per-subscriber history. Campaign `POST/PATCH` accept `audienceSources`; the legacy singular still works.
+
+### B. Scheduled publishing for posts
+Posts gain a **SCHEDULED** status with a future go-live moment — and the promise is real: **no cron, no admin signed in**.
+
+- **The public gate is time-based**: every public read (blog index + search + tag filter, slug detail, recent posts, related posts, tag chips — and through them the RSS feed and sitemap) admits a post only when its publish moment has arrived, including a SCHEDULED row whose time passed before any admin view. Search composes with `AND` so future-dated rows never leak into results; even a future-dated PUBLISHED row stays hidden (belt and braces).
+- **Validation with honest errors**: SCHEDULED requires a future go-live time (`SCHEDULE_NEEDS_DATE` / `SCHEDULE_IN_PAST`); PUBLISHED refuses a future date (`FUTURE_PUBLISH_DATE` — that is what Scheduled is for). Publish-now on a scheduled post stamps NOW — the future time is never kept, and a stale future date on a draft never survives a publish. Unschedule keeps the date; re-schedule stores the new moment.
+- **The badge converges**: `listPosts` (the Posts tab) opportunistically flips due SCHEDULED rows to PUBLISHED — visibility never depends on it; the admin just sees the honest badge.
+- **Admin UX**: editor Status select gains Scheduled; the publish-date field becomes the required "Goes live at" (with a scroll-into-view when Scheduled is chosen — a VLM-caught usability fix); the table shows a sky "scheduled" badge + "goes live {date}", with publish-now and return-to-draft quick actions; the KPI card reads "N scheduled · N drafts". The seed carries one clearly-demo SCHEDULED post that goes live two weeks after seeding.
+
+### C. Verification (the harnesses + browser caught real issues — that is what they are for)
+- **77/77 comms checks** (`scripts/e2e-comms-verify.ts`, +25 T15): legacy/new audience parsing, subscriber resolution (email-only, opt-out excluded, duplicate-address counting, name fallback), SMS-to-subscribers honest skips, live audience-option counts, preview members + warnings + label, campaign send → subscriber-ref'd email rows + idempotent re-send lock, newsletter unsubscribe token round-trip → `unsubscribedAt` → dropped from the next resolve. Harness made re-run deterministic (own baseline customer, stale-consent hygiene, per-run CREDIT_REMINDER cleanup).
+- **74/74 site-CMS checks** (`scripts/e2e-site-cms.ts`, +21 T12b): scheduling validation errors; scheduled invisible on every public read incl. the search path; future-dated PUBLISHED invisible; publish-now stamps now; unschedule/re-schedule/stale-future-date semantics; the no-cron promise (due SCHEDULED live by slug + listing before any admin view; listPosts converges the badge).
+- **Browser E2E** (standalone production server, real login, live seeded DB): scheduled a post through the real editor (toast carries the go-live time; table shows "goes live 31 Dec 2026" + scheduled badge) → public blog hides it, direct URL answers the branded 404 → publish-now → live on /site/blog with the body rendering. Campaigns: dialog shows the three audience cards with live counts (3 subscribers / 1 consented customer) → subscribers-only + SMS triggers the amber guard + disabled Create → Email campaign created → live preview "3 consented, contactable recipients" → approved → sent → Email history shows per-subscriber rows with honest name fallbacks and the honest NOT_CONFIGURED outcome (no SMTP in the sandbox). 0 console/page errors.
+- **VLM light+dark**: PASS on posts table, campaign dialog (both themes), public blog — and one real finding fixed: with Scheduled selected the "Goes live at" field sat below the fold; it now scrolls into view when the status changes (re-shot PASSES).
+- **Types/lint/build**: tsc stays at the pre-existing **123** (zero new); ESLint clean on every touched file; production build compiles (the build the E2E ran against).
+
+### D. Manual actions (for REPENT ENTERPRISE, stated honestly)
+1. Nothing to configure — the new column arrives with the build-time schema push; the audiences appear in the campaign dialog automatically. 2. Newsletter campaigns send by EMAIL (subscribers have no phone numbers) — the dialog says so. 3. The seeded scheduled demo post goes live by itself two weeks after a fresh seed; rewrite or delete it from Posts. 4. As ever, fund the Arkesel account / configure SMTP for real delivery — unconfigured sends park honestly as NOT_CONFIGURED.
+
+**Operational status: the website's newsletter list is now a first-class marketing audience (consent-gated, opt-out-honouring, live-counted, combinable with customers), posts can be scheduled to go live by themselves at any future moment with zero infrastructure, and both features carry the honest-errors, honest-counts, honest-fallbacks discipline end to end.**
+
+*Developed and Powered by KINGTECH PLC*

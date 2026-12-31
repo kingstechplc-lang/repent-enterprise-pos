@@ -44,6 +44,7 @@ export type MessageRefs = {
   campaignId?: string | null;
   customerId?: string | null;
   shopCustomerId?: string | null;
+  subscriberId?: string | null; // Task 84 — SiteSubscriber (newsletter campaigns)
   userId?: string | null;
   notificationId?: string | null;
 };
@@ -168,6 +169,7 @@ function refsField(refs: MessageRefs) {
     campaignId: refs.campaignId ?? null,
     customerId: refs.customerId ?? null,
     shopCustomerId: refs.shopCustomerId ?? null,
+    subscriberId: refs.subscriberId ?? null,
     userId: refs.userId ?? null,
     notificationId: refs.notificationId ?? null,
   };

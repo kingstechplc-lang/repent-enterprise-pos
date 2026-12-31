@@ -26,6 +26,7 @@ import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -741,14 +742,15 @@ function TemplatesTab() {
 // ------------------------------- Campaigns ---------------------------------
 type CampaignRow = {
   id: string; name: string; channel: string; status: string;
-  audienceParsed: { source: string; groupId: string | null; consentOnly: boolean };
+  audienceParsed: { sources: string[]; groupId: string | null; consentOnly: boolean };
+  audienceLabel: string;
   approvedBy?: string | null;
   scheduledAt: string | null; queuedAt: string | null; sentAt: string | null;
   recipients: number; skipped: number; sentCount: number; failedCount: number; costEstimate: number; createdAt: string;
 };
 type CampaignPreview = {
-  campaign: { id: string; name: string; channel: string; status: string };
-  audience: { members: number; skippedNoContact: number; skippedNoConsent: number; sample: { name: string; phone: string | null; email: string | null }[] };
+  campaign: { id: string; name: string; channel: string; status: string; audienceLabel: string };
+  audience: { members: number; skippedNoContact: number; skippedNoConsent: number; duplicateEmails: number; sample: { name: string; phone: string | null; email: string | null }[] };
   sampleSms: string | null;
   sampleEmail: { subject: string; html: string } | null;
   costEstimate: { smsSegments: number; smsEstimateMinor: number; label: string };
@@ -770,8 +772,9 @@ function CampaignsTab() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [audienceOptions, setAudienceOptions] = useState<{ key: string; label: string; count: number | null; hint: string }[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [draft, setDraft] = useState({ name: '', channel: 'SMS', audienceSource: 'CUSTOMERS', groupId: '', smsBody: '', emailSubject: '', emailBody: '' });
+  const [draft, setDraft] = useState({ name: '', channel: 'SMS', audienceSources: ['CUSTOMERS'] as string[], groupId: '', smsBody: '', emailSubject: '', emailBody: '' });
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<CampaignRow | null>(null);
   const [preview, setPreview] = useState<CampaignPreview | null>(null);
@@ -797,6 +800,24 @@ function CampaignsTab() {
   useEffect(() => {
     apiGet<{ items: { id: string; name: string }[] }>('/api/customers/groups').then((d) => setGroups(d.items ?? [])).catch(() => setGroups([]));
   }, []);
+  // Task 84 - the pre-built audiences with their LIVE sizes (consented
+  // customers, shop accounts, newsletter subscribers).
+  useEffect(() => {
+    apiGet<{ options: { key: string; label: string; count: number | null; hint: string }[] }>('/api/comms/campaigns/audiences')
+      .then((d) => setAudienceOptions(d.options ?? []))
+      .catch(() => setAudienceOptions([]));
+  }, []);
+
+  const toggleSource = (key: string, on: boolean) => {
+    setDraft((d) => ({
+      ...d,
+      audienceSources: on
+        ? (d.audienceSources.includes(key) ? d.audienceSources : [...d.audienceSources, key])
+        : d.audienceSources.filter((s) => s !== key),
+    }));
+  };
+  const subscribersOnly = draft.audienceSources.length === 1 && draft.audienceSources[0] === 'SUBSCRIBERS';
+  const smsWithoutPhones = subscribersOnly && draft.channel === 'SMS';
 
   const openCampaign = async (c: CampaignRow) => {
     setSelected(c);
@@ -813,14 +834,14 @@ function CampaignsTab() {
       const d = await apiPost<{ id: string }>('/api/comms/campaigns', {
         name: draft.name,
         channel: draft.channel,
-        audienceSource: draft.audienceSource,
+        audienceSources: draft.audienceSources.length > 0 ? draft.audienceSources : ['CUSTOMERS'],
         ...(draft.groupId ? { groupId: draft.groupId } : {}),
         ...(draft.channel !== 'EMAIL' ? { smsBody: draft.smsBody } : {}),
         ...(draft.channel !== 'SMS' ? { emailSubject: draft.emailSubject, emailBody: draft.emailBody } : {}),
       });
       toast({ title: 'Campaign created', description: 'Preview the live audience before approving — nothing sends until you do.' });
       setCreateOpen(false);
-      setDraft({ name: '', channel: 'SMS', audienceSource: 'CUSTOMERS', groupId: '', smsBody: '', emailSubject: '', emailBody: '' });
+      setDraft({ name: '', channel: 'SMS', audienceSources: ['CUSTOMERS'], groupId: '', smsBody: '', emailSubject: '', emailBody: '' });
       await load(1);
       const created = (await apiGet<{ items: CampaignRow[] }>('/api/comms/campaigns')).items.find((x) => x.id === d.id);
       if (created) await openCampaign(created);
@@ -921,7 +942,7 @@ function CampaignsTab() {
                   </TableCell>
                   <TableCell><Badge2 tone={c.channel === 'SMS' ? 'sky' : c.channel === 'EMAIL' ? 'gold' : 'navy'}>{c.channel}</Badge2></TableCell>
                   <TableCell className="text-xs">
-                    {c.audienceParsed.source.replace('CUSTOMERS', 'POS customers').replace('SHOP_CUSTOMERS', 'Shop accounts').replace('BOTH', 'Both')}
+                    {c.audienceLabel}
                     {c.audienceParsed.groupId ? ' · group' : ''}
                     {c.status !== 'DRAFT' && <span className="text-muted-foreground"> · {c.recipients} recipients, {c.skipped} skipped</span>}
                   </TableCell>
@@ -955,14 +976,14 @@ function CampaignsTab() {
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={selected.status} />
               <Badge2 tone="slate">{selected.channel}</Badge2>
-              <Badge2 tone="slate">{selected.audienceParsed.source.replace('CUSTOMERS', 'POS customers').replace('SHOP_CUSTOMERS', 'Shop accounts')}</Badge2>
+              <Badge2 tone="slate">{selected.audienceLabel}</Badge2>
               {selected.approvedBy && selected.status === 'DRAFT' && <Badge2 tone="green">Approved — ready to send or schedule</Badge2>}
               {!selected.approvedBy && selected.status === 'DRAFT' && <Badge2 tone="amber">Not approved yet</Badge2>}
             </div>
 
             {preview ? (
               <div className="rounded-lg border p-3 space-y-2 text-sm">
-                <p><b>{preview.audience.members}</b> consented, contactable recipients · {preview.audience.skippedNoConsent} excluded (no marketing consent) · {preview.audience.skippedNoContact} skipped (no phone/email)</p>
+                <p><b>{preview.audience.members}</b> consented, contactable recipients · {preview.audience.skippedNoConsent} excluded (no marketing consent) · {preview.audience.skippedNoContact} skipped (no phone/email){preview.audience.duplicateEmails > 0 ? ` · ${preview.audience.duplicateEmails} address${preview.audience.duplicateEmails === 1 ? '' : 'es'} on more than one list` : ''}</p>
                 {preview.costEstimate.smsSegments > 0 && (
                   <p className="text-muted-foreground">Estimated {preview.costEstimate.smsSegments} SMS segments ≈ <b>{money(preview.costEstimate.smsEstimateMinor)}</b>. {preview.costEstimate.label}</p>
                 )}
@@ -1049,13 +1070,7 @@ function CampaignsTab() {
                 <SelectContent><SelectItem value="SMS">SMS only</SelectItem><SelectItem value="EMAIL">Email only</SelectItem><SelectItem value="BOTH">SMS + Email</SelectItem></SelectContent>
               </Select>
             </Field>
-            <Field label="Audience">
-              <Select value={draft.audienceSource} onValueChange={(v) => setDraft({ ...draft, audienceSource: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="CUSTOMERS">POS customers</SelectItem><SelectItem value="SHOP_CUSTOMERS">Shop accounts</SelectItem><SelectItem value="BOTH">Both</SelectItem></SelectContent>
-              </Select>
-            </Field>
-            {groups.length > 0 && (
+            {groups.length > 0 && draft.audienceSources.includes('CUSTOMERS') && (
               <Field label="Restrict to customer group (optional)">
                 <Select value={draft.groupId || 'ALL'} onValueChange={(v) => setDraft({ ...draft, groupId: v === 'ALL' ? '' : v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1067,6 +1082,35 @@ function CampaignsTab() {
               </Field>
             )}
           </div>
+          <Field label="Pre-built audiences" hint="Combine lists freely — each is resolved LIVE at send time and consent-gated, so opt-outs leave automatically.">
+            <div className="grid gap-2 sm:grid-cols-3">
+              {(audienceOptions.length > 0 ? audienceOptions : [
+                { key: 'CUSTOMERS', label: 'POS customers', count: null, hint: 'with marketing consent on file' },
+                { key: 'SHOP_CUSTOMERS', label: 'Shop accounts', count: null, hint: 'online accounts with marketing consent' },
+                { key: 'SUBSCRIBERS', label: 'Newsletter subscribers', count: null, hint: 'from the website — email addresses only' },
+              ]).map((o) => {
+                const on = draft.audienceSources.includes(o.key);
+                return (
+                  <label
+                    key={o.key}
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${on ? 'border-navy-700/60 bg-navy-700/5 dark:bg-navy-700/20' : 'hover:bg-muted/40'}`}
+                  >
+                    <Checkbox checked={on} onCheckedChange={(v) => toggleSource(o.key, v === true)} className="mt-0.5" aria-label={`Include ${o.label}`}/>
+                    <span className="min-w-0">
+                      <span className="flex items-baseline gap-1.5 text-sm font-medium">
+                        {o.label}
+                        <span className="rounded-full bg-muted px-1.5 text-[11px] font-bold tabular-nums text-muted-foreground">{o.count ?? '…'}</span>
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{o.hint}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </Field>
+          {smsWithoutPhones && (
+            <p className="text-xs text-amber-600"><AlertTriangle className="h-3 w-3 inline mr-1" />Newsletter subscribers have email addresses only — choose the Email channel (or include customers) so they can receive this campaign.</p>
+          )}
           {draft.channel !== 'EMAIL' && (
             <Field label="SMS message" hint="Keep it under 400 characters; use {{customerName}} for personalisation. Marketing consent is enforced automatically.">
               <Textarea rows={3} maxLength={400} value={draft.smsBody} onChange={(e) => setDraft({ ...draft, smsBody: e.target.value })} />
@@ -1083,7 +1127,7 @@ function CampaignsTab() {
         </div>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-          <Button onClick={() => void create()} disabled={creating || !draft.name.trim() || (draft.channel !== 'EMAIL' && !draft.smsBody.trim()) || (draft.channel !== 'SMS' && (!draft.emailSubject.trim() || !draft.emailBody.trim()))}>Create draft</Button>
+          <Button onClick={() => void create()} disabled={creating || draft.audienceSources.length === 0 || smsWithoutPhones || !draft.name.trim() || (draft.channel !== 'EMAIL' && !draft.smsBody.trim()) || (draft.channel !== 'SMS' && (!draft.emailSubject.trim() || !draft.emailBody.trim()))}>Create draft</Button>
         </div>
       </FormDialog>
     </div>

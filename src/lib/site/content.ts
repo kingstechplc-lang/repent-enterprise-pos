@@ -26,7 +26,7 @@ import { isValidSlug, slugify } from '@/lib/ecommerce/catalog';
 export const POST_TYPES = ['POST', 'ANNOUNCEMENT', 'GUIDE'] as const;
 export type PostType = (typeof POST_TYPES)[number];
 
-export const POST_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
+export const POST_STATUSES = ['DRAFT', 'SCHEDULED', 'PUBLISHED'] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
 export const MESSAGE_STATUSES = ['NEW', 'READ', 'ARCHIVED'] as const;
@@ -201,7 +201,7 @@ export type PostInput = {
   authorName?: unknown;
   status?: unknown;
   featured?: unknown;
-  publishedAt?: unknown; // ISO string — explicit backdating allowed
+  publishedAt?: unknown; // ISO string - explicit backdating allowed; required + future when status is SCHEDULED (Task 84)
 };
 
 async function postFields(
@@ -230,7 +230,7 @@ async function postFields(
   const slug = await uniquePostSlug(orgId, baseSlug, existing?.id);
   const status = input.status === undefined && existing ? undefined : (isPostStatus(input.status) ? input.status : undefined);
   if (input.status !== undefined && !status) {
-    throw new ApiError(400, 'INVALID_STATUS', 'Status must be DRAFT or PUBLISHED.');
+    throw new ApiError(400, 'INVALID_STATUS', 'Status must be DRAFT, SCHEDULED or PUBLISHED.');
   }
   const featured = input.featured === undefined && existing ? undefined : input.featured === true;
   const publishedAt =
@@ -270,6 +270,26 @@ function withTagList(p: PostRow): PublicPost {
   };
 }
 
+/**
+ * Task 84 — a post is LIVE on the public site when it is PUBLISHED and its
+ * publish moment has arrived (or was never stamped) — AND when a SCHEDULED
+ * post's go-live moment has passed, even if no admin view has flipped its
+ * badge yet (listPosts converges the status). Every public read composes
+ * this gate, so scheduled publishing needs no cron: the gate is evaluated
+ * at request time and the post appears on the website by itself.
+ */
+function livePostWhere(orgId: string) {
+  const now = new Date();
+  return {
+    orgId,
+    OR: [
+      { status: 'PUBLISHED' as const, publishedAt: null },
+      { status: 'PUBLISHED' as const, publishedAt: { lte: now } },
+      { status: 'SCHEDULED' as const, publishedAt: { lte: now } },
+    ],
+  };
+}
+
 export async function listPublishedPosts(
   orgId: string,
   opts: { q?: string; tag?: string; page?: number; perPage?: number } = {}
@@ -280,17 +300,22 @@ export async function listPublishedPosts(
   const tag = (opts.tag ?? '').trim().toLowerCase();
   const where = {
     orgId,
-    status: 'PUBLISHED' as const,
-    ...(q
-      ? {
-          OR: [
-            { title: { contains: q } },
-            { excerpt: { contains: q } },
-            { body: { contains: q } },
-            { tags: { contains: q } },
-          ],
-        }
-      : {}),
+    // Task 84: the time gate AND the search filter must BOTH hold — a plain
+    // spread of the search OR would clobber the gate's OR (future-dated
+    // posts would leak into search results).
+    AND: [
+      { OR: livePostWhere(orgId).OR },
+      ...(q
+        ? [{
+            OR: [
+              { title: { contains: q } },
+              { excerpt: { contains: q } },
+              { body: { contains: q } },
+              { tags: { contains: q } },
+            ],
+          }]
+        : []),
+    ],
     ...(tag ? { tags: { contains: tag } } : {}),
   };
   const [rows, total] = await Promise.all([
@@ -312,7 +337,7 @@ export async function listPublishedPosts(
 
 export async function getPublishedPostBySlug(orgId: string, slug: string): Promise<PublicPost | null> {
   try {
-    const row = await db.sitePost.findFirst({ where: { orgId, slug, status: 'PUBLISHED' } });
+    const row = await db.sitePost.findFirst({ where: { ...livePostWhere(orgId), slug } });
     if (!row) return null;
     return withTagList(toPostRow(row));
   } catch {
@@ -323,7 +348,7 @@ export async function getPublishedPostBySlug(orgId: string, slug: string): Promi
 export async function listRecentPosts(orgId: string, limit = 3): Promise<PublicPost[]> {
   try {
     const rows = await db.sitePost.findMany({
-      where: { orgId, status: 'PUBLISHED' },
+      where: { ...livePostWhere(orgId) },
       orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
       take: Math.min(Math.max(limit, 1), 6),
     });
@@ -337,7 +362,7 @@ export async function listRecentPosts(orgId: string, limit = 3): Promise<PublicP
 export async function listRelatedPosts(orgId: string, post: PublicPost, limit = 3): Promise<PublicPost[]> {
   try {
     const rows = await db.sitePost.findMany({
-      where: { orgId, status: 'PUBLISHED', slug: { not: post.slug } },
+      where: { ...livePostWhere(orgId), slug: { not: post.slug } },
       orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
       take: 12,
     });
@@ -355,7 +380,7 @@ export async function listRelatedPosts(orgId: string, post: PublicPost, limit = 
 export async function listPostTags(orgId: string): Promise<string[]> {
   try {
     const rows = await db.sitePost.findMany({
-      where: { orgId, status: 'PUBLISHED', tags: { not: '' } },
+      where: { ...livePostWhere(orgId), tags: { not: '' } },
       select: { tags: true },
     });
     const set = new Set<string>();
@@ -372,6 +397,16 @@ export async function listPosts(
   orgId: string,
   opts: { status?: string; type?: string; q?: string } = {}
 ): Promise<PostRow[]> {
+  // Task 84 — opportunist sweep: scheduled posts whose go-live moment has
+  // arrived become PUBLISHED the next time an admin opens the Posts tab.
+  // Public visibility never depends on this (the reads above gate by time);
+  // the sweep just converges the badge the owner sees.
+  try {
+    await db.sitePost.updateMany({
+      where: { orgId, status: 'SCHEDULED', publishedAt: { lte: new Date() } },
+      data: { status: 'PUBLISHED' },
+    });
+  } catch { /* listing must never fail because the sweep did */ }
   const q = (opts.q ?? '').trim().toLowerCase();
   const where = {
     orgId,
@@ -389,6 +424,19 @@ export async function listPosts(
 export async function createPost(orgId: string, input: PostInput): Promise<PostRow> {
   const f = await postFields(orgId, input);
   const now = new Date();
+  // Task 84 scheduling rules — SCHEDULED needs a future moment; PUBLISHED
+  // refuses a future date (that is what SCHEDULED exists for).
+  if (f.status === 'SCHEDULED') {
+    if (!f.publishedAt) {
+      throw new ApiError(400, 'SCHEDULE_NEEDS_DATE', 'Pick when the post should go live on the website.');
+    }
+    if (f.publishedAt.getTime() <= now.getTime()) {
+      throw new ApiError(400, 'SCHEDULE_IN_PAST', 'That go-live time is already in the past — publish it now instead, or pick a later time.');
+    }
+  }
+  if (f.status === 'PUBLISHED' && f.publishedAt && f.publishedAt.getTime() > now.getTime() + 5 * 60_000) {
+    throw new ApiError(400, 'FUTURE_PUBLISH_DATE', 'That publish date is in the future — choose Scheduled and the post will go live by itself then.');
+  }
   const row = await db.sitePost.create({
     data: {
       orgId,
@@ -418,6 +466,23 @@ export async function updatePost(orgId: string, id: string, input: PostInput): P
     publishedAt: existing.publishedAt,
   });
   const publishing = f.status === 'PUBLISHED' && existing.status !== 'PUBLISHED';
+  const scheduling = f.status === 'SCHEDULED';
+  const now = new Date();
+  // Task 84 scheduling rules (same spelling as createPost, plus the
+  // resulting-live check: moving a live post's date into the future is
+  // scheduling by another name — refuse it with the honest message).
+  if (scheduling) {
+    if (!f.publishedAt) {
+      throw new ApiError(400, 'SCHEDULE_NEEDS_DATE', 'Pick when the post should go live on the website.');
+    }
+    if (f.publishedAt.getTime() <= now.getTime()) {
+      throw new ApiError(400, 'SCHEDULE_IN_PAST', 'That go-live time is already in the past — publish it now instead, or pick a later time.');
+    }
+  }
+  const resultingLive = f.status === 'PUBLISHED' || (f.status === undefined && existing.status === 'PUBLISHED');
+  if (resultingLive && f.publishedAt && f.publishedAt.getTime() > now.getTime() + 5 * 60_000) {
+    throw new ApiError(400, 'FUTURE_PUBLISH_DATE', 'That publish date is in the future — choose Scheduled and the post will go live by itself then.');
+  }
   const row = await db.sitePost.update({
     where: { id },
     data: {
@@ -431,8 +496,13 @@ export async function updatePost(orgId: string, id: string, input: PostInput): P
       ...(f.authorName !== undefined ? { authorName: f.authorName } : {}),
       ...(f.status !== undefined ? { status: f.status } : {}),
       ...(f.featured !== undefined ? { featured: f.featured } : {}),
-      // First publish stamps publishedAt (editable on the way in); later edits keep the original date.
-      ...(publishing ? { publishedAt: f.publishedAt ?? existing.publishedAt ?? new Date() } : {}),
+      // First publish stamps publishedAt (editable on the way in); later edits
+      // keep the original date. Task 84: publishing a SCHEDULED post means
+      // NOW — its future moment is never kept, and a stale future date on a
+      // draft never survives a publish either.
+      ...(publishing ? { publishedAt: f.publishedAt ?? (existing.publishedAt && existing.publishedAt <= now ? existing.publishedAt : now) } : {}),
+      // Scheduling stores the validated future moment as the go-live time.
+      ...(scheduling ? { publishedAt: f.publishedAt } : {}),
       ...(f.publishedAt !== undefined ? { publishedAt: f.publishedAt } : {}),
     },
   });

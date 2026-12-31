@@ -1,13 +1,15 @@
-// Repent Enterprise — stateless email unsubscribe tokens (Task 81).
+// Repent Enterprise — stateless email unsubscribe tokens (Task 81; Task 84
+// adds the newsletter kind 'n').
 // Developed and Powered by KINGSTECH PLC.
 //
 // Marketing emails carry a one-click unsubscribe link. The token is
 // stateless: `b64url(payload).hmac` where payload is
-// {k:'c'|'s', id, exp} — no DB row, no session, and the HMAC key is the
+// {k:'c'|'s'|'n', id, exp} — no DB row, no session, and the HMAC key is the
 // org's credential-store signing key (env INTEGRATION_ENC_KEY or the
 // org's persisted random key). The public route verifies the signature,
 // then flips the MARKETING consent OFF in the same consent ledgers the
-// registration opt-in writes (CustomerConsent / ShopCustomerConsent).
+// registration opt-in writes (CustomerConsent / ShopCustomerConsent) - or,
+// for the newsletter kind, stamps SiteSubscriber.unsubscribedAt (Task 84).
 import { createHmac, timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
@@ -34,17 +36,19 @@ function signPayload(payloadB64: string, key: Buffer): string {
   return createHmac('sha256', key).update(payloadB64).digest('base64url');
 }
 
-export async function buildUnsubscribeToken(orgId: string, kind: 'CUSTOMER' | 'SHOP_CUSTOMER', id: string): Promise<string | null> {
+export type UnsubscribeKind = 'CUSTOMER' | 'SHOP_CUSTOMER' | 'SUBSCRIBER';
+
+export async function buildUnsubscribeToken(orgId: string, kind: UnsubscribeKind, id: string): Promise<string | null> {
   try {
     const key = await getOrgSigningKey(orgId);
-    const payload = b64url(JSON.stringify({ o: orgId, k: kind === 'CUSTOMER' ? 'c' : 's', id, exp: Date.now() + TOKEN_TEN_YEARS_MS }));
+    const payload = b64url(JSON.stringify({ o: orgId, k: kind === 'CUSTOMER' ? 'c' : kind === 'SHOP_CUSTOMER' ? 's' : 'n', id, exp: Date.now() + TOKEN_TEN_YEARS_MS }));
     return `${payload}.${signPayload(payload, key)}`;
   } catch {
     return null;
   }
 }
 
-export async function buildUnsubscribeUrl(orgId: string, kind: 'CUSTOMER' | 'SHOP_CUSTOMER', id: string): Promise<string | null> {
+export async function buildUnsubscribeUrl(orgId: string, kind: UnsubscribeKind, id: string): Promise<string | null> {
   const token = await buildUnsubscribeToken(orgId, kind, id);
   if (!token) return null;
   const base = commsPublicBaseUrl();
@@ -52,7 +56,7 @@ export async function buildUnsubscribeUrl(orgId: string, kind: 'CUSTOMER' | 'SHO
   return `${base}/api/public/shop/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
-export type UnsubscribeTarget = { orgId: string; kind: 'CUSTOMER' | 'SHOP_CUSTOMER'; id: string };
+export type UnsubscribeTarget = { orgId: string; kind: UnsubscribeKind; id: string };
 
 /** Self-contained token: carries its own org — the public route never guesses. */
 export async function verifyUnsubscribeToken(token: string): Promise<UnsubscribeTarget | null> {
@@ -60,14 +64,15 @@ export async function verifyUnsubscribeToken(token: string): Promise<Unsubscribe
     const [payloadB64, sig] = String(token ?? '').split('.');
     if (!payloadB64 || !sig) return null;
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (typeof payload?.o !== 'string' || typeof payload?.id !== 'string' || (payload.k !== 'c' && payload.k !== 's')) return null;
+    const kind: UnsubscribeKind | null = payload.k === 'c' ? 'CUSTOMER' : payload.k === 's' ? 'SHOP_CUSTOMER' : payload.k === 'n' ? 'SUBSCRIBER' : null;
+    if (typeof payload?.o !== 'string' || typeof payload?.id !== 'string' || !kind) return null;
     if (typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
     const key = await getOrgSigningKey(payload.o); // unknown org → random throwaway key → sig mismatch
     const expected = Buffer.from(signPayload(payloadB64, key));
     const received = Buffer.from(sig);
     if (expected.length !== received.length || expected.length === 0) return null;
     if (!timingSafeEqual(expected, received)) return null;
-    return { orgId: payload.o, kind: payload.k === 'c' ? 'CUSTOMER' : 'SHOP_CUSTOMER', id: payload.id };
+    return { orgId: payload.o, kind, id: payload.id };
   } catch {
     return null;
   }
@@ -76,11 +81,28 @@ export async function verifyUnsubscribeToken(token: string): Promise<Unsubscribe
 /**
  * Flips MARKETING consent OFF (the ledger the registration opt-in wrote —
  * the same row future campaigns consult before sending) and audits the
- * action. Never throws.
+ * action. The SUBSCRIBER kind (Task 84) stamps the newsletter row's
+ * unsubscribedAt instead - that IS the newsletter consent ledger, and the
+ * next campaign re-resolve drops the address automatically. Never throws.
  */
-export async function revokeMarketingConsent(orgId: string, target: { kind: 'CUSTOMER' | 'SHOP_CUSTOMER'; id: string }, source = 'email-unsubscribe'): Promise<boolean> {
+export async function revokeMarketingConsent(orgId: string, target: { kind: UnsubscribeKind; id: string }, source = 'email-unsubscribe'): Promise<boolean> {
   try {
     const now = new Date();
+    if (target.kind === 'SUBSCRIBER') {
+      const existing = await db.siteSubscriber.findFirst({ where: { id: target.id, orgId }, select: { id: true, unsubscribedAt: true } });
+      if (existing && !existing.unsubscribedAt) {
+        await db.siteSubscriber.update({ where: { id: existing.id }, data: { unsubscribedAt: now } });
+      }
+      await audit({
+        orgId,
+        action: 'comms.marketing.unsubscribe',
+        entityType: 'SiteSubscriber',
+        entityId: target.id,
+        outcome: 'SUCCESS',
+        meta: { source },
+      });
+      return true;
+    }
     if (target.kind === 'CUSTOMER') {
       const existing = await db.customerConsent.findUnique({ where: { customerId_type: { customerId: target.id, type: 'MARKETING' } } });
       if (existing) {

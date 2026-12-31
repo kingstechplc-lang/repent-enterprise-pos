@@ -18,7 +18,7 @@
 //                blank (the shop_home pattern).
 // The author of a new post defaults to the SIGNED-IN staff member's real
 // name (Task 82 rule: credit people, never bare roles).
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client';
 import { useApp, can } from '../app/store';
 import { Badge2, ConfirmDialog, DataTable, Field, FormDialog, PageHeader, StatCard, type Column, formatDate } from '../app/shared';
@@ -32,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { SiteMarkdown } from '@/components/site/site-markdown';
 import {
-  Eye, FileText, Globe2, HelpCircle, Inbox, Newspaper, Pencil, Pin, Plus, Settings2, Star, Trash2, Users,
+  Eye, EyeOff, FileText, Globe2, HelpCircle, Inbox, Newspaper, Pencil, Pin, Plus, Settings2, Star, Trash2, Users,
 } from 'lucide-react';
 import { FaqsPanel, InboxPanel, SubscribersPanel, TestimonialsPanel } from './site-content-extras';
 
@@ -97,7 +97,8 @@ export default function SiteContentModule() {
   useEffect(() => { void loadOverview(); }, [loadOverview]);
 
   const published = posts.filter((p) => p.status === 'PUBLISHED').length;
-  const drafts = posts.length - published;
+  const scheduled = posts.filter((p) => p.status === 'SCHEDULED').length;
+  const drafts = posts.filter((p) => p.status === 'DRAFT').length;
 
   return (
     <div>
@@ -107,7 +108,7 @@ export default function SiteContentModule() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Published posts" value={String(published)} sub={`${drafts} draft${drafts === 1 ? '' : 's'} hidden from the site`} icon={<Newspaper className="h-4 w-4" />} tone="green" />
+        <StatCard title="Published posts" value={String(published)} sub={`${scheduled} scheduled · ${drafts} draft${drafts === 1 ? '' : 's'}`} icon={<Newspaper className="h-4 w-4" />} tone="green" />
         <StatCard title="Custom pages" value={String(pages.length)} sub={`${pages.filter((p) => p.showInNav).length} linked in the site nav`} icon={<FileText className="h-4 w-4" />} tone="navy" />
         <StatCard title="New messages" value={String(newMessages)} sub="from the website's contact form" icon={<Inbox className="h-4 w-4" />} tone={newMessages > 0 ? 'gold' : 'slate'} />
         <StatCard title="Newsletter subscribers" value={String(subscribers)} sub="grows as visitors subscribe" icon={<Users className="h-4 w-4" />} tone="sky" />
@@ -251,10 +252,12 @@ function PostsPanel({ canManage, user, onChanged }: { canManage: boolean; user: 
         </Badge2>
       ),
     },
-    { key: 'date', header: 'Published', className: 'hidden md:table-cell', render: (p) => <span className="text-xs text-muted-foreground">{p.publishedAt ? formatDate(p.publishedAt, false) : '—'}</span> },
+    { key: 'date', header: 'Date', className: 'hidden md:table-cell', render: (p) => <span className={`text-xs ${p.status === 'SCHEDULED' ? 'text-sky-600 dark:text-sky-400' : 'text-muted-foreground'}`}>{p.publishedAt ? (p.status === 'SCHEDULED' ? `goes live ${formatDate(p.publishedAt, false)}` : formatDate(p.publishedAt, false)) : '—'}</span> },
     {
       key: 'status', header: 'Status', render: (p) =>
-        p.status === 'PUBLISHED' ? <Badge2 tone="green">live</Badge2> : <Badge2 tone="amber">draft</Badge2>,
+        p.status === 'PUBLISHED' ? <Badge2 tone="green">live</Badge2>
+        : p.status === 'SCHEDULED' ? <Badge2 tone="sky" title={p.publishedAt ? `Goes live automatically at ${formatDate(p.publishedAt, false)}` : 'Waiting for its go-live time'}>scheduled</Badge2>
+        : <Badge2 tone="amber">draft</Badge2>,
     },
     {
       key: 'actions', header: '', className: 'text-right', render: (p) => canManage ? (
@@ -274,8 +277,13 @@ function PostsPanel({ canManage, user, onChanged }: { canManage: boolean; user: 
               <Eye className="h-4 w-4 text-emerald-600" />
             </Button>
           ) : (
-            <Button variant="ghost" size="icon" aria-label={`Publish post: ${p.title}`} onClick={() => void setPostStatus(p, 'PUBLISHED')}>
+            <Button variant="ghost" size="icon" aria-label={p.status === 'SCHEDULED' ? `Publish post now: ${p.title}` : `Publish post: ${p.title}`} onClick={() => void setPostStatus(p, 'PUBLISHED')}>
               <Globe2 className="h-4 w-4" />
+            </Button>
+          )}
+          {p.status === 'SCHEDULED' && (
+            <Button variant="ghost" size="icon" aria-label={`Return scheduled post to draft: ${p.title}`} onClick={() => void setPostStatus(p, 'DRAFT')}>
+              <EyeOff className="h-4 w-4" />
             </Button>
           )}
           <Button variant="ghost" size="icon" aria-label={`Delete post: ${p.title}`} onClick={() => setConfirmDelete(p)}>
@@ -356,6 +364,16 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
   const [publishDate, setPublishDate] = useState('');
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const scheduleFieldRef = useRef<HTMLDivElement>(null);
+
+  // Task 84 — when the status switches to Scheduled, the go-live date field
+  // becomes the one field that MUST be filled; bring it into view (the editor
+  // is tall and the field otherwise sits below the fold).
+  useEffect(() => {
+    if (open && status === 'SCHEDULED') {
+      scheduleFieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [open, status]);
 
   useEffect(() => {
     if (open) {
@@ -394,6 +412,11 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
       toast({ title: 'The post needs a body', description: 'Write the article in the body field — markdown is supported.', variant: 'destructive' });
       return;
     }
+    // Task 84 — a scheduled post must carry its future go-live moment.
+    if (status === 'SCHEDULED' && !publishDate) {
+      toast({ title: 'Pick the go-live time', description: 'A scheduled post needs the date and time it should appear on the website.', variant: 'destructive' });
+      return;
+    }
     setBusy(true);
     try {
       const payload: Record<string, unknown> = {
@@ -402,17 +425,18 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
         tags, authorName, status, featured,
       };
       if (publishDate) payload.publishedAt = new Date(publishDate).toISOString();
+      const liveAt = publishDate ? formatDate(new Date(publishDate).toISOString(), false) : '';
       if (existing) {
         await apiPatch(`/api/site/posts/${existing.id}`, payload);
         toast({
-          title: 'Post saved',
-          description: status === 'PUBLISHED' ? `Live at /site/blog/${slug || existing.slug}` : 'Saved as a draft',
+          title: status === 'SCHEDULED' ? 'Post scheduled' : 'Post saved',
+          description: status === 'PUBLISHED' ? `Live at /site/blog/${slug || existing.slug}` : status === 'SCHEDULED' ? `The website publishes it automatically at ${liveAt} — /site/blog/${slug || existing.slug}` : 'Saved as a draft',
         });
       } else {
         const saved = await apiPost<Post>('/api/site/posts', payload);
         toast({
-          title: status === 'PUBLISHED' ? 'Post published' : 'Draft created',
-          description: status === 'PUBLISHED' ? `Live at /site/blog/${saved.slug}` : 'Publish it when you are ready',
+          title: status === 'PUBLISHED' ? 'Post published' : status === 'SCHEDULED' ? 'Post scheduled' : 'Draft created',
+          description: status === 'PUBLISHED' ? `Live at /site/blog/${saved.slug}` : status === 'SCHEDULED' ? `The website publishes it automatically at ${liveAt} — no one needs to be signed in. /site/blog/${saved.slug}` : 'Publish or schedule it when you are ready',
         });
       }
       onOpenChange(false);
@@ -443,7 +467,7 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
             <Button onClick={submit} disabled={busy}>
-              {busy ? 'Saving…' : existing ? 'Save changes' : status === 'PUBLISHED' ? 'Publish post' : 'Save draft'}
+              {busy ? 'Saving…' : existing ? 'Save changes' : status === 'PUBLISHED' ? 'Publish post' : status === 'SCHEDULED' ? 'Schedule post' : 'Save draft'}
             </Button>
           </div>
         </div>
@@ -468,6 +492,7 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DRAFT">Draft</SelectItem>
+                  <SelectItem value="SCHEDULED">Scheduled</SelectItem>
                   <SelectItem value="PUBLISHED">Published</SelectItem>
                 </SelectContent>
               </Select>
@@ -512,9 +537,17 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
             </div>
           )}
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Publish date (optional)" hint="Leave empty to use today when publishing.">
-              <Input type="datetime-local" value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
-            </Field>
+            <div ref={scheduleFieldRef}>
+              <Field
+                label={status === 'SCHEDULED' ? 'Goes live at' : 'Publish date (optional)'}
+                required={status === 'SCHEDULED'}
+                hint={status === 'SCHEDULED'
+                  ? 'The post appears on the website by itself at this time — no one needs to be signed in.'
+                  : 'Leave empty to use today when publishing. To go live later automatically, set a future date and choose Scheduled.'}
+              >
+                <Input type="datetime-local" value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
+              </Field>
+            </div>
             <div className="flex items-end gap-3 pb-1">
               <div className="flex items-center gap-2">
                 <Switch checked={featured} onCheckedChange={setFeatured} id="featured-toggle" />

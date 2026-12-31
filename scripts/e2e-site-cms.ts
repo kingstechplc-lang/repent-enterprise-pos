@@ -18,6 +18,11 @@
 //   T10 contact inbox: validation, create, status transitions
 //   T11 subscribe: subscribed → active → (opt-out) → resubscribed
 //   T12 tags/reading-time helpers
+//   T12b scheduled publishing (Task 84): SCHEDULED status, validation,
+//        public time-gating on every read (incl. search + future-dated
+//        PUBLISHED rows), publish-now semantics, re-schedule, and the
+//        no-cron go-live (due SCHEDULED is live before any admin view;
+//        listPosts converges the badge)
 //   T13 SAFE reads with an unreachable database (child process, dead URL):
 //        every public read answers empty/default — never throws
 import { execFileSync } from 'child_process';
@@ -222,6 +227,68 @@ async function main() {
   check('parseTags dedupes/bounds', JSON.stringify(m.parseTags('Baby, baby , TAG')) === JSON.stringify(['baby', 'tag']));
   check('readingMinutes honest (200 words ≈ 1 min)', m.readingMinutes('word '.repeat(200)) === 1 && m.readingMinutes('word '.repeat(500)) === 3);
   check('readingMinutes empty body is 0', m.readingMinutes('') === 0);
+
+  // --------------------- T12b scheduled publishing (Task 84) -------------
+  console.log('T12b - scheduled publishing: validation, gating, publish-now, no-cron go-live');
+  let needsDateCaught = false;
+  try { await m.createPost(orgId, { title: 'Harness Scheduled No Date', body: 'x', status: 'SCHEDULED' }); } catch { needsDateCaught = true; }
+  check('SCHEDULED without a go-live date refused', needsDateCaught);
+  let pastCaught = false;
+  try { await m.createPost(orgId, { title: 'Harness Scheduled Past', body: 'x', status: 'SCHEDULED', publishedAt: new Date(Date.now() - 3600_000).toISOString() }); } catch { pastCaught = true; }
+  check('SCHEDULED with a past time refused', pastCaught);
+  let futurePublishCaught = false;
+  try { await m.createPost(orgId, { title: 'Harness Future Published', body: 'x', status: 'PUBLISHED', publishedAt: new Date(Date.now() + 86_400_000).toISOString() }); } catch { futurePublishCaught = true; }
+  check('PUBLISHED with a future date refused (that is what SCHEDULED is for)', futurePublishCaught);
+
+  const goLive = new Date(Date.now() + 86_400_000); // tomorrow
+  const sched = await m.createPost(orgId, {
+    title: 'Harness Scheduled Launch', body: 'The scheduled post body with several words.',
+    status: 'SCHEDULED', publishedAt: goLive.toISOString(), tags: 'harness, scheduled',
+  });
+  check('scheduled post stored SCHEDULED with the future moment', sched.status === 'SCHEDULED' && sched.publishedAt === goLive.toISOString(), `${sched.status} @ ${sched.publishedAt}`);
+  check('scheduled post invisible by slug', (await m.getPublishedPostBySlug(orgId, sched.slug)) === null);
+  check('scheduled post absent from the listing', (await m.listPublishedPosts(orgId, {})).items.every((p) => p.slug !== sched.slug));
+  check('scheduled post absent from recent posts', (await m.listRecentPosts(orgId, 6)).every((p) => p.slug !== sched.slug));
+  check("scheduled tag absent from the tag chips", (await m.listPostTags(orgId)).every((t) => t !== 'scheduled'));
+
+  // Belt and braces: even a PUBLISHED row with a future date stays hidden
+  const futureDated = await m.createPost(orgId, { title: 'Harness Future Dated Live', body: 'y', status: 'DRAFT' });
+  await db.sitePost.update({ where: { id: futureDated.id }, data: { status: 'PUBLISHED', publishedAt: new Date(Date.now() + 3 * 86_400_000) } });
+  check(
+    'future-dated PUBLISHED row invisible on every read (the gate is time, not just status)',
+    (await m.getPublishedPostBySlug(orgId, futureDated.slug)) === null &&
+      (await m.listPublishedPosts(orgId, {})).items.every((p) => p.slug !== futureDated.slug)
+  );
+  check('future-dated row does not leak through search', (await m.listPublishedPosts(orgId, { q: 'future dated live' })).items.every((p) => p.slug !== futureDated.slug));
+
+  // Publish-now on a scheduled post stamps NOW — the future time is never kept.
+  const t0 = Date.now();
+  const nowLive = await m.updatePost(orgId, sched.id, { status: 'PUBLISHED' });
+  check('publish-now flips SCHEDULED to PUBLISHED', nowLive.status === 'PUBLISHED');
+  const stamped = new Date(nowLive.publishedAt ?? '').getTime();
+  check('publish-now stamps the current moment (future time never kept)', Math.abs(stamped - t0) < 10_000 && stamped < goLive.getTime(), new Date(stamped).toISOString());
+  check('publish-now post visible by slug', (await m.getPublishedPostBySlug(orgId, sched.slug)) !== null);
+
+  // Re-schedule: back to draft, schedule for a new moment, publish again —
+  // the stale future date must never survive the publish.
+  const backToDraft = await m.updatePost(orgId, sched.id, { status: 'DRAFT' });
+  check('unschedule to DRAFT keeps the date', backToDraft.status === 'DRAFT' && !!backToDraft.publishedAt);
+  const goLive2 = new Date(Date.now() + 2 * 86_400_000);
+  const resched = await m.updatePost(orgId, sched.id, { status: 'SCHEDULED', publishedAt: goLive2.toISOString() });
+  check('re-schedule stores the new moment', resched.status === 'SCHEDULED' && resched.publishedAt === goLive2.toISOString());
+  check('re-scheduled post hidden again', (await m.getPublishedPostBySlug(orgId, sched.slug)) === null);
+  const relive = await m.updatePost(orgId, sched.id, { status: 'PUBLISHED' });
+  check('publish after unschedule stamps now (stale future date dropped)', Math.abs(new Date(relive.publishedAt ?? '').getTime() - Date.now()) < 10_000);
+
+  // The no-cron promise: a SCHEDULED row whose time has passed is LIVE on
+  // the public reads before any admin view; listPosts then converges the badge.
+  const auto = await m.createPost(orgId, { title: 'Harness Auto Publish', body: 'z', status: 'SCHEDULED', publishedAt: new Date(Date.now() + 86_400_000).toISOString() });
+  await db.sitePost.update({ where: { id: auto.id }, data: { publishedAt: new Date(Date.now() - 1000) } });
+  check('due SCHEDULED post is live by slug (no cron, no admin view)', (await m.getPublishedPostBySlug(orgId, auto.slug)) !== null);
+  check('due SCHEDULED post is in the public listing', (await m.listPublishedPosts(orgId, {})).items.some((p) => p.slug === auto.slug));
+  await m.listPosts(orgId, {});
+  check('admin list read converges the badge to PUBLISHED', (await db.sitePost.findUnique({ where: { id: auto.id } }))?.status === 'PUBLISHED');
+  check('due post still visible after the flip', (await m.getPublishedPostBySlug(orgId, auto.slug)) !== null);
 
   // ------------------------- T13 safe reads on a dead DB ------------------------
   console.log('T13 — SAFE reads with an unreachable database (child process)');

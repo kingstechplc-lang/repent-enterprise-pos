@@ -11,11 +11,14 @@
 //   queued (queued rows are cancelled with it).
 //
 // CONSENT (Ghana Data Protection Act discipline, matching the Stage-8
-// ledgers): promotional sends go ONLY to customers with MARKETING consent
-// GRANTED on file — POS CustomerConsent and ShopCustomerConsent both — plus
-// the customer groups/segment the admin picked. Opt-outs (unsubscribes,
-// account deletions) are honoured automatically because every send
-// re-resolves the audience.
+// ledgers): promotional sends go ONLY to contacts with marketing consent
+// GRANTED on file — POS CustomerConsent and ShopCustomerConsent rows, plus
+// the customer groups/segment the admin picked. The Task 84 addition: the
+// website's NEWSLETTER list joins as a pre-built audience — a subscription
+// IS the consent (the visitor asked for it on the public site), and an
+// opt-out (unsubscribedAt, or the unsubscribe link in every campaign email)
+// removes the address from every future send because the audience is
+// re-resolved live each time.
 //
 // COSTS: REPENT ENTERPRISE owns and funds its Arkesel + email accounts. Cost
 // figures here are ESTIMATES at the admin-configured rate, labelled as
@@ -28,9 +31,15 @@ import { commsMoney, renderTemplate, SMS_MAX_CHARS } from '@/lib/comms/types';
 import { buildUnsubscribeUrl } from '@/lib/comms/unsubscribe';
 import { getAutomationConfig } from '@/lib/comms/events';
 
+/** The pre-built audiences a campaign can combine (Task 84: + newsletter). */
+export const CAMPAIGN_AUDIENCE_SOURCES = ['CUSTOMERS', 'SHOP_CUSTOMERS', 'SUBSCRIBERS'] as const;
+export type CampaignAudienceSource = (typeof CAMPAIGN_AUDIENCE_SOURCES)[number];
+
 export type CampaignAudience = {
-  source: 'CUSTOMERS' | 'SHOP_CUSTOMERS' | 'BOTH';
-  /** optional POS customer-group filter */
+  /** The chosen pre-built audiences (≥1). Legacy rows stored a single
+   *  `source` value — parseAudience maps those onto this list. */
+  sources: CampaignAudienceSource[];
+  /** optional POS customer-group filter (applies to the CUSTOMERS source) */
   groupId?: string | null;
   /** always true for promotional sends — consent enforcement is not optional */
   consentOnly: boolean;
@@ -39,37 +48,64 @@ export type CampaignAudience = {
 export const CAMPAIGN_STATUSES = ['DRAFT', 'SCHEDULED', 'SENDING', 'COMPLETED', 'PARTIAL', 'CANCELLED'] as const;
 
 export function parseAudience(raw: string): CampaignAudience {
+  const DEFAULT: CampaignAudience = { sources: ['CUSTOMERS'], groupId: null, consentOnly: true };
   try {
     const v = JSON.parse(raw);
-    const source = v?.source === 'SHOP_CUSTOMERS' || v?.source === 'BOTH' ? v.source : 'CUSTOMERS';
+    // New shape: { sources: [...] }. Legacy shape: { source: 'CUSTOMERS' |
+    // 'SHOP_CUSTOMERS' | 'BOTH' } — both must keep resolving forever because
+    // the audience is snapshotted on the campaign row at creation time.
+    let sources: CampaignAudienceSource[] = [];
+    if (Array.isArray(v?.sources)) {
+      sources = v.sources.filter((s: unknown): s is CampaignAudienceSource =>
+        (CAMPAIGN_AUDIENCE_SOURCES as readonly string[]).includes(s as string));
+    } else if (v?.source === 'SHOP_CUSTOMERS') sources = ['SHOP_CUSTOMERS'];
+    else if (v?.source === 'BOTH') sources = ['CUSTOMERS', 'SHOP_CUSTOMERS'];
+    else if (v?.source === 'SUBSCRIBERS') sources = ['SUBSCRIBERS'];
+    else sources = ['CUSTOMERS'];
+    if (sources.length === 0) sources = ['CUSTOMERS'];
     return {
-      source,
+      sources,
       groupId: typeof v?.groupId === 'string' && v.groupId.length > 0 ? v.groupId : null,
       consentOnly: v?.consentOnly !== false, // default ON; the API refuses false for promotional sends
     };
   } catch {
-    return { source: 'CUSTOMERS', groupId: null, consentOnly: true };
+    return DEFAULT;
   }
 }
 
+const AUDIENCE_SOURCE_LABELS: Record<CampaignAudienceSource, string> = {
+  CUSTOMERS: 'POS customers',
+  SHOP_CUSTOMERS: 'Shop accounts',
+  SUBSCRIBERS: 'Newsletter subscribers',
+};
+
+/** One spelling for every audience label the admin UI shows. */
+export function audienceLabel(audience: CampaignAudience): string {
+  const parts = audience.sources.map((s) => AUDIENCE_SOURCE_LABELS[s]);
+  return parts.length <= 1 ? (parts[0] ?? 'POS customers') : parts.slice(0, -1).join(' + ') + ' + ' + parts[parts.length - 1];
+}
+
 export type AudienceMember = {
-  kind: 'CUSTOMER' | 'SHOP_CUSTOMER';
+  kind: 'CUSTOMER' | 'SHOP_CUSTOMER' | 'SUBSCRIBER';
   id: string;
   name: string;
   phone: string | null;
   email: string | null;
 };
 
-/** Resolves the LIVE, consent-filtered audience (used by preview AND send). */
-export async function resolveAudience(orgId: string, audience: CampaignAudience, channel: 'SMS' | 'EMAIL' | 'BOTH'): Promise<{ members: AudienceMember[]; skippedNoContact: number; skippedNoConsent: number }> {
+/** Resolves the LIVE, consent-filtered audience (used by preview AND send).
+ *  Newsletter subscribers carry email addresses only — with an SMS channel
+ *  they land in skippedNoContact (the honest count, never a silent drop). */
+export async function resolveAudience(orgId: string, audience: CampaignAudience, channel: 'SMS' | 'EMAIL' | 'BOTH'): Promise<{ members: AudienceMember[]; skippedNoContact: number; skippedNoConsent: number; duplicateEmails: number }> {
   const members: AudienceMember[] = [];
   let skippedNoContact = 0;
   let skippedNoConsent = 0;
 
   const wantPhone = channel === 'SMS' || channel === 'BOTH';
   const wantEmail = channel === 'EMAIL' || channel === 'BOTH';
+  const sources = audience.sources.length > 0 ? audience.sources : (['CUSTOMERS'] as CampaignAudienceSource[]);
 
-  if (audience.source === 'CUSTOMERS' || audience.source === 'BOTH') {
+  if (sources.includes('CUSTOMERS')) {
     const customers = await db.customer.findMany({
       where: {
         orgId, isActive: true,
@@ -90,7 +126,7 @@ export async function resolveAudience(orgId: string, audience: CampaignAudience,
     }
   }
 
-  if (audience.source === 'SHOP_CUSTOMERS' || audience.source === 'BOTH') {
+  if (sources.includes('SHOP_CUSTOMERS')) {
     const shops = await db.shopCustomer.findMany({
       where: { orgId, isActive: true },
       select: { id: true, name: true, phone: true, email: true },
@@ -108,12 +144,55 @@ export async function resolveAudience(orgId: string, audience: CampaignAudience,
     }
   }
 
-  return { members, skippedNoContact, skippedNoConsent };
+  if (sources.includes('SUBSCRIBERS')) {
+    // A subscription IS the marketing consent (the visitor asked for it on
+    // the public site); unsubscribedAt is the opt-out. Rows keep for audit.
+    const subs = await db.siteSubscriber.findMany({
+      where: { orgId, unsubscribedAt: null },
+      select: { id: true, email: true, name: true },
+      take: 5000,
+    });
+    for (const s of subs) {
+      const hasContact = wantEmail && s.email;
+      if (!hasContact) { skippedNoContact += 1; continue; }
+      members.push({ kind: 'SUBSCRIBER', id: s.id, name: s.name || 'Newsletter subscriber', phone: null, email: s.email });
+    }
+  }
+
+  // Honest overlap count (info only — the preview warns, the send never
+  // silently merges people): the same address sitting in two chosen sources.
+  const byEmail = new Map<string, number>();
+  for (const m of members) if (m.email) byEmail.set(m.email, (byEmail.get(m.email) ?? 0) + 1);
+  const duplicateEmails = Array.from(byEmail.values()).reduce((n, c) => n + (c > 1 ? c - 1 : 0), 0);
+
+  return { members, skippedNoContact, skippedNoConsent, duplicateEmails };
+}
+
+export type CampaignAudienceOption = {
+  key: CampaignAudienceSource;
+  label: string;
+  /** LIVE count of contacts this pre-built audience would offer right now. */
+  count: number;
+  hint: string;
+};
+
+/** The pre-built audiences for the campaign dialog — live, honest sizes. */
+export async function listAudienceOptions(orgId: string): Promise<CampaignAudienceOption[]> {
+  const [customers, shops, subscribers] = await Promise.all([
+    db.customer.count({ where: { orgId, isActive: true, consents: { some: { type: 'MARKETING', granted: true } } } }),
+    db.shopCustomer.count({ where: { orgId, isActive: true, consents: { some: { type: 'MARKETING', granted: true } } } }),
+    db.siteSubscriber.count({ where: { orgId, unsubscribedAt: null } }),
+  ]);
+  return [
+    { key: 'CUSTOMERS', label: 'POS customers', count: customers, hint: 'with marketing consent on file' },
+    { key: 'SHOP_CUSTOMERS', label: 'Shop accounts', count: shops, hint: 'online shop accounts with marketing consent' },
+    { key: 'SUBSCRIBERS', label: 'Newsletter subscribers', count: subscribers, hint: 'from the website — email addresses only; opted-out never contacted' },
+  ];
 }
 
 export type CampaignPreview = {
-  campaign: { id: string; name: string; channel: string; status: string };
-  audience: { members: number; skippedNoContact: number; skippedNoConsent: number; sample: AudienceMember[] };
+  campaign: { id: string; name: string; channel: string; status: string; audienceLabel: string };
+  audience: { members: number; skippedNoContact: number; skippedNoConsent: number; duplicateEmails: number; sample: AudienceMember[] };
   sampleSms: string | null;
   sampleEmail: { subject: string; html: string } | null;
   costEstimate: { smsSegments: number; smsEstimateMinor: number; label: string };
@@ -140,7 +219,7 @@ export async function previewCampaign(orgId: string, campaignId: string): Promis
 
   let sampleEmail: CampaignPreview['sampleEmail'] = null;
   if (campaign.emailBody && campaign.emailSubject) {
-    const unsubUrl = sample ? await buildUnsubscribeUrl(orgId, sample.kind === 'CUSTOMER' ? 'CUSTOMER' : 'SHOP_CUSTOMER', sample.id) : null;
+    const unsubUrl = sample ? await buildUnsubscribeUrl(orgId, sample.kind, sample.id) : null;
     const html = commsEmailEnvelope(org ?? { name: 'Repent Enterprise' }, {
       title: renderTemplate(campaign.emailSubject, vars),
       bodyHtml: renderTemplate(campaign.emailBody, { ...vars, messageHtml: renderTemplate(campaign.emailBody, vars) }),
@@ -158,11 +237,12 @@ export async function previewCampaign(orgId: string, campaignId: string): Promis
     smsSegments = perSend * phones;
   }
   return {
-    campaign: { id: campaign.id, name: campaign.name, channel: campaign.channel, status: campaign.status },
+    campaign: { id: campaign.id, name: campaign.name, channel: campaign.channel, status: campaign.status, audienceLabel: audienceLabel(audience) },
     audience: {
       members: resolved.members.length,
       skippedNoContact: resolved.skippedNoContact,
       skippedNoConsent: resolved.skippedNoConsent,
+      duplicateEmails: resolved.duplicateEmails,
       sample: resolved.members.slice(0, 5),
     },
     sampleSms,
@@ -173,8 +253,14 @@ export async function previewCampaign(orgId: string, campaignId: string): Promis
       label: `ESTIMATE at GH₵ ${(cfg.costPerSmsMinor / 100).toFixed(2)} per SMS segment — actual cost is billed by Arkesel on REPENT ENTERPRISE's own account.`,
     },
     warnings: [
-      ...(audience.source === 'CUSTOMERS' || audience.source === 'BOTH'
+      ...(audience.sources.includes('CUSTOMERS')
         ? [`POS customers without a phone number (SMS) or email address are skipped automatically.`]
+        : []),
+      ...(audience.sources.includes('SUBSCRIBERS') && (channel === 'SMS' || channel === 'BOTH')
+        ? [`Newsletter subscribers have email addresses only — they cannot receive SMS and are counted in the no-contact skips.`]
+        : []),
+      ...(resolved.duplicateEmails > 0
+        ? [`${resolved.duplicateEmails} email ${resolved.duplicateEmails === 1 ? 'address is' : 'addresses are'} on more than one chosen list — ${resolved.duplicateEmails === 1 ? 'that person' : 'those people'} may receive the email twice.`]
         : []),
       ...(resolved.skippedNoConsent > 0 ? [`${resolved.skippedNoConsent} contactable customers were EXCLUDED — no marketing consent on file (this is the law-abiding default).`] : []),
       ...(smsSegments > 0 ? [`This send will use an estimated ${commsMoney(smsSegments * cfg.costPerSmsMinor)} of SMS credit on the business's Arkesel account.`] : []),
@@ -216,6 +302,14 @@ export async function executeCampaignSend(orgId: string, campaignId: string, act
   for (const m of resolved.members) {
     const first = m.name.split(' ')[0] || m.name;
     const vars = { customerName: first, name: first, orgName: org.name };
+    // Per-kind refs: the message row keeps a PLAIN link back to the person
+    // record it was addressed to (campaignId always, plus exactly one of
+    // customerId / shopCustomerId / subscriberId).
+    const refs = m.kind === 'CUSTOMER'
+      ? { campaignId, customerId: m.id }
+      : m.kind === 'SHOP_CUSTOMER'
+        ? { campaignId, shopCustomerId: m.id }
+        : { campaignId, subscriberId: m.id };
 
     if (campaign.smsBody && (channel === 'SMS' || channel === 'BOTH') && m.phone) {
       const text = renderTemplate(campaign.smsBody, vars).slice(0, SMS_MAX_CHARS);
@@ -226,7 +320,7 @@ export async function executeCampaignSend(orgId: string, campaignId: string, act
         category: 'CAMPAIGN',
         recipientName: m.name,
         idempotencyKey: `campaign:${campaignId}:sms:${m.kind}:${m.id}`,
-        refs: m.kind === 'CUSTOMER' ? { campaignId, customerId: m.id } : { campaignId, shopCustomerId: m.id },
+        refs,
       });
       if (!r.duplicate) queuedSms += 1;
     }
@@ -247,7 +341,7 @@ export async function executeCampaignSend(orgId: string, campaignId: string, act
         category: 'CAMPAIGN',
         toName: m.name,
         idempotencyKey: `campaign:${campaignId}:email:${m.kind}:${m.id}`,
-        refs: m.kind === 'CUSTOMER' ? { campaignId, customerId: m.id } : { campaignId, shopCustomerId: m.id },
+        refs,
       });
       if (!r.duplicate) queuedEmail += 1;
     }
