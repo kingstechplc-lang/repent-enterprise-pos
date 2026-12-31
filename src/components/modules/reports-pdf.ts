@@ -13,6 +13,7 @@
 // on the white PDF page. Every number comes from the server-computed
 // report — nothing is fabricated client-side.
 import type { ReportData } from './reports';
+import { documentStaffLine, type StaffAttribution } from '@/lib/staff-display';
 
 export type PdfColor = [number, number, number];
 
@@ -362,6 +363,9 @@ export async function exportBrandedPdf(opts: {
   kpis: PdfKpi[];
   insights: string[];
   logo: string | null;
+  /** The signed-in staff member who ran the export — printed on the report
+   *  header (audit attribution: a person, never just a role). */
+  preparedBy?: StaffAttribution | null;
 }): Promise<void> {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
@@ -407,7 +411,17 @@ export async function exportBrandedPdf(opts: {
   doc.text('Reports & Analytics', textX, 46);
   doc.setTextColor(255, 255, 255);
   doc.text(`Generated ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Accra' })}`, W - M, 30, { align: 'right' });
-  doc.text('Repent Enterprise POS', W - M, 46, { align: 'right' });
+  // Audit attribution — WHO prepared the report (name · role), never just a
+  // role word. Sits between the timestamp and the system credit.
+  const staffLine = documentStaffLine(opts.preparedBy);
+  doc.setFontSize(8.5);
+  if (staffLine) {
+    doc.text(truncPdf(doc, `Prepared by ${staffLine}`, Math.min(250, W - M - textX - 60)), W - M, 46, { align: 'right' });
+  } else {
+    doc.text('Repent Enterprise POS', W - M, 46, { align: 'right' });
+  }
+  doc.setFontSize(8.5);
+  if (staffLine) doc.text('Repent Enterprise POS', W - M, 62, { align: 'right' });
 
   // ---- Title + range ----
   let y = 96;

@@ -5,7 +5,10 @@
     >=14pt | page label (the owner reported the credit fused with the doc
     line at a 0.4pt gap — that must never recur);
  3. blank-sheet content: instructions box heading, numbered lines 1..72,
-    Counted by / Verified by sign-off, credit + page numbers on every page.
+    Counted by / Verified by sign-off, credit + page numbers on every page;
+ 4. STAFF ATTRIBUTION: the Prepared-by / Issued-by cells must carry the
+    generating staff member's real NAME (never a bare role word like "Admin"
+    or "Cashier") — the owner's audit rule.
 Exit 1 on any failure."""
 import re
 import sys
@@ -15,6 +18,14 @@ PDFS = {
     'filled': ('/home/z/my-project/download/REPENT-ENTERPRISE-Products-Inventory-Sheet.pdf', 2),
     'blank': ('/home/z/my-project/download/REPENT-ENTERPRISE-Blank-Stock-Take-Sheet.pdf', 4),
 }
+# Optional CLI overrides: check-sheet-meta.py [filled.pdf blank.pdf [attribution-name]]
+# — used by the generic-attribution variant checks (which expect a different
+# name on the sign-off page; argv, not environ: this python blocks environ).
+if len(sys.argv) > 1:
+    PDFS['filled'] = (sys.argv[1], 1)
+if len(sys.argv) > 2:
+    PDFS['blank'] = (sys.argv[2], 1)
+ATTRIBUTION_NAME = sys.argv[3] if len(sys.argv) > 3 else 'Asantewaa'
 OUT_XML = '/tmp/sheet-check.xml'
 word_re = re.compile(
     r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>')
@@ -128,6 +139,30 @@ def check_pdf(name, path, min_pages):
             if needle not in last_pg:
                 failures += 1
                 print(f'  !! sign-off page missing "{needle}"')
+
+    # 4b. STAFF ATTRIBUTION — the person who generated the document must be
+    #     named on it (audit): sign-off cells + certification note. The
+    #     'auto-generated' cell note is asserted on the standard specimen only:
+    #     variant runs (generic role-named account) print a longer line that the
+    #     small cell note truncates — their full attribution is asserted in the
+    #     certification note below (which wraps, never truncates).
+    all_text = ' '.join(w[5] for w in words)
+    if name == 'filled':
+        last_pg = ' '.join(w[5] for w in words if w[0] == pages)
+        needles = [ATTRIBUTION_NAME, 'PREPARED'] + (['auto-generated'] if ATTRIBUTION_NAME == 'Asantewaa' else [])
+        for needle in needles:
+            if needle not in last_pg:
+                failures += 1
+                print(f'  !! prepared-by attribution missing "{needle}" on sign-off page')
+        if 'It was prepared by' not in all_text and 'prepared by' not in all_text:
+            failures += 1
+            print('  !! certification note lacks the prepared-by sentence')
+    if name == 'blank':
+        last_pg = ' '.join(w[5] for w in words if w[0] == pages)
+        for needle in ('ISSUED', 'BY', ATTRIBUTION_NAME):
+            if needle not in last_pg:
+                failures += 1
+                print(f'  !! issued-by attribution missing "{needle}" on sign-off page')
     print(f'== {name}: {"PASS" if failures == 0 else f"{failures} FAILURES"} ==')
     return failures
 

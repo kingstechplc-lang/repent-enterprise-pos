@@ -1078,6 +1078,7 @@ function pdfChartSpec(data: ReportData, ccy: string, format: ChartFormat): { cha
 async function exportPdf(data: ReportData, opts: {
   orgName: string; ccy: string; rangeLabel: string; filename: string;
   format: ChartFormat; kpis: { title: string; value: string; sub?: string }[]; insights: string[];
+  preparedBy?: { name: string; role: string | null; email: string } | null;
 }) {
   const { chart, extra } = pdfChartSpec(data, opts.ccy, opts.format);
   const logo = await fetchOrgLogo();
@@ -1092,6 +1093,7 @@ async function exportPdf(data: ReportData, opts: {
     kpis: opts.kpis,
     insights: opts.insights,
     logo,
+    preparedBy: opts.preparedBy,
   });
 }
 
@@ -1282,7 +1284,7 @@ export default function ReportsModule() {
                       setPdfBusy(true);
                       const orgName = org?.name ?? 'Repent Enterprise';
                       const kpis = reportKpisText(data!, ccy);
-                      exportPdf(data!, { orgName, ccy, rangeLabel, filename: baseName, format: chartFormat, kpis, insights })
+                      exportPdf(data!, { orgName, ccy, rangeLabel, filename: baseName, format: chartFormat, kpis, insights, preparedBy: user ? { name: user.name, role: user.role, email: user.email } : null })
                         .then(() => toast({ title: 'PDF exported', description: `${data!.title} — logo, key figures, the ${FORMAT_META[chartFormat].label.toLowerCase()} chart and insights included.` }))
                         .catch((e) => toast({ title: 'PDF export failed', description: (e as Error)?.message ?? 'Please try again.', variant: 'destructive' }))
                         .finally(() => setPdfBusy(false));

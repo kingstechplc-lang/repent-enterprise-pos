@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PasswordInput } from '../app/password-input';
 import { useToast } from '@/hooks/use-toast';
 import { PERMISSIONS } from '@/lib/permissions';
+import { isGenericRoleName } from '@/lib/staff-display';
 import { UserCog, Plus, Pencil, KeyRound, Power, ShieldCheck, Store } from 'lucide-react';
 
 // ---------- types ----------
@@ -178,6 +179,16 @@ function StaffFormDialog({ open, onOpenChange, editing, onSaved }: {
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Full name" required>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Abena Owusu" maxLength={120} />
+            {/* Audit guard: a role word saved as the NAME would land on receipts
+                and official documents as the person — warn before it ever does. */}
+            {name.trim().length > 0 && isGenericRoleName(name) && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                This looks like a role, not a person. Receipts, official sheets and audit
+                records print the name as the staff member's identity — capture the
+                person's real name instead (e.g. Abena Owusu), so staff sharing a role
+                stay distinguishable.
+              </p>
+            )}
           </Field>
           <Field label="Email" required hint={editing ? 'Email cannot be changed.' : undefined}>
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@repententerprise.com" disabled={!!editing} />

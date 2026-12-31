@@ -77,14 +77,18 @@ async function main() {
   }
 
   // ---------------- staff (DEMO accounts — change passwords before real use) ----------------
+  // Staff carry REAL PERSON NAMES, never role words ("Admin", "Cashier"):
+  // receipts, official sheets and audit records must name the person, so the
+  // demo data models the owner's audit rule from the start. Emails,
+  // passwords and roles are unchanged — only the display names are real.
   const staff: Array<[string, string, string, string | null, string]> = [
-    ['admin@repententerprise.com', 'Administrator', 'Admin@123', null, 'SUPER_ADMIN'],
-    ['manager@repententerprise.com', 'Branch Manager (Main)', 'Manager@123', main.id, 'BRANCH_MANAGER'],
-    ['cashier@repententerprise.com', 'Cashier (Main)', 'Cashier@123', main.id, 'CASHIER'],
-    ['inventory@repententerprise.com', 'Inventory Officer', 'Stock@123', null, 'INVENTORY_OFFICER'],
-    ['warehouse@repententerprise.com', 'Warehouse Manager', 'Store@123', null, 'WAREHOUSE_MANAGER'],
-    ['wholesale@repententerprise.com', 'Wholesale Rep', 'Sales@123', null, 'WHOLESALE_REP'],
-    ['accounts@repententerprise.com', 'Accountant', 'Books@123', null, 'ACCOUNTANT'],
+    ['admin@repententerprise.com', 'Efua Boakye', 'Admin@123', null, 'SUPER_ADMIN'],
+    ['manager@repententerprise.com', 'Kwabena Mensah', 'Manager@123', main.id, 'BRANCH_MANAGER'],
+    ['cashier@repententerprise.com', 'Abena Owusu', 'Cashier@123', main.id, 'CASHIER'],
+    ['inventory@repententerprise.com', 'Nana Yaa Asantewaa', 'Stock@123', null, 'INVENTORY_OFFICER'],
+    ['warehouse@repententerprise.com', 'Kofi Boateng', 'Store@123', null, 'WAREHOUSE_MANAGER'],
+    ['wholesale@repententerprise.com', 'Ama Serwaa', 'Sales@123', null, 'WHOLESALE_REP'],
+    ['accounts@repententerprise.com', 'Yaw Darko', 'Books@123', null, 'ACCOUNTANT'],
   ];
   const adminUser = await db.user.create({
     data: { orgId: org.id, email: staff[0][0], name: staff[0][1], passwordHash: hash(staff[0][2]), isSuperAdmin: true, roleId: roles.SUPER_ADMIN, branchId: null },

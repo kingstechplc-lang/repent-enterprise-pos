@@ -6,9 +6,14 @@
 // lightweight payload for the BLANK stock-take sheet (org identity +
 // reference only — no catalogue, no stock queries). All money is integer
 // minor units.
+//
+// AUDIT ATTRIBUTION: both payloads carry `preparedBy` — the signed-in staff
+// member (name · role) who generates the document — so the printed sheet
+// names the person, never just a role like "Admin" or "Cashier".
 // Developed and Powered by KINGSTECH PLC.
 import { route, resolveBranchScope, ApiError } from '@/lib/api';
 import { db } from '@/lib/db';
+import type { StaffAttribution } from '@/lib/staff-display';
 import {
   sheetReference,
   type InventorySheetData,
@@ -22,6 +27,14 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
   const sp = ctx.searchParams;
   const inStockOnly = sp.get('inStockOnly') === 'true';
   const branchScope = resolveBranchScope(ctx.user, sp.get('branchId'));
+
+  // The staff member generating the document — carried onto the printed
+  // sheet (Prepared by / Issued by) for the audit trail.
+  const preparedBy: StaffAttribution = {
+    name: ctx.user.name,
+    role: ctx.user.roleName,
+    email: ctx.user.email,
+  };
 
   const org = await db.organization.findUnique({
     where: { id: orgId },
@@ -48,6 +61,7 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
       scope: { label: scopeLabel },
       reference: sheetReference(now),
       generatedAt: now.toISOString(),
+      preparedBy,
     };
     return blank;
   }
@@ -175,6 +189,7 @@ export const GET = route({ permission: 'inventory.view' }, async (ctx) => {
     scope: { label: scopeLabel },
     reference: sheetReference(now),
     generatedAt: now.toISOString(),
+    preparedBy,
     inStockOnly,
     groups,
     summary: {

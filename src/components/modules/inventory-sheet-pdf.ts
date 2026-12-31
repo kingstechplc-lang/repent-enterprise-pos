@@ -17,6 +17,13 @@
 // cedi glyph. jsPDF is lazily imported, so the module costs nothing until
 // a sheet is actually generated. Runs in the browser AND in Node/bun
 // (the specimen generator reuses this exact code path).
+//
+// AUDIT ATTRIBUTION: every generated sheet names the staff member who
+// prepared it (Prepared by / Issued by) — never just a role like "Admin" or
+// "Cashier" — so the proprietor's audit trail stays answerable when several
+// staff share one role.
+
+import { documentStaffLine, type StaffAttribution } from '@/lib/staff-display';
 
 // ============================== types ========================================
 
@@ -63,6 +70,10 @@ export type InventorySheetData = {
   scope: { label: string };
   reference: string;
   generatedAt: string; // ISO
+  /** The staff member who generated the sheet — printed on the document
+   *  for audit (name · role; never a bare role word). Null only for legacy
+   *  cached payloads, which render the previous system-only credit. */
+  preparedBy?: StaffAttribution | null;
   inStockOnly: boolean;
   groups: SheetGroup[];
   summary: {
@@ -87,8 +98,8 @@ type Doc = import('jspdf').jsPDF;
 
 /** Payload for the Blank Stock-Take Sheet — the org identity and a document
  *  reference, but NO catalogue: the document prints empty numbered lines to
- *  be completed by hand. */
-export type BlankSheetData = Pick<InventorySheetData, 'org' | 'scope' | 'reference' | 'generatedAt'>;
+ *  be completed by hand. Carries the issuing staff member for attribution. */
+export type BlankSheetData = Pick<InventorySheetData, 'org' | 'scope' | 'reference' | 'generatedAt' | 'preparedBy'>;
 
 // ============================== palette & text ==============================
 
@@ -685,9 +696,11 @@ export async function buildInventorySheetPdf(data: InventorySheetData, logos: Sh
   if (y !== certStartY) y += 90;
   sectionHead('Certification & sign-off');
 
+  const staffLine = documentStaffLine(data.preparedBy);
   const note =
     `This Products & Inventory Sheet (Ref ${data.reference}) was generated directly from the live point-of-sale inventory of ` +
     `${orgName} on ${stamp} and reflects stock on hand as recorded at the moment of generation — ${data.scope.label}. ` +
+    (staffLine ? `It was prepared by ${staffLine}. ` : '') +
     (data.inStockOnly ? 'This issue lists only items with stock on hand at the time of generation. ' : '') +
     `Prices are quoted in Ghana Cedis (GHS); line values are computed at current retail prices. ` +
     `Stock positions change continuously with trading, so quantities are indicative at the time of issue.`;
@@ -702,10 +715,11 @@ export async function buildInventorySheetPdf(data: InventorySheetData, logos: Sh
   }
   y += 18;
 
-  // Signature grid
+  // Signature grid — the PREPARED BY cell carries the generating staff
+  // member's name · role (audit attribution), pre-printed under the line.
   const sigW = (CW - 48) / 3;
   const sigs: { label: string; note?: string }[] = [
-    { label: 'Prepared by', note: 'Repent Enterprise POS — auto-generated' },
+    { label: 'Prepared by', note: staffLine ? `${staffLine} — auto-generated` : 'Repent Enterprise POS — auto-generated' },
     { label: 'Verified by' },
     { label: 'Approved by — Proprietor' },
   ];
@@ -850,12 +864,14 @@ export async function buildBlankInventorySheetPdf(data: BlankSheetData, logos: S
   ensureSpace(170);
   if (y !== certStartY) y += 90;
   y = sectionHeadAt(sd, y, 'Certification & sign-off');
+  const staffLine = documentStaffLine(data.preparedBy);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.4);
   doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
   const blankNote =
-    `This is a blank stock-take form (Ref ${data.reference}) issued by ${orgName} on ${stamp}. ` +
-    `It carries no stock data — products, prices and quantities are to be completed by hand, and the ` +
+    `This is a blank stock-take form (Ref ${data.reference}) issued by ${orgName} on ${stamp}` +
+    (staffLine ? ` through ${staffLine}` : '') +
+    `. It carries no stock data — products, prices and quantities are to be completed by hand, and the ` +
     `completed sheet serves as the source document for entering the listed products into the system.`;
   for (const line of doc.splitTextToSize(blankNote, CW - 8) as string[]) {
     ensureSpace(12);
@@ -864,16 +880,30 @@ export async function buildBlankInventorySheetPdf(data: BlankSheetData, logos: S
   }
   y += 14;
 
-  ['Counted by', 'Verified by — Proprietor'].forEach((label, i) => {
-    const x = M + i * ((CW + 24) / 2);
-    const sigW = (CW - 24) / 2;
+  // Signature grid — mirrors the catalogue sheet's three cells: the ISSUED BY
+  // cell pre-prints the issuing staff member (audit attribution); Counted by
+  // and Verified by stay blank write-in lines for hand signatures.
+  const sigs: { label: string; note?: string }[] = [
+    { label: 'Issued by', note: staffLine ?? undefined },
+    { label: 'Counted by' },
+    { label: 'Verified by — Proprietor' },
+  ];
+  const sigW = (CW - 48) / 3;
+  sigs.forEach((sg, i) => {
+    const x = M + i * (sigW + 24);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.2);
     doc.setTextColor(FAINT[0], FAINT[1], FAINT[2]);
-    doc.text(label.toUpperCase(), x, y);
+    doc.text(sg.label.toUpperCase(), x, y);
     doc.setDrawColor(INK[0], INK[1], INK[2]);
     doc.setLineWidth(0.7);
     doc.line(x, y + 22, x + sigW, y + 22);
+    if (sg.note) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(5.8);
+      doc.setTextColor(FAINT[0], FAINT[1], FAINT[2]);
+      doc.text(truncPdf(doc, sg.note, sigW), x, y + 31);
+    }
   });
   y += 40;
 

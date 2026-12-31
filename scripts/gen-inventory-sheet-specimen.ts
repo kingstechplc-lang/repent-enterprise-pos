@@ -4,8 +4,10 @@
 //   1. the filled Products & Inventory Sheet — development-seed catalogue
 //      (24 products, real prices & stock levels);
 //   2. the Blank Stock-Take Sheet — 72 numbered write-in lines.
-// On production the owner generates the same documents from her LIVE data
-// via Products → Official sheets (PDF), previewed in the dialog first.
+// Both carry a PREPARED BY / ISSUED BY attribution — the staff member who
+// generates the document (the owner's audit rule: a person, never a role
+// word). On production the owner generates the same documents from her LIVE
+// data via Products → Official sheets (PDF), previewed in the dialog first.
 // Run: bun scripts/gen-inventory-sheet-specimen.ts
 // Developed and Powered by KINGSTECH PLC.
 import * as fs from 'fs';
@@ -101,6 +103,13 @@ function buildData(): InventorySheetData {
     scope: { label: 'All branches & warehouses' },
     reference: sheetReference(now),
     generatedAt: now.toISOString(),
+    // The development-seed Inventory Officer — her real name (never the role
+    // word) prints as the document's PREPARED BY / ISSUED BY attribution.
+    preparedBy: {
+      name: 'Nana Yaa Asantewaa',
+      role: 'INVENTORY_OFFICER',
+      email: 'inventory@repententerprise.com',
+    },
     inStockOnly: false,
     groups,
     summary: {
@@ -129,6 +138,7 @@ async function main() {
   const pages = doc.getNumberOfPages();
   console.log('SPECIMEN generated:', out);
   console.log(`pages=${pages} bytes=${bytes.byteLength} ref=${data.reference}`);
+  console.log(`preparedBy: ${data.preparedBy!.name} · ${data.preparedBy!.role}`);
   console.log(`summary: ${data.summary.products} products · ${data.summary.units} units · value=${data.summary.value} minor`);
   if (pages < 2) throw new Error('Expected the seed catalogue to spill onto 2+ pages');
   if (bytes.byteLength < 60_000) throw new Error('PDF suspiciously small — logos or content missing?');
@@ -139,6 +149,7 @@ async function main() {
     scope: data.scope,
     reference: data.reference,
     generatedAt: data.generatedAt,
+    preparedBy: data.preparedBy,
   }, logos);
   const blankOut = path.resolve(__dirname, '../download/REPENT-ENTERPRISE-Blank-Stock-Take-Sheet.pdf');
   const blankBytes = blankDoc.output('arraybuffer') as ArrayBuffer;
