@@ -93,7 +93,9 @@ const FALLBACK: SiteData = {
     'Provisions, books & stationery, babycare and everyday essentials for Ghanaian homes, schools and businesses — quality you can trust, prices you can afford.',
   phone: null,
   whatsapp: null,
-  address: null,
+  // Task 86: the business is officially based in Tepa (owner-confirmed) —
+  // even the dead-database fallback tells the true story.
+  address: 'Tepa, Ashanti Region, Ghana',
   categories: FALLBACK_CATEGORIES,
   live: false,
   heroImage: DEFAULT_HERO_IMAGE,

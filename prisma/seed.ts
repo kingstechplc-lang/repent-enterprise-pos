@@ -33,10 +33,13 @@ async function main() {
   }
 
   // ---------------- organization ----------------
+  // Task 86: REPENT ENTERPRISE is officially based in TEPA (owner-confirmed)
+  // — the public site, its delivery copy and the structured data all say so.
   const org = await db.organization.create({
     data: {
       name: 'Repent Enterprise',
       legalName: 'Repent Enterprise',
+      address: 'Tepa, Ashanti Region, Ghana',
       currency: 'GHS',
       currencySymbol: 'GH₵',
       taxInclusive: true,
@@ -47,7 +50,7 @@ async function main() {
   });
 
   // ---------------- branches ----------------
-  const main = await db.branch.create({ data: { orgId: org.id, code: 'MAIN', name: 'Main Branch — Shop', address: 'Main Street', isActive: true } });
+  const main = await db.branch.create({ data: { orgId: org.id, code: 'MAIN', name: 'Main Branch — Shop', address: 'Main Street, Tepa', isActive: true } });
   const kasoa = await db.branch.create({ data: { orgId: org.id, code: 'KASOA', name: 'Kasoa Branch', address: 'Kasoa Market Road', isActive: true } });
 
   // ---------------- warehouses & stock locations ----------------
@@ -354,7 +357,7 @@ async function main() {
   // owner can publish. All of it is clearly DEMO material — the owner writes
   // real content in Website & Content.
   const faqSeed: Array<[string, string]> = [
-    ['Where do you deliver?', 'We deliver across Ghana. Orders within Accra and nearby areas typically arrive the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.'],
+    ['Where do you deliver?', 'We deliver across Ghana. Orders within Tepa and nearby communities are delivered fast and free — typically the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.'],
     ['How can I pay for my order?', 'Pay the way that suits you: Mobile Money, debit/credit card through a secure payment gateway, or cash on delivery in serviceable areas. All online payments are processed securely — your details are never stored on our servers.'],
     ['Are your products genuine and fresh?', 'Yes. We source from authorised distributors and reputable brands, and our inventory system tracks every batch and expiry date — from rice and cooking oil to baby formula — so what leaves our shelves is always genuine, fresh and safe.'],
     ['Do you sell wholesale or in bulk?', 'Yes. Shops, schools, hospitals and institutions can order in bulk at discounted wholesale prices. Call or message us with your list and we will prepare a quotation for you.'],
@@ -365,7 +368,7 @@ async function main() {
     await db.siteFaq.create({ data: { orgId: org.id, question: faqSeed[i][0], answer: faqSeed[i][1], sortOrder: i, isActive: true } });
   }
   const testimonialSeed: Array<[string, string, string]> = [
-    ['Ama', 'Accra', 'I ordered our full month of provisions online — rice, oil, milk, soap — and everything arrived the next day, fresh and exactly as described. It saved me a whole day of market time.'],
+    ['Ama', 'Tepa', 'I ordered our full month of provisions online — rice, oil, milk, soap — and everything arrived the next day, fresh and exactly as described. It saved me a whole day of market time.'],
     ['Efua', 'Kumasi', 'The best place to buy school books and stationery in bulk. Genuine titles, fair prices, and the team even helped me pick the right exercise books for my son’s class.'],
     ['Yaw', 'Tema', 'I buy household goods for my shop in bulk from Repent Enterprise. Wholesale prices are honest and they never miss a delivery. A very reliable partner.'],
   ];
@@ -423,11 +426,11 @@ When a size no longer fits, finish the current pack during the day (when you cha
 Heat and humidity mean babies drink more and need more absorbency at night. A size up for bedtime keeps everyone sleeping longer.`,
     },
     {
-      type: 'ANNOUNCEMENT', title: 'Same-day delivery now running across Greater Accra', tags: 'delivery, accra',
-      excerpt: 'Orders placed before 2:00 pm now reach most Greater Accra addresses the same working day — with our usual nationwide service for the rest of Ghana.',
+      type: 'ANNOUNCEMENT', title: 'Same-day delivery now running across Tepa & environs', tags: 'delivery, tepa',
+      excerpt: 'Orders placed before 2:00 pm now reach most addresses in and around Tepa the same working day — with our usual nationwide service for the rest of Ghana.',
       coverImage: null, featured: false, publishedAt: days(9),
       author: 'Kwabena Mensah — Branch Manager',
-      body: `We are excited to announce that **same-day delivery** is now running across Greater Accra.
+      body: `We are excited to announce that **same-day delivery** is now running across Tepa and its surrounding communities.
 
 - Place your order before **2:00 pm**
 - Pay with Mobile Money, card, or cash on delivery

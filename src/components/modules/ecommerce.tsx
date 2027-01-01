@@ -2601,8 +2601,8 @@ function ZoneEditDialog({
       }
     >
       <div className="space-y-4">
-        <Field label="Zone name" hint="e.g. Adenta & Environs, Accra Central, Tema — unique across your zones.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Adenta & Environs" />
+        <Field label="Zone name" hint="e.g. Tepa Central, Tepa Market & Environs, nearby towns — unique across your zones.">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Tepa Market & Environs" />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -3220,7 +3220,7 @@ function HomepagePanel({ canManage }: { canManage: boolean }) {
           onChange={(e) => setContent({ ...content, heroText: e.target.value })}
           maxLength={400}
           disabled={!canManage}
-          placeholder="e.g. Order online and pay on delivery anywhere in Accra — we confirm every order by phone."
+          placeholder="e.g. Order online and pay on delivery anywhere in Tepa — we confirm every order by phone."
         />
       </Field>
 
@@ -3230,7 +3230,7 @@ function HomepagePanel({ canManage }: { canManage: boolean }) {
           onChange={(e) => setContent({ ...content, announcement: e.target.value })}
           maxLength={160}
           disabled={!canManage}
-          placeholder="e.g. Free delivery within Accra on orders over GH₵ 200!"
+          placeholder="e.g. Free delivery within Tepa on orders over GH₵ 200!"
         />
       </Field>
 

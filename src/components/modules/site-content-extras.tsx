@@ -202,7 +202,7 @@ function FaqDialog({ existing, open, onOpenChange, onSaved, onChanged }: {
     >
       <div className="space-y-4">
         <Field label="Question" required>
-          <Input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={300} placeholder="e.g. Do you deliver outside Accra?" />
+          <Input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={300} placeholder="e.g. Do you deliver outside Tepa?" />
         </Field>
         <Field label="Answer" required hint="Plain sentences — one block, shown under the question.">
           <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} maxLength={2000} />
@@ -403,7 +403,7 @@ function TestimonialDialog({ existing, open, onOpenChange, onSaved, onChanged }:
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Ama Mensah" />
           </Field>
           <Field label="Area / city">
-            <Input value={area} onChange={(e) => setArea(e.target.value)} maxLength={60} placeholder="e.g. Accra" />
+            <Input value={area} onChange={(e) => setArea(e.target.value)} maxLength={60} placeholder="e.g. Tepa" />
           </Field>
         </div>
         <Field label="Their words" required>

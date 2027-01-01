@@ -5,7 +5,16 @@
 // Sticky brand header: emblem + wordmark, section anchors, the two actions
 // that matter (Shop Online → storefront, Staff sign-in → POS) and a mobile
 // sheet menu. Gains a shadow + solid background once the page is scrolled.
-import { useEffect, useState } from 'react';
+//
+// Task 86: the mobile sheet is PORTALED to document.body. It used to render
+// inside this <header>, and a scrolled header carries backdrop-blur — a
+// backdrop-filter, which makes the header a CONTAINING BLOCK for its
+// fixed-position descendants — so the `fixed inset-0` sheet collapsed into
+// the header's own short box and its contents looked hidden (the reported
+// side-menu bug). At the body level the sheet is always viewport-anchored,
+// exactly like the shop's quick-view/share dialogs (see client-ui.tsx).
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { Menu, Phone, ShoppingBag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -42,6 +51,8 @@ export function SiteHeader({
   const nav = [...NAV, ...extraNav];
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const phoneHref = phone ? `tel:${phone.replace(/\s+/g, '')}` : null;
 
   useEffect(() => {
@@ -50,6 +61,25 @@ export function SiteHeader({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  // While the sheet is open it behaves like the modal it claims to be
+  // (role="dialog" aria-modal): the page behind must not scroll, Escape
+  // closes it, focus starts on its Close button and returns to the toggle.
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      toggleRef.current?.focus();
+    };
+  }, [open]);
 
   return (
     <header
@@ -121,6 +151,7 @@ export function SiteHeader({
             Staff sign-in
           </a>
           <button
+            ref={toggleRef}
             type="button"
             onClick={() => setOpen(true)}
             aria-label="Open menu"
@@ -132,14 +163,16 @@ export function SiteHeader({
         </div>
       </nav>
 
-      {/* Mobile sheet menu */}
-      {open && (
+      {/* Mobile sheet menu — portaled to document.body (see the header
+          comment): never a descendant of the backdrop-filtered header. */}
+      {open && createPortal(
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-navy-950/70 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 right-0 flex w-full max-w-xs flex-col bg-navy-900 shadow-2xl ring-1 ring-white/10">
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-navy-950/70 backdrop-blur-sm animate-in fade-in-0 duration-200" onClick={() => setOpen(false)} />
+          <div className="absolute inset-y-0 right-0 flex w-full max-w-xs flex-col bg-navy-900 shadow-2xl ring-1 ring-white/10 animate-drawer-in">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
               <span className="font-serif text-base font-extrabold text-white">{orgName}</span>
               <button
+                ref={closeRef}
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close menu"
@@ -188,7 +221,8 @@ export function SiteHeader({
               </a>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </header>
   );

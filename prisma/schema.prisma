@@ -2881,7 +2881,7 @@ model SiteTestimonial {
   id        String   @id @default(cuid())
   orgId     String
   name      String
-  area      String   @default("") // e.g. 'Accra', 'Kumasi'
+  area      String   @default("") // e.g. 'Tepa', 'Kumasi'
   quote     String
   rating    Int      @default(5)
   sortOrder Int      @default(0)

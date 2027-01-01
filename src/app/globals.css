@@ -303,6 +303,47 @@
 .shop-carousel:hover .animate-hero-progress,
 .shop-carousel:focus-within .animate-hero-progress { animation-play-state: paused; }
 
+/* ---- Marketing-site hero choreography (Task 86) ----
+   One entrance on load: the copy rises in a staggered cascade, the image
+   card arrives a beat later and then holds a slow breathing zoom; the two
+   proof badges bob gently and the ambient gold glows drift. Pure CSS on
+   server-rendered markup — no JS island, plays on first paint, and the
+   reduced-motion guard below turns every bit of it off.
+   Entrance end-states are transform: NONE (same discipline as the reveal
+   classes) — no lingering transform can turn a hero element into a
+   containing block for fixed-position overlays. */
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes hero-image-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes hero-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.045); }
+}
+@keyframes hero-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+@keyframes hero-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50%      { transform: translate(26px, -18px); }
+}
+.animate-hero-in      { animation: hero-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-hero-in-1    { animation-delay: 0.1s; }
+.animate-hero-in-2    { animation-delay: 0.2s; }
+.animate-hero-in-3    { animation-delay: 0.3s; }
+.animate-hero-in-4    { animation-delay: 0.4s; }
+.animate-hero-in-5    { animation-delay: 0.5s; }
+.animate-hero-image   { animation: hero-image-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+.animate-hero-breathe { animation: hero-breathe 12s ease-in-out infinite; }
+.animate-hero-float   { animation: hero-float 6s ease-in-out infinite; }
+.animate-hero-drift     { animation: hero-drift 10s ease-in-out infinite; }
+.animate-hero-drift-alt { animation: hero-drift 13s ease-in-out -5s infinite reverse; }
+
 /* Scroll reveal (progressive enhancement — the observer island in
    shop/client-ui.tsx applies .reveal-in when the element enters view).
    Without JS everything stays visible (reveal starts hidden ONLY when
@@ -322,7 +363,9 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns, .animate-float-y, .animate-gradient-x,
   .animate-drawer-in, .animate-modal-in, .animate-suggest-in,
-  .animate-hero-progress, .animate-cart-pop, .reveal-pending, .reveal-in {
+  .animate-hero-progress, .animate-cart-pop, .reveal-pending, .reveal-in,
+  .animate-hero-in, .animate-hero-image, .animate-hero-breathe,
+  .animate-hero-float, .animate-hero-drift, .animate-hero-drift-alt {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;

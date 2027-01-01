@@ -41,7 +41,10 @@ export const dynamic = 'force-dynamic';
 const FAQS: { q: string; a: string }[] = [
   {
     q: 'Where do you deliver?',
-    a: 'We deliver across Ghana. Orders within Accra and nearby areas typically arrive the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.',
+    // Task 86: the business is officially based in TEPA (owner-confirmed) —
+    // the fast, free delivery zone is Tepa and its surrounding communities;
+    // beyond that, honest nationwide courier service.
+    a: 'We deliver across Ghana. Orders within Tepa and nearby communities are delivered fast and free — typically the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.',
   },
   {
     q: 'How can I pay for my order?',
@@ -67,7 +70,7 @@ const FAQS: { q: string; a: string }[] = [
 
 const TESTIMONIALS = [
   {
-    name: 'Ama', area: 'Accra',
+    name: 'Ama', area: 'Tepa',
     quote: 'I ordered our full month of provisions online — rice, oil, milk, soap — and everything arrived the next day, fresh and exactly as described. It saved me a whole day of market time.',
   },
   {
@@ -178,18 +181,18 @@ export default async function MarketingSitePage() {
         {/* ================================================= HERO */}
         <section id="top" aria-labelledby="hero-heading" className="relative scroll-mt-28 overflow-hidden bg-navy-950">
           {/* Ambient gold glows */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-gold-500/10 blur-3xl" />
-            <div className="absolute -right-24 top-40 h-80 w-80 rounded-full bg-gold-400/10 blur-3xl" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-gold-500/10 blur-3xl animate-hero-drift" />
+            <div className="absolute -right-24 top-40 h-80 w-80 rounded-full bg-gold-400/10 blur-3xl animate-hero-drift-alt" />
             <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-gold-500/40 to-transparent" />
           </div>
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-2 lg:gap-8 lg:pb-24 lg:pt-20">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-500/10 px-3 py-1 text-xs font-semibold text-gold-300">
+              <p className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-500/10 px-3 py-1 text-xs font-semibold text-gold-300 animate-hero-in animate-hero-in-1">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 Trusted by homes, schools &amp; businesses
               </p>
-              <h1 id="hero-heading" className="mt-5 font-serif text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
+              <h1 id="hero-heading" className="mt-5 font-serif text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-[3.4rem] animate-hero-in animate-hero-in-2">
                 {heroTitle ? (
                   heroTitle
                 ) : (
@@ -201,7 +204,7 @@ export default async function MarketingSitePage() {
                   </>
                 )}
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-navy-100 sm:text-lg">
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-navy-100 sm:text-lg animate-hero-in animate-hero-in-3">
                 {heroSubtitle ?? (
                   <>
                     {data.orgName} brings you genuine provisions, books &amp; stationery, babycare and
@@ -210,7 +213,7 @@ export default async function MarketingSitePage() {
                   </>
                 )}
               </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3 animate-hero-in animate-hero-in-4">
                 <a
                   href="/shop"
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 px-6 py-3.5 text-sm font-bold text-navy-950 shadow-lg shadow-gold-500/25 transition hover:from-gold-400 hover:to-gold-500 hover:shadow-gold-400/30"
@@ -234,7 +237,7 @@ export default async function MarketingSitePage() {
                   </a>
                 )}
               </div>
-              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-[13px] text-navy-100">
+              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-[13px] text-navy-100 animate-hero-in animate-hero-in-5">
                 {['Genuine brands, batch & expiry tracked', 'Nationwide delivery', 'Mobile Money · Card · Cash on delivery'].map((t) => (
                   <li key={t} className="flex items-center gap-1.5 whitespace-nowrap">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-gold-400" aria-hidden="true" /> {t}
@@ -242,11 +245,12 @@ export default async function MarketingSitePage() {
                 ))}
               </ul>
             </div>
-            <div className="relative mx-auto w-full max-w-lg lg:max-w-none">
+            <div className="relative mx-auto w-full max-w-lg lg:max-w-none animate-hero-image">
               <div className="relative overflow-hidden rounded-3xl ring-1 ring-gold-400/30 shadow-2xl shadow-navy-950/60">
                 {/* Admin-managed hero image (Website & Content → Assets): same-origin
                     paths go through next/image; absolute provider URLs (Cloudinary /
-                    Vercel Blob) render as plain <img> with the same styling. */}
+                    Vercel Blob) render as plain <img> with the same styling. The
+                    slow breathe zoom lives on the image itself so BOTH paths animate. */}
                 {data.heroImage.startsWith('/') ? (
                   <Image
                     src={data.heroImage}
@@ -254,24 +258,24 @@ export default async function MarketingSitePage() {
                     width={1344}
                     height={768}
                     priority
-                    className="h-auto w-full object-cover"
+                    className="h-auto w-full object-cover animate-hero-breathe"
                   />
                 ) : (
                   <img
                     src={data.heroImage}
                     alt={data.heroAlt}
-                    className="h-auto w-full object-cover"
+                    className="h-auto w-full object-cover animate-hero-breathe"
                   />
                 )}
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-navy-950/30 via-transparent to-transparent" />
               </div>
-              <div className="absolute -bottom-4 left-4 flex items-center gap-2.5 rounded-2xl bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:left-6">
+              <div className="absolute -bottom-4 left-4 flex items-center gap-2.5 rounded-2xl bg-white/95 px-4 py-3 shadow-xl backdrop-blur animate-hero-float sm:left-6">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                   <Truck className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <span className="text-[13px] font-bold text-navy-900">Fast nationwide delivery<span className="block font-medium text-navy-500">Across all 16 regions of Ghana</span></span>
+                <span className="text-[13px] font-bold text-navy-900">Fast &amp; free delivery in Tepa<span className="block font-medium text-navy-500">And nationwide courier across Ghana</span></span>
               </div>
-              <div className="absolute -top-4 right-4 hidden items-center gap-2 rounded-2xl bg-gold-500 px-4 py-2.5 shadow-xl sm:flex">
+              <div className="absolute -top-4 right-4 hidden items-center gap-2 rounded-2xl bg-gold-500 px-4 py-2.5 shadow-xl animate-hero-float sm:flex" style={{ animationDelay: '-3.1s' }}>
                 <Star className="h-4 w-4 fill-navy-950 text-navy-950" aria-hidden="true" />
                 <span className="text-[13px] font-bold text-navy-950">Quality you can trust</span>
               </div>
@@ -283,10 +287,10 @@ export default async function MarketingSitePage() {
               {[
                 { icon: ShoppingBasket, dt: 'Everything under one roof', dd: 'Provisions, books, babycare & more' },
                 { icon: GraduationCap, dt: 'Books & stationery', dd: 'For students, schools & offices' },
-                { icon: Truck, dt: 'Nationwide delivery', dd: 'Or free store pickup' },
+                { icon: Truck, dt: 'Fast delivery', dd: 'Free around Tepa · nationwide beyond' },
                 { icon: ShieldCheck, dt: 'Secure payments', dd: 'MoMo · Card · Cash' },
-              ].map((s) => (
-                <div key={s.dt} className="flex items-center gap-3 py-5 md:justify-center">
+              ].map((s, i) => (
+                <div key={s.dt} className="flex items-center gap-3 py-5 md:justify-center animate-hero-in" style={{ animationDelay: `${0.32 + i * 0.1}s` }}>
                   <s.icon className="h-5 w-5 shrink-0 text-gold-400" aria-hidden="true" />
                   <div>
                     <dt className="text-sm font-bold text-white">{s.dt}</dt>
@@ -304,7 +308,7 @@ export default async function MarketingSitePage() {
             {[
               { icon: BadgeCheck, t: 'Genuine products', d: 'Sourced from authorised distributors — never imitations.' },
               { icon: Wallet, t: 'Honest prices', d: 'Fair, everyday pricing with regular promotions and bundles.' },
-              { icon: Truck, t: 'Fast delivery', d: 'Nationwide courier delivery, or pick up free from our store.' },
+              { icon: Truck, t: 'Fast delivery', d: 'Fast and free in and around Tepa — with nationwide courier service for the rest of Ghana.' },
               { icon: HeartHandshake, t: 'Family-friendly service', d: 'Patient, practical advice from people who care.' },
             ].map((v) => (
               <li key={v.t} className="flex items-start gap-3.5">
@@ -460,7 +464,7 @@ export default async function MarketingSitePage() {
             <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { icon: Store, t: 'In-store shopping', d: 'Visit our physical store and shop in person with friendly, unhurried service.' },
-                { icon: ShoppingBag, t: 'Online shop & delivery', d: 'Order from your phone and get it delivered anywhere in Ghana.' },
+                { icon: ShoppingBag, t: 'Online shop & delivery', d: 'Order from your phone — fast, free delivery around Tepa, courier service nationwide.' },
                 { icon: Boxes, t: 'Wholesale & bulk', d: 'Discounted bulk pricing for shops, schools, hospitals and institutions.' },
                 { icon: Gift, t: 'Promotions & bundles', d: 'Seasonal offers, back-to-school deals and gift-ready packages at great value.' },
               ].map((s, i) => (
@@ -618,7 +622,7 @@ export default async function MarketingSitePage() {
                 {[
                   {
                     icon: MapPin, t: 'Our store',
-                    body: data.address ?? 'Visit our physical store — ask us for directions by phone or WhatsApp and we will guide you.',
+                    body: data.address ?? 'Visit our store in Tepa — ask us for directions by phone or WhatsApp and we will guide you.',
                     href: null,
                   },
                   {
