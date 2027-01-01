@@ -64,7 +64,7 @@ export async function GET(req: Request) {
   <channel>
     <title>${esc(`${name} — Blog, News & Guides`)}</title>
     <link>${esc(`${origin}${blogPath}`)}</link>
-    <description>Latest articles, guides and shop news from ${esc(name)} — mother &amp; baby essentials and general merchandise for Ghanaian families.</description>
+    <description>Latest articles, guides and shop news from ${esc(name)} — provisions, books &amp; stationery, babycare and household goods for Ghanaian homes, schools and businesses.</description>
     <language>en-gh</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <atom:link href="${esc(`${origin}${blogPath}/feed`)}" rel="self" type="application/rss+xml" />

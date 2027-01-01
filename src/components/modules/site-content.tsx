@@ -13,6 +13,8 @@
 //                ARCHIVED, with reply links).
 //   Subscribers— the newsletter list (copy-out; sending stays in the
 //                consent-gated Communication hub by design).
+//   Assets     — the public site's replaceable imagery: the home hero, the
+//                social share card and every department card (Task 85).
 //   Settings   — the announcement strip, hero headline/subtitle and opening
 //                hours; every field falls back to the designed copy when
 //                blank (the shop_home pattern).
@@ -32,9 +34,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { SiteMarkdown } from '@/components/site/site-markdown';
 import {
-  Eye, EyeOff, FileText, Globe2, HelpCircle, Inbox, Newspaper, Pencil, Pin, Plus, Settings2, Star, Trash2, Users,
+  Eye, EyeOff, FileText, Globe2, HelpCircle, Image as ImageIcon, Inbox, Newspaper, Pencil, Pin, Plus, Settings2, Star, Trash2, Users,
 } from 'lucide-react';
 import { FaqsPanel, InboxPanel, SubscribersPanel, TestimonialsPanel } from './site-content-extras';
+import { AssetsPanel } from './site-content-assets'; // Task 85 — the public site's image desk
 
 // Type-only imports from the server service are erased at build — safe.
 import type { PostRow, PageRow, SiteContentSettings } from '@/lib/site/content';
@@ -125,6 +128,7 @@ export default function SiteContentModule() {
             {newMessages > 0 && <span className="ml-1 rounded-full bg-gold-500 px-1.5 text-[10px] font-bold text-navy-950">{newMessages}</span>}
           </TabsTrigger>
           <TabsTrigger value="subscribers" className="gap-1.5"><Users className="h-3.5 w-3.5" /> Subscribers</TabsTrigger>
+          <TabsTrigger value="assets" className="gap-1.5"><ImageIcon className="h-3.5 w-3.5" /> Assets</TabsTrigger>
           <TabsTrigger value="settings" className="gap-1.5"><Settings2 className="h-3.5 w-3.5" /> Settings</TabsTrigger>
         </TabsList>
 
@@ -145,6 +149,9 @@ export default function SiteContentModule() {
         </TabsContent>
         <TabsContent value="subscribers">
           <SubscribersPanel canManage={canManage} />
+        </TabsContent>
+        <TabsContent value="assets">
+          <AssetsPanel canManage={canManage} />
         </TabsContent>
         <TabsContent value="settings">
           <SettingsPanel canManage={canManage} />
@@ -529,7 +536,7 @@ function PostEditorDialog({ existing, open, onOpenChange, defaultAuthor, onSaved
             </Field>
           </div>
           <Field label="Cover image URL" hint="Optional. A photo makes the cards richer; blank shows the typographic brand card.">
-            <Input value={coverImage} onChange={(e) => setCoverImage(e.target.value)} maxLength={500} placeholder="/site/hero-family.png or https://…" />
+            <Input value={coverImage} onChange={(e) => setCoverImage(e.target.value)} maxLength={500} placeholder="/site/og-cover.png or https://…" />
           </Field>
           {coverImage.trim() && (
             <div className="overflow-hidden rounded-xl border">

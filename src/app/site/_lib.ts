@@ -1,12 +1,18 @@
-// Repent Enterprise — public marketing-site data (Task 79).
-// Developed and Powered by KINGSTECH PLC.
+// Repent Enterprise — public marketing-site data (Task 79; Task 85 assets).
+// Developed and Powered by KINGTECH PLC.
 //
 // The marketing site renders LIVE org data when the database is reachable
 // (production on Neon): the real business name, phone, address and the shop's
-// published categories — each mapped to a curated brand image. When the DB is
-// NOT reachable (local dev without Postgres, a cold sandbox), it degrades to
-// a fully-designed static default so the page is always beautiful and never
+// published categories — each mapped to curated brand imagery the owner can
+// REPLACE from the admin Assets tab (Task 85 SiteAsset overrides win; the
+// curated pictures are the designed defaults). When the DB is NOT reachable
+// (local dev without Postgres, a cold sandbox), it degrades to a
+// fully-designed static default so the page is always beautiful and never
 // errors: marketing content must not depend on database uptime.
+//
+// Task 85: the shop is a GENERAL retailer — provisions, books & stationery,
+// mother & babycare, antenatal & postnatal, household goods — and the
+// designed defaults now tell that whole story, not one department.
 import { listPublicCategories, resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { headers } from 'next/headers';
 import {
@@ -21,46 +27,28 @@ import {
   type NavPage,
   type SiteContentSettings,
 } from '@/lib/site/content';
-
-/** Curated category imagery generated for the site (public/site/*.png). */
-const CATEGORY_IMAGES = [
-  '/site/cat-diapers.png',
-  '/site/cat-feeding.png',
-  '/site/cat-skincare.png',
-  '/site/cat-toys.png',
-  '/site/cat-maternity.png',
-  '/site/cat-household.png',
-] as const;
-
-/** Fallback blurbs — the curated six cards, in display order. */
-const CATEGORY_BLURBS = [
-  'Premium diapers and wipes to keep your baby dry, comfortable and happy around the clock.',
-  'Infant formula, baby cereals, bottles and feeding essentials from brands mothers trust.',
-  'Gentle lotions, oils and skincare made especially for delicate newborn skin.',
-  'Safe, colourful toys and accessories that help your baby learn, play and grow.',
-  'Maternity and mother-care products to support you through every stage.',
-  'Quality household goods and everyday essentials at honest prices.',
-];
+import { resolveSiteAssetsSafe } from '@/lib/site/assets';
+import {
+  DEFAULT_DEPARTMENTS,
+  DEFAULT_HERO_IMAGE,
+  DEFAULT_HERO_ALT,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_ALT,
+  CATEGORY_KEY_PREFIX,
+  HERO_IMAGE_KEY,
+  OG_IMAGE_KEY,
+  defaultImageForCategory,
+  defaultBlurbForCategory,
+} from '@/lib/site/imagery';
 
 export type SiteCategory = {
   name: string;
   /** Link target — a live published category slug when available, else the shop home. */
   href: string;
   image: string;
+  alt: string;
   blurb: string;
 };
-
-/** Keyword → curated image index, so live categories keep a fitting photo. */
-function imageFor(name: string, index: number): string {
-  const n = name.toLowerCase();
-  if (/(diap|napp|wipe)/.test(n)) return CATEGORY_IMAGES[0];
-  if (/(feed|formula|bottle|cereal|milk|food|nurs)/.test(n)) return CATEGORY_IMAGES[1];
-  if (/(skin|lotion|oil|cream|soap|bath|health|medi)/.test(n)) return CATEGORY_IMAGES[2];
-  if (/(toy|play|rattle|accessor|gear|stroll|carrier)/.test(n)) return CATEGORY_IMAGES[3];
-  if (/(mother|matern|nursing|pregnan|woman|lad)/.test(n)) return CATEGORY_IMAGES[4];
-  if (/(house|general|home|kitchen|clean|grocer|utilit|merchand)/.test(n)) return CATEGORY_IMAGES[5];
-  return CATEGORY_IMAGES[index % CATEGORY_IMAGES.length];
-}
 
 export type SiteData = {
   orgName: string;
@@ -71,6 +59,12 @@ export type SiteData = {
   categories: SiteCategory[];
   /** True when the org record was actually read from the database. */
   live: boolean;
+  /** The landing hero photograph — an admin override or the designed default. */
+  heroImage: string;
+  /** Honest alt text for the hero (admin-manageable alongside the image). */
+  heroAlt: string;
+  /** The social share card — an admin override or the designed default. */
+  ogImage: { src: string; alt: string };
   // ---- Task 83: admin-managed content (safe reads, designed fallbacks) ----
   /** Owner's presentation overrides (announcement strip, hero copy…). */
   settings: SiteContentSettings;
@@ -84,27 +78,27 @@ export type SiteData = {
   navPages: NavPage[];
 };
 
+/** The designed default departments (shared with the admin Assets tab). */
+const FALLBACK_CATEGORIES: SiteCategory[] = DEFAULT_DEPARTMENTS.map((d) => ({
+  name: d.name,
+  href: '/shop',
+  image: d.image,
+  alt: `${d.name} at Repent Enterprise`,
+  blurb: d.blurb,
+}));
+
 const FALLBACK: SiteData = {
   orgName: 'Repent Enterprise',
   tagline:
-    'Mother & baby essentials and general merchandise for Ghanaian families — quality you can trust, prices you can afford.',
+    'Provisions, books & stationery, babycare and everyday essentials for Ghanaian homes, schools and businesses — quality you can trust, prices you can afford.',
   phone: null,
   whatsapp: null,
   address: null,
-  categories: [
-    'Diapers & Wipes',
-    'Formula & Feeding',
-    'Baby Skincare & Health',
-    'Toys & Accessories',
-    'Mother & Maternity Care',
-    'Household & General Goods',
-  ].map((name, i) => ({
-    name,
-    href: '/shop',
-    image: CATEGORY_IMAGES[i],
-    blurb: CATEGORY_BLURBS[i],
-  })),
+  categories: FALLBACK_CATEGORIES,
   live: false,
+  heroImage: DEFAULT_HERO_IMAGE,
+  heroAlt: DEFAULT_HERO_ALT,
+  ogImage: { src: DEFAULT_OG_IMAGE, alt: DEFAULT_OG_ALT },
   // Designed defaults for the CMS-managed blocks (the pre-Task-83 copy):
   // empty tables and unreachable databases keep the site exactly as
   // beautiful and as honest as it was — only what the owner writes changes it.
@@ -120,22 +114,34 @@ const FALLBACK: SiteData = {
   navPages: [],
 };
 
-/** Maps live published categories onto curated site cards. */
-function toSiteCategories(names: { name: string; slug: string | null }[], start: number): SiteCategory[] {
-  return names.map((c, i) => ({
-    name: c.name,
-    href: c.slug ? `/shop/c/${c.slug}` : '/shop',
-    image: imageFor(c.name, start + i),
-    blurb: CATEGORY_BLURBS[(start + i) % CATEGORY_BLURBS.length],
-  }));
+/** Maps live published categories onto the site cards, honouring overrides. */
+function toSiteCategories(
+  names: { id: string; name: string; slug: string | null }[],
+  start: number,
+  overrides: Map<string, { url: string; alt: string }>,
+): SiteCategory[] {
+  return names.map((c, i) => {
+    const ov = overrides.get(`${CATEGORY_KEY_PREFIX}${c.id}`);
+    // Same keyword family for picture AND copy — never a photograph from one
+    // department with the blurb of another.
+    const familyImage = defaultImageForCategory(c.name, start + i);
+    const familyBlurb = defaultBlurbForCategory(c.name, start + i);
+    return {
+      name: c.name,
+      href: c.slug ? `/shop/c/${c.slug}` : '/shop',
+      image: ov?.url ?? familyImage,
+      alt: ov?.alt?.trim() ? ov.alt : `${c.name} at Repent Enterprise`,
+      blurb: familyBlurb,
+    };
+  });
 }
 
 /**
  * Loads site data; never throws. Database failures fall back to the curated
  * static content (see header note) — a marketing page must always render.
- * CMS blocks (settings, FAQs, testimonials, posts, nav pages) are safe reads
- * that degrade the same way: the designed copy stays when the table is empty
- * or the database is unreachable.
+ * CMS blocks (settings, FAQs, testimonials, posts, nav pages) and image
+ * overrides are safe reads that degrade the same way: the designed content
+ * stays when a table is empty or the database is unreachable.
  */
 export async function getSiteData(): Promise<SiteData> {
   try {
@@ -145,21 +151,26 @@ export async function getSiteData(): Promise<SiteData> {
     try {
       const cats = await listPublicCategories(org.id);
       if (cats.length > 0) {
-        const first = toSiteCategories(cats, 0);
-        // Live categories first; curated cards fill any gap up to 6 cards.
+        const overrides = await resolveSiteAssetsSafe(org.id);
+        const first = toSiteCategories(cats, 0, overrides);
+        // Live categories first; curated department cards fill any gap up to 6.
         const rest = FALLBACK.categories.slice(first.length);
         categories = [...first, ...rest].slice(0, 6);
       }
     } catch { /* categories are enrichment, never load-bearing */ }
-    // Task 83 — every CMS block is a SAFE read (catches its own DB errors,
-    // answers empty on failure) so this aggregate can never fail the page.
-    const [settings, faqRows, testimonialRows, recentPosts, navPages] = await Promise.all([
+    // Task 83 + Task 85 — every CMS block is a SAFE read (catches its own DB
+    // errors, answers empty/default on failure) so this aggregate can never
+    // fail the page.
+    const [settings, faqRows, testimonialRows, recentPosts, navPages, assets] = await Promise.all([
       getSiteSettings(org.id),
       listActiveFaqsSafe(org.id),
       listActiveTestimonialsSafe(org.id),
       listRecentPosts(org.id, 3),
       listNavPages(org.id),
+      resolveSiteAssetsSafe(org.id),
     ]);
+    const heroOv = assets.get(HERO_IMAGE_KEY);
+    const ogOv = assets.get(OG_IMAGE_KEY);
     return {
       ...FALLBACK,
       orgName: org.name ?? FALLBACK.orgName,
@@ -168,6 +179,12 @@ export async function getSiteData(): Promise<SiteData> {
       address: org.address ?? null,
       categories,
       live: true,
+      heroImage: heroOv?.url ?? DEFAULT_HERO_IMAGE,
+      heroAlt: heroOv?.alt?.trim() ? heroOv.alt : DEFAULT_HERO_ALT,
+      ogImage: {
+        src: ogOv?.url ?? DEFAULT_OG_IMAGE,
+        alt: ogOv?.alt?.trim() ? ogOv.alt : DEFAULT_OG_ALT,
+      },
       settings,
       faqs: faqRows.map((f: FaqRow) => ({ q: f.question, a: f.answer })),
       testimonials: testimonialRows.map((t: TestimonialRow) => ({
@@ -181,6 +198,22 @@ export async function getSiteData(): Promise<SiteData> {
     };
   } catch {
     return FALLBACK;
+  }
+}
+
+/** The social share card on its own (layout metadata) — safe, never throws. */
+export async function getSiteOgImage(): Promise<{ src: string; alt: string }> {
+  try {
+    const org = await resolvePublicOrg();
+    if (!org) return { src: DEFAULT_OG_IMAGE, alt: DEFAULT_OG_ALT };
+    const assets = await resolveSiteAssetsSafe(org.id);
+    const ogOv = assets.get(OG_IMAGE_KEY);
+    return {
+      src: ogOv?.url ?? DEFAULT_OG_IMAGE,
+      alt: ogOv?.alt?.trim() ? ogOv.alt : DEFAULT_OG_ALT,
+    };
+  } catch {
+    return { src: DEFAULT_OG_IMAGE, alt: DEFAULT_OG_ALT };
   }
 }
 

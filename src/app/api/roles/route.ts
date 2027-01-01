@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { route, validate, ApiError, audit } from '@/lib/api';
 import { db } from '@/lib/db';
 import { PERMISSIONS } from '@/lib/permissions';
+import { ensureSystemRoles } from '@/lib/roles';
 
 const optStr = (max: number) =>
   z.preprocess((v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v), z.string().max(max, `Must be at most ${max} characters.`).nullish());
@@ -27,6 +28,13 @@ export const roleCreateSchema = z.object({
 
 export const GET = route({ permission: 'users.view' }, async (ctx) => {
   const orgId = ctx.user.orgId;
+  // Task 85 — lazily create any system role template this database has never
+  // seen (e.g. WEBSITE_MANAGER / ONLINE_SHOP_MANAGER added after the org was
+  // set up). Additive + idempotent; a maintenance failure never breaks the
+  // listing — the Admin simply retries on the next visit.
+  try {
+    await ensureSystemRoles();
+  } catch { /* listing stays honest with whatever exists */ }
   const roles = await db.role.findMany({
     where: { OR: [{ orgId: null }, ...(orgId ? [{ orgId }] : [])] },
     orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],

@@ -2,10 +2,12 @@
 // Developed and Powered by KINGSTECH PLC.
 //
 // The business's public face: a conversion-focused landing page that markets
-// the RETAILER (mother & baby essentials + general merchandise for Ghanaian
-// families) and funnels visitors to the storefront (/shop), the phone line
-// and the physical store. Grounded in live org data when the database is
-// reachable; a fully-designed static fallback otherwise (see _lib.ts).
+// the RETAILER — a general Ghanaian merchant stocking provisions, books &
+// stationery, mother & babycare, antenatal & postnatal and household goods —
+// and funnels visitors to the storefront (/shop), the phone line and the
+// physical store. Grounded in live org data when the database is reachable;
+// a fully-designed static fallback otherwise (see _lib.ts). The owner
+// replaces the hero / department imagery from Website & Content → Assets.
 //
 // SEO: server-rendered semantic HTML (one h1, sectioned h2s), JSON-LD
 // structured data (Organization + Store + WebSite + FAQPage), descriptive
@@ -17,9 +19,9 @@ import {
   Accordion, AccordionContent, AccordionItem, AccordionTrigger,
 } from '@/components/ui/accordion';
 import {
-  ArrowRight, BadgeCheck, Baby, Boxes, CheckCircle2, Clock, Gift, HeartHandshake,
-  MapPin, MessageCircle, Newspaper, Phone, ShieldCheck, ShoppingBag, Sparkles,
-  Star, Store, Truck, Wallet,
+  ArrowRight, BadgeCheck, Boxes, CheckCircle2, Clock, Gift, GraduationCap, HeartHandshake,
+  MapPin, MessageCircle, Newspaper, Phone, ShieldCheck, ShoppingBag, ShoppingBasket,
+  Sparkles, Star, Store, Truck, Wallet,
 } from 'lucide-react';
 import { getSiteData, siteHost, sitePrefix, staffSignInHref } from './_lib';
 import { Reveal } from './_components/reveal';
@@ -46,8 +48,8 @@ const FAQS: { q: string; a: string }[] = [
     a: 'Pay the way that suits you: Mobile Money, debit/credit card through a secure payment gateway, or cash on delivery in serviceable areas. All online payments are processed securely — your details are never stored on our servers.',
   },
   {
-    q: 'Are your baby products genuine and safe?',
-    a: 'Yes. We source from authorised distributors and reputable brands, and every batch we stock is tracked — including expiry dates — by our inventory system, so what reaches your baby is fresh, authentic and safe.',
+    q: 'Are your products genuine and fresh?',
+    a: 'Yes. We source from authorised distributors and reputable brands, and our inventory system tracks every batch and expiry date — from rice and cooking oil to baby formula — so what leaves our shelves is always genuine, fresh and safe.',
   },
   {
     q: 'Do you sell wholesale or in bulk?',
@@ -66,11 +68,11 @@ const FAQS: { q: string; a: string }[] = [
 const TESTIMONIALS = [
   {
     name: 'Ama', area: 'Accra',
-    quote: 'Ordering diapers and formula online saved me so much time. The delivery was quick and everything arrived exactly as described — fresh and well packed.',
+    quote: 'I ordered our full month of provisions online — rice, oil, milk, soap — and everything arrived the next day, fresh and exactly as described. It saved me a whole day of market time.',
   },
   {
     name: 'Efua', area: 'Kumasi',
-    quote: 'Their baby skincare section is the best I have found in Ghana. Genuine products, fair prices, and the team actually advises you like family.',
+    quote: 'The best place to buy school books and stationery in bulk. Genuine titles, fair prices, and the team even helped me pick the right exercise books for my son’s class.',
   },
   {
     name: 'Yaw', area: 'Tema',
@@ -97,6 +99,9 @@ export default async function MarketingSitePage() {
       : TESTIMONIALS.map((t) => ({ ...t, rating: 5 }));
   const heroTitle = data.settings.heroTitle;
   const heroSubtitle = data.settings.heroSubtitle;
+  // Absolute URL for structured data — admin-uploaded overrides may already be
+  // absolute (Cloudinary / Vercel Blob); only same-origin paths get the base.
+  const absUrl = (p: string) => (p.startsWith('/') ? `${base}${p}` : p);
 
   // ---- Structured data (Organization + Store + WebSite + FAQPage) ----
   const jsonLd: Record<string, unknown>[] = [
@@ -113,7 +118,7 @@ export default async function MarketingSitePage() {
       '@type': 'Store',
       '@id': `${base || ''}#store`,
       name: data.orgName,
-      image: `${base || ''}/site/hero-family.png`,
+      image: absUrl(data.heroImage),
       ...(base ? { url: base } : {}),
       ...(phone ? { telephone: phone } : {}),
       ...(data.address ? { address: { '@type': 'PostalAddress', streetAddress: data.address, addressCountry: 'GH' } } : {}),
@@ -182,7 +187,7 @@ export default async function MarketingSitePage() {
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-500/10 px-3 py-1 text-xs font-semibold text-gold-300">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Trusted by Ghanaian families
+                Trusted by homes, schools &amp; businesses
               </p>
               <h1 id="hero-heading" className="mt-5 font-serif text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
                 {heroTitle ? (
@@ -199,9 +204,9 @@ export default async function MarketingSitePage() {
               <p className="mt-5 max-w-xl text-base leading-relaxed text-navy-100 sm:text-lg">
                 {heroSubtitle ?? (
                   <>
-                    {data.orgName} brings you genuine mother &amp; baby essentials and quality general
-                    merchandise — with fair prices, expert advice, and the convenience of shopping online
-                    from anywhere in Ghana.
+                    {data.orgName} brings you genuine provisions, books &amp; stationery, babycare and
+                    household essentials — with fair prices, friendly advice, and the convenience of
+                    shopping online from anywhere in Ghana.
                   </>
                 )}
               </p>
@@ -239,14 +244,25 @@ export default async function MarketingSitePage() {
             </div>
             <div className="relative mx-auto w-full max-w-lg lg:max-w-none">
               <div className="relative overflow-hidden rounded-3xl ring-1 ring-gold-400/30 shadow-2xl shadow-navy-950/60">
-                <Image
-                  src="/site/hero-family.png"
-                  alt="A smiling Ghanaian mother holding her baby while shopping for baby products at Repent Enterprise"
-                  width={1344}
-                  height={768}
-                  priority
-                  className="h-auto w-full object-cover"
-                />
+                {/* Admin-managed hero image (Website & Content → Assets): same-origin
+                    paths go through next/image; absolute provider URLs (Cloudinary /
+                    Vercel Blob) render as plain <img> with the same styling. */}
+                {data.heroImage.startsWith('/') ? (
+                  <Image
+                    src={data.heroImage}
+                    alt={data.heroAlt}
+                    width={1344}
+                    height={768}
+                    priority
+                    className="h-auto w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={data.heroImage}
+                    alt={data.heroAlt}
+                    className="h-auto w-full object-cover"
+                  />
+                )}
                 <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-navy-950/30 via-transparent to-transparent" />
               </div>
               <div className="absolute -bottom-4 left-4 flex items-center gap-2.5 rounded-2xl bg-white/95 px-4 py-3 shadow-xl backdrop-blur sm:left-6">
@@ -265,8 +281,8 @@ export default async function MarketingSitePage() {
           <div className="border-t border-white/10 bg-navy-900/60">
             <dl className="mx-auto grid max-w-7xl grid-cols-2 gap-px px-4 sm:px-6 md:grid-cols-4">
               {[
-                { icon: Baby, dt: 'For every stage', dd: 'Newborn to toddler essentials' },
-                { icon: Boxes, dt: '6 trusted categories', dd: 'Baby, mother & home' },
+                { icon: ShoppingBasket, dt: 'Everything under one roof', dd: 'Provisions, books, babycare & more' },
+                { icon: GraduationCap, dt: 'Books & stationery', dd: 'For students, schools & offices' },
                 { icon: Truck, dt: 'Nationwide delivery', dd: 'Or free store pickup' },
                 { icon: ShieldCheck, dt: 'Secure payments', dd: 'MoMo · Card · Cash' },
               ].map((s) => (
@@ -308,13 +324,13 @@ export default async function MarketingSitePage() {
         <section id="categories" aria-labelledby="categories-heading" className="scroll-mt-28 bg-gradient-to-b from-navy-50/60 via-white to-white">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
-              <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Browse by category</p>
+              <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Browse by department</p>
               <h2 id="categories-heading" className="mt-3 text-center font-serif text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">
-                Everything for mother, baby &amp; home
+                Everything for your home, school &amp; family
               </h2>
               <p className="mx-auto mt-4 max-w-2xl text-center text-[15px] leading-relaxed text-navy-500">
-                From your newborn&apos;s first days to the everyday needs of a busy household —
-                explore our carefully stocked shelves.
+                Provisions and groceries, books &amp; stationery, mother &amp; babycare, maternity care and
+                household goods — explore our carefully stocked shelves.
               </p>
             </Reveal>
             <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -322,13 +338,21 @@ export default async function MarketingSitePage() {
                 <Reveal as="li" key={c.name} delay={i * 60}>
                   <a href={c.href} className="group block overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-sm transition hover:-translate-y-1 hover:border-gold-300 hover:shadow-xl hover:shadow-navy-900/10">
                     <div className="relative aspect-[4/3] overflow-hidden bg-navy-50">
-                      <Image
-                        src={c.image}
-                        alt={`${c.name} at ${data.orgName}`}
-                        fill
-                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                        className="object-cover transition duration-500 group-hover:scale-105"
-                      />
+                      {c.image.startsWith('/') ? (
+                        <Image
+                          src={c.image}
+                          alt={c.alt}
+                          fill
+                          sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                          className="object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <img
+                          src={c.image}
+                          alt={c.alt}
+                          className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      )}
                       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-navy-950/55 to-transparent" />
                       <span className="absolute bottom-3 left-4 text-sm font-extrabold text-white drop-shadow">{c.name}</span>
                     </div>
@@ -357,16 +381,16 @@ export default async function MarketingSitePage() {
         <section id="why" aria-labelledby="why-heading" className="scroll-mt-28 bg-navy-950">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
             <Reveal>
-              <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-400">Why families choose us</p>
+              <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-400">Why customers choose us</p>
               <h2 id="why-heading" className="mt-3 text-center font-serif text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-                More than a shop — a partner for your family
+                More than a shop — a partner for your home, school &amp; business
               </h2>
             </Reveal>
             <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 {
                   icon: ShieldCheck, t: 'Freshness guaranteed',
-                  d: 'Our inventory system tracks every batch and expiry date, so baby formula, cereals and skincare on our shelves are always fresh and safe.',
+                  d: 'Our inventory system tracks every batch and expiry date — from rice and cooking oil to baby formula and skincare — so what leaves our shelves is always fresh and safe.',
                 },
                 {
                   icon: Store, t: 'Real stock, in real time',
@@ -378,7 +402,7 @@ export default async function MarketingSitePage() {
                 },
                 {
                   icon: HeartHandshake, t: 'Advice you can trust',
-                  d: 'Unsure which diaper size or formula stage fits your baby? Ask our team — we help you choose right, not spend more.',
+                  d: 'Unsure which product fits your needs — the right textbook, diaper size or bulk pack? Ask our team — we help you choose right, not spend more.',
                 },
               ].map((f, i) => (
                 <Reveal as="li" key={f.t} delay={i * 60}>
@@ -438,7 +462,7 @@ export default async function MarketingSitePage() {
                 { icon: Store, t: 'In-store shopping', d: 'Visit our physical store and shop in person with friendly, unhurried service.' },
                 { icon: ShoppingBag, t: 'Online shop & delivery', d: 'Order from your phone and get it delivered anywhere in Ghana.' },
                 { icon: Boxes, t: 'Wholesale & bulk', d: 'Discounted bulk pricing for shops, schools, hospitals and institutions.' },
-                { icon: Gift, t: 'Promotions & bundles', d: 'Seasonal offers, baby bundles and gift-ready packages at great value.' },
+                { icon: Gift, t: 'Promotions & bundles', d: 'Seasonal offers, back-to-school deals and gift-ready packages at great value.' },
               ].map((s, i) => (
                 <Reveal as="li" key={s.t} delay={i * 60}>
                   <article className="h-full rounded-2xl border border-navy-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-gold-300 hover:shadow-lg">
@@ -461,10 +485,10 @@ export default async function MarketingSitePage() {
               <Reveal>
                 <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-gold-600">From our blog</p>
                 <h2 id="news-heading" className="mt-3 text-center font-serif text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">
-                  News, guides &amp; mother-wisdom
+                  News, guides &amp; helpful know-how
                 </h2>
                 <p className="mx-auto mt-4 max-w-2xl text-center text-[15px] leading-relaxed text-navy-500">
-                  Practical baby-care advice, new-arrival highlights and shop news — written by our team for Ghanaian families.
+                  Practical advice, new-arrival highlights and shop news — written by our team for Ghanaian homes, schools and businesses.
                 </p>
               </Reveal>
               <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -491,10 +515,10 @@ export default async function MarketingSitePage() {
           <div className="bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 px-4 py-12 sm:px-6 lg:py-14">
             <div className="mx-auto flex max-w-5xl flex-col items-center gap-6 text-center">
               <h2 id="cta-heading" className="font-serif text-2xl font-extrabold tracking-tight text-navy-950 sm:text-3xl">
-                Ready to shop for your family?
+                Ready to shop?
               </h2>
               <p className="max-w-2xl text-sm font-medium text-navy-900/80 sm:text-[15px]">
-                Browse our full catalogue online — genuine baby essentials, mother care and
+                Browse our full catalogue online — provisions, books &amp; stationery, babycare and
                 household goods, delivered to your door anywhere in Ghana.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
@@ -665,10 +689,10 @@ export default async function MarketingSitePage() {
           </div>
           <div>
             <h2 id="newsletter-heading" className="font-serif text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-              Stay in the loop for your family
+              Stay in the loop
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-navy-200">
-              New arrivals, seasonal offers and practical baby-care tips — straight from our team in Ghana to your inbox. No spam, unsubscribe anytime.
+              New arrivals, seasonal offers and practical tips — straight from our team in Ghana to your inbox. No spam, unsubscribe anytime.
             </p>
           </div>
           <NewsletterForm source="home" />

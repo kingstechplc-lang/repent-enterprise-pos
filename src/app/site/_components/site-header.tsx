@@ -87,7 +87,7 @@ export function SiteHeader({
           <span className="leading-tight">
             <span className="block font-serif text-lg font-extrabold tracking-tight text-white">{orgName}</span>
             <span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-gold-300">
-              Baby essentials · Ghana
+              Provisions · Books · Babycare · Ghana
             </span>
           </span>
         </a>

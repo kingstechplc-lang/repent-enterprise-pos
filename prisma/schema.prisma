@@ -110,6 +110,7 @@ model Organization {
   siteTestimonials          SiteTestimonial[] // Task 83 — public website testimonials
   siteMessages              SiteMessage[] // Task 83 — public contact-form inbox
   siteSubscribers           SiteSubscriber[] // Task 83 — public newsletter subscribers
+  siteAssets                SiteAsset[] // Task 85 — admin-replaceable public site imagery (hero, share card, department cards)
 }
 
 model Counter {
@@ -2930,4 +2931,31 @@ model SiteSubscriber {
 
   @@unique([orgId, email])
   @@index([orgId, unsubscribedAt, createdAt])
+}
+
+// Task 85 — ADMIN-MANAGED IMAGERY for the public marketing website. The owner
+// uploads a hero photograph, a social share card or any category-card image
+// through the SAME provider pipeline as product photos (ImageAsset row +
+// Settings → Image Storage provider); this row pins the uploaded asset to a
+// named slot on the website. key vocabulary (validated in src/lib/site/assets):
+//   home.hero     — the landing page's hero photograph
+//   social.og     — the OpenGraph / Twitter share card
+//   category.<id> — the homepage department card for that Category id
+// No row (or an unreachable database) → the designed default imagery, so the
+// public site never depends on this table existing or being reachable.
+model SiteAsset {
+  id        String   @id @default(cuid())
+  orgId     String
+  key       String
+  url       String // final URL used by <img>/next-image (relative for the DATABASE provider)
+  assetId   String? // backing ImageAsset (audit trail; same-org validated at write time)
+  alt       String   @default("") // honest alt text written by the owner (blank → designed default alt)
+  updatedBy String? // the staff member who last replaced the image
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, key])
+  @@index([orgId, key])
 }

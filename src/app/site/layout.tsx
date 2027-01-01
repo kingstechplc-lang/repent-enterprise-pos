@@ -1,5 +1,5 @@
-// Repent Enterprise — public marketing-site layout (Task 79).
-// Developed and Powered by KINGSTECH PLC.
+// Repent Enterprise — public marketing-site layout (Task 79; Task 85 copy).
+// Developed and Powered by KINGTECH PLC.
 //
 // Owns the site's SEO contract, mirroring the storefront's honest policy
 // (src/app/shop/layout.tsx): indexable ONLY when the owner has configured a
@@ -8,30 +8,41 @@
 // OpenGraph base follow the same host. The wrapper keeps the sticky-footer
 // chrome contract: footer pinned to the viewport bottom on short pages,
 // pushed naturally on long ones.
+//
+// Task 85: the metadata markets the GENERAL retailer (provisions, books &
+// stationery, babycare, household goods — not one department), and the
+// OpenGraph / Twitter card honours the owner's uploaded share image
+// (Website & Content → Assets) with a safe designed default.
 import type { Metadata } from 'next';
-import { siteHost } from './_lib';
+import { siteHost, getSiteOgImage } from './_lib';
 
 export const dynamic = 'force-dynamic';
 
-export function generateMetadata(): Metadata {
+const TITLE = 'Repent Enterprise — Provisions, Books & Stationery, Babycare & Household Goods in Ghana';
+const DESCRIPTION =
+  'Repent Enterprise is your trusted Ghanaian shop for provisions and groceries, books and stationery, mother & babycare, maternity care and quality household goods. Shop online with nationwide delivery, pay with Mobile Money, card or cash on delivery, or visit our store.';
+
+export async function generateMetadata(): Promise<Metadata> {
   const host = siteHost();
   const base = host ? `https://${host}` : undefined;
+  // Safe read: an unreachable database answers the designed default card.
+  const og = await getSiteOgImage();
+  const ogUrl = og.src.startsWith('/') ? `${base ?? ''}${og.src}` : og.src;
 
   return {
-    title: 'Repent Enterprise — Baby Products, Mother Care & General Merchandise in Ghana',
-    description:
-      'Repent Enterprise is your trusted Ghanaian shop for baby diapers, infant formula, feeding essentials, baby skincare, toys, maternity care and quality household goods. Shop online with nationwide delivery, pay with Mobile Money, card or cash on delivery, or visit our store.',
+    title: TITLE,
+    description: DESCRIPTION,
     keywords: [
+      'provisions shop Ghana',
+      'groceries online Ghana',
+      'books and stationery Ghana',
+      'school books Ghana',
       'baby products Ghana',
-      'baby shop online Ghana',
-      'diapers Ghana',
-      'infant formula Ghana',
-      'baby skincare Accra',
-      'mother care products',
       'maternity products Ghana',
       'household goods Ghana',
       'general merchandise Ghana',
-      'online baby store Ghana',
+      'online shop Ghana',
+      'wholesale Ghana',
       'Repent Enterprise',
     ],
     applicationName: 'Repent Enterprise',
@@ -43,17 +54,17 @@ export function generateMetadata(): Metadata {
     openGraph: {
       type: 'website',
       siteName: 'Repent Enterprise',
-      title: 'Repent Enterprise — Baby Products, Mother Care & General Merchandise in Ghana',
+      title: TITLE,
       description:
-        'Trusted baby essentials, mother care and quality household goods for Ghanaian families. Shop online with nationwide delivery — Mobile Money, card or cash on delivery.',
+        'Provisions, books & stationery, babycare and household goods for Ghanaian homes, schools and businesses. Shop online with nationwide delivery — Mobile Money, card or cash on delivery.',
       url: base ? '/' : undefined,
-      images: [{ url: '/site/og-cover.png', width: 1344, height: 768, alt: 'Repent Enterprise — baby products and general merchandise shop in Ghana' }],
+      images: [{ url: ogUrl, width: 1344, height: 768, alt: og.alt }],
     },
     twitter: {
       card: 'summary_large_image',
-      title: 'Repent Enterprise — Baby Products & General Merchandise in Ghana',
-      description: 'Shop trusted baby essentials, mother care and household goods online with nationwide delivery across Ghana.',
-      images: ['/site/og-cover.png'],
+      title: 'Repent Enterprise — General Merchandise & Family Retail in Ghana',
+      description: 'Shop provisions, books & stationery, babycare and household goods online with nationwide delivery across Ghana.',
+      images: [ogUrl],
     },
   };
 }

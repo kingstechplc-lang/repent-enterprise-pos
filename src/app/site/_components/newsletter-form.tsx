@@ -76,7 +76,7 @@ export function NewsletterForm({ source = 'site' }: { source?: string }) {
           placeholder="First name (optional)"
           className="w-40 rounded-lg border border-navy-100 bg-white px-3 py-1.5 text-[13px] text-navy-900 placeholder:text-navy-300 focus:border-gold-400 focus:outline-none"
         />
-        <p className="text-xs text-navy-400">New arrivals, seasonal offers and baby-care tips. Unsubscribe anytime.</p>
+        <p className="text-xs text-navy-400">New arrivals, seasonal offers and practical tips. Unsubscribe anytime.</p>
       </div>
       {error && (
         <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] font-medium text-rose-700">

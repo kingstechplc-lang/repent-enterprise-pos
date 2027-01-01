@@ -187,6 +187,23 @@ export const ROLE_DEFAULTS: Record<string, { description: string; permissions: s
       'communication.view', 'communication.view_history', 'communication.view_reports',
     ],
   },
+  // Task 85 — delegation roles: the Admin assigns these to the staff who own
+  // the public website and the online shop, instead of hand-building custom
+  // roles from a hundred permissions.
+  WEBSITE_MANAGER: {
+    description: 'Manage the public website — posts, pages, FAQs, testimonials, imagery, inbox and newsletter list',
+    permissions: [
+      'dashboard.view', 'content.view', 'content.manage',
+    ],
+  },
+  ONLINE_SHOP_MANAGER: {
+    description: 'Manage the online shop — catalogue publishing, pricing display, orders, fulfilment and reviews',
+    permissions: [
+      'dashboard.view', 'products.view', 'products.update',
+      'ecommerce.catalog.view', 'ecommerce.catalog.manage',
+      'ecommerce.orders.view', 'ecommerce.orders.manage',
+    ],
+  },
 };
 
 export function hasPermission(userPerms: string[] | undefined, isSuperAdmin: boolean | undefined, permission?: string): boolean {

@@ -89,6 +89,10 @@ async function main() {
     ['warehouse@repententerprise.com', 'Kofi Boateng', 'Store@123', null, 'WAREHOUSE_MANAGER'],
     ['wholesale@repententerprise.com', 'Ama Serwaa', 'Sales@123', null, 'WHOLESALE_REP'],
     ['accounts@repententerprise.com', 'Yaw Darko', 'Books@123', null, 'ACCOUNTANT'],
+    // Task 85 — delegation demo accounts: the staff who own the public
+    // website and the online shop. Real person names (the Task 82 rule).
+    ['web@repententerprise.com', 'Akosua Asantewaa', 'Website@123', null, 'WEBSITE_MANAGER'],
+    ['onlineshop@repententerprise.com', 'Kwesi Ampofo', 'Shopmgr@123', null, 'ONLINE_SHOP_MANAGER'],
   ];
   const adminUser = await db.user.create({
     data: { orgId: org.id, email: staff[0][0], name: staff[0][1], passwordHash: hash(staff[0][2]), isSuperAdmin: true, roleId: roles.SUPER_ADMIN, branchId: null },
@@ -352,7 +356,7 @@ async function main() {
   const faqSeed: Array<[string, string]> = [
     ['Where do you deliver?', 'We deliver across Ghana. Orders within Accra and nearby areas typically arrive the same or next working day; regional deliveries are dispatched promptly through trusted courier partners. You can also pick up your order from our physical store free of charge.'],
     ['How can I pay for my order?', 'Pay the way that suits you: Mobile Money, debit/credit card through a secure payment gateway, or cash on delivery in serviceable areas. All online payments are processed securely — your details are never stored on our servers.'],
-    ['Are your baby products genuine and safe?', 'Yes. We source from authorised distributors and reputable brands, and every batch we stock is tracked — including expiry dates — by our inventory system, so what reaches your baby is fresh, authentic and safe.'],
+    ['Are your products genuine and fresh?', 'Yes. We source from authorised distributors and reputable brands, and our inventory system tracks every batch and expiry date — from rice and cooking oil to baby formula — so what leaves our shelves is always genuine, fresh and safe.'],
     ['Do you sell wholesale or in bulk?', 'Yes. Shops, schools, hospitals and institutions can order in bulk at discounted wholesale prices. Call or message us with your list and we will prepare a quotation for you.'],
     ['Can I visit your physical store?', 'Absolutely — we would love to welcome you. Visit us at our store location to shop in person, see products first-hand and get friendly advice from our team.'],
     ['How do I know my order went through?', 'After checkout you receive an order confirmation immediately on screen, and our team follows up by phone or WhatsApp to confirm delivery details. You can also review every order in your account page on the online shop.'],
@@ -361,8 +365,8 @@ async function main() {
     await db.siteFaq.create({ data: { orgId: org.id, question: faqSeed[i][0], answer: faqSeed[i][1], sortOrder: i, isActive: true } });
   }
   const testimonialSeed: Array<[string, string, string]> = [
-    ['Ama', 'Accra', 'Ordering diapers and formula online saved me so much time. The delivery was quick and everything arrived exactly as described — fresh and well packed.'],
-    ['Efua', 'Kumasi', 'Their baby skincare section is the best I have found in Ghana. Genuine products, fair prices, and the team actually advises you like family.'],
+    ['Ama', 'Accra', 'I ordered our full month of provisions online — rice, oil, milk, soap — and everything arrived the next day, fresh and exactly as described. It saved me a whole day of market time.'],
+    ['Efua', 'Kumasi', 'The best place to buy school books and stationery in bulk. Genuine titles, fair prices, and the team even helped me pick the right exercise books for my son’s class.'],
     ['Yaw', 'Tema', 'I buy household goods for my shop in bulk from Repent Enterprise. Wholesale prices are honest and they never miss a delivery. A very reliable partner.'],
   ];
   for (let i = 0; i < testimonialSeed.length; i++) {
@@ -371,9 +375,32 @@ async function main() {
   const days = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
   const postSeed = [
     {
+      type: 'GUIDE', title: 'Back-to-school: the complete SHS book and stationery list', tags: 'back-to-school, books',
+      excerpt: 'Every September the same question — what exactly does my ward need? A practical list for Ghanaian parents shopping for senior-high students, and how to buy it all in one place.',
+      coverImage: '/site/cat-books.png', featured: true, publishedAt: days(2),
+      author: 'Efua Boakye — Retail Supervisor',
+      body: `The back-to-school rush is easier when the list is clear. Here is what a senior-high student in Ghana typically needs — and how our shop stocks all of it under one roof.
+
+## The book list
+
+- **Core textbooks** for the student's programme — bring the school's list and we will match the editions.
+- **Exercise books** — at least two per subject, 40 leaves for notes and 80 leaves for assignments.
+- A **dictionary** and, for science students, an **approved mathematical set**.
+
+## The stationery that always runs out
+
+Pens (buy a full box — they vanish), pencils, a 30cm ruler, mathematical instruments, and a sturdy school bag that survives the term.
+
+## Buy right, not twice
+
+> Bring the school's official list. We help you tick it off once — and our wholesale desk offers discounts for bulk purchases by schools and PTAs.
+
+Everything above is in stock at our physical shop and online, with nationwide delivery before term begins.`,
+    },
+    {
       type: 'GUIDE', title: 'Choosing the right diaper size for your baby', tags: 'baby-care, diapers',
       excerpt: 'Leaks and blow-outs are almost always a size problem, not a brand problem. Here is how Ghanaian mothers can read the fit and move up at the right time.',
-      coverImage: '/site/cat-diapers.png', featured: true, publishedAt: days(4),
+      coverImage: '/site/cat-diapers.png', featured: false, publishedAt: days(4),
       author: 'Efua Boakye — Retail Supervisor',
       body: `A diaper that fits well keeps your baby dry and comfortable around the clock. A poorly fitted one leaks — and most leaks are **fit problems**, not product problems.
 
@@ -411,11 +438,11 @@ For regional destinations, our trusted courier partners continue to deliver prom
 Questions about your area? Message us on WhatsApp and we will confirm before you order.`,
     },
     {
-      type: 'POST', title: 'Why we track expiry dates on every batch', tags: 'baby-care, trust',
-      excerpt: 'Formula and baby cereal are food — freshness is safety. A look inside how our inventory system keeps only what is genuinely fresh on the shelves.',
-      coverImage: '/site/cat-feeding.png', featured: false, publishedAt: days(21),
+      type: 'POST', title: 'Why we track expiry dates on every batch', tags: 'freshness, trust',
+      excerpt: 'From cooking oil and canned foods to infant formula — freshness is safety. A look inside how our inventory system keeps only what is genuinely fresh on the shelves.',
+      coverImage: '/site/cat-groceries.png', featured: false, publishedAt: days(21),
       author: 'Nana Yaa Asantewaa — Inventory Officer',
-      body: `When you buy infant formula from a shop, you are trusting them with your baby's nutrition. We take that seriously — here is how.
+      body: `From the cooking oil you fry with to the infant formula you feed a newborn — when you buy food and care products from a shop, you are trusting that shop with your family's wellbeing. We take that seriously — here is how.
 
 ## Every batch is tracked
 
@@ -485,7 +512,7 @@ Replace this demo with your real announcement — or delete it.`,
       status: 'PUBLISHED',
       body: `## Our story
 
-Repent Enterprise is a family-run Ghanaian shop serving mothers, babies and households. What began as a single counter serving our neighbourhood has grown into a shop trusted by families across the country — without losing the personal touch.
+Repent Enterprise is a family-run Ghanaian general merchant — provisions, books & stationery, mother & babycare, and household goods. What began as a single counter serving our neighbourhood has grown into a shop trusted by homes, schools and businesses across the country — without losing the personal touch.
 
 ## What we stand for
 

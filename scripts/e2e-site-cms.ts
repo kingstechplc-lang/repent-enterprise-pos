@@ -25,6 +25,14 @@
 //        listPosts converges the badge)
 //   T13 SAFE reads with an unreachable database (child process, dead URL):
 //        every public read answers empty/default — never throws
+//   T14 SITE ASSETS (Task 85): slot-key vocabulary (hero/OG/category),
+//        save→resolve→alt-edit→delete round-trips, cross-org + unknown-key
+//        refusal, image-asset ownership check, and the SAFE public resolve
+//        (dead database answers an empty override map)
+//   T15 SYSTEM ROLE TEMPLATES (Task 85): ensureSystemRoles is idempotent and
+//        additive — missing templates appear once with the default
+//        permissions, existing roles (incl. Admin-trimmed ones) stay
+//        untouched
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 
@@ -95,14 +103,14 @@ async function main() {
   console.log('T4 — listing: featured pin, search, tag filter, pagination');
   const all = await m.listPublishedPosts(orgId, {});
   const seedPosts = all.items.filter((p) => p.slug.startsWith('harness') === false);
-  check('seeded 3 published posts visible', seedPosts.length === 3, `${seedPosts.length}`);
+  check('seeded 4 published posts visible', seedPosts.length === 4, `${seedPosts.length}`);
   check('featured harness post pinned first', all.items[0]?.slug.startsWith('harness') === true, all.items[0]?.slug);
   const byTag = await m.listPublishedPosts(orgId, { tag: 'diapers' });
   check('tag filter finds the diaper guide', byTag.items.some((p) => p.slug === 'choosing-the-right-diaper-size-for-your-baby') && byTag.items.every((p) => p.tags.includes('diapers')));
   const bySearch = await m.listPublishedPosts(orgId, { q: 'expiry' });
   check('search across title/body/tags', bySearch.total === 1 && bySearch.items[0]?.slug === 'why-we-track-expiry-dates-on-every-batch');
   const page2 = await m.listPublishedPosts(orgId, { page: 2, perPage: 2 });
-  check('pagination math (5 published, 2 per page → 3 pages, page 2 has 2)', page2.total === 5 && page2.totalPages === 3 && page2.items.length === 2 && page2.page === 2);
+  check('pagination math (6 published, 2 per page → 3 pages, page 2 has 2)', page2.total === 6 && page2.totalPages === 3 && page2.items.length === 2 && page2.page === 2);
 
   // ------------------------- T5 related posts ---------------------------------
   console.log('T5 — related posts prefer shared tags');
@@ -110,14 +118,20 @@ async function main() {
   check('guide fetched by slug', !!guide && guide.readMinutes >= 1 && guide.tags.includes('baby-care'));
   if (guide) {
     const related = await m.listRelatedPosts(orgId, guide, 3);
-    // The harness posts share 'baby-care' too, so every suggestion is a
-    // same-tag post; the honest ordering is recency among same-tag posts,
-    // and the seed's same-tag expiry article must be included in the 3.
+    // The two harness posts share 'baby-care' (the seed's expiry article no
+    // longer does — Task 85 rebalanced it to 'freshness, trust' so the blog
+    // stops reading baby-first). Honest ordering: same-tag posts first, then
+    // the FRESHEST unrelated published post fills the remaining slot.
+    const sameTag = related.filter((r) => r.tags.includes('baby-care'));
+    const fillers = related.filter((r) => !r.tags.includes('baby-care'));
     check(
-      'related posts are all same-tag, expiry article included',
+      'related posts rank same-tag first, then the freshest unrelated fill',
       related.length === 3 &&
-        related.every((r) => r.tags.includes('baby-care')) &&
-        related.some((r) => r.slug === 'why-we-track-expiry-dates-on-every-batch'),
+        sameTag.length === 2 &&
+        related.slice(0, sameTag.length).every((r) => r.tags.includes('baby-care')) &&
+        fillers.length === 1 &&
+        fillers[0].slug === 'back-to-school-the-complete-shs-book-and-stationery-list' &&
+        !related.some((r) => r.slug === 'why-we-track-expiry-dates-on-every-batch'),
       related.map((r) => r.slug).join(', ')
     );
     check('related never includes the post itself', related.every((r) => r.slug !== guide.slug));
@@ -336,6 +350,147 @@ async function main() {
     );
   } else {
     check('every public read answers empty/default (never throws)', false, (threwIdx >= 0 ? childOut.slice(threwIdx, threwIdx + 160) : childOut.slice(0, 160)));
+  }
+
+
+  // ------------------------- T14 site assets (Task 85) ------------------------
+  console.log('T14 — website imagery slots (save / resolve / alt / reset / guards)');
+  {
+    const a = await import('../src/lib/site/assets');
+    const img = await import('../src/lib/site/imagery');
+    // Clean slots a previous run may have left.
+    for (const key of ['home.hero', 'social.og']) await a.deleteSiteAsset(orgId, key).catch(() => {});
+    const cats = await db.category.findMany({ where: { orgId, isActive: true }, select: { id: true, name: true }, take: 3 });
+    for (const c of cats) await a.deleteSiteAsset(orgId, `category.${c.id}`).catch(() => {});
+
+    // The public resolve starts empty → callers keep the designed defaults.
+    check('empty resolve answers an empty map', (await a.resolveSiteAssetsSafe(orgId)).size === 0);
+
+    // A seed-backed ImageAsset the save path requires (the API route creates
+    // it through storeImage; the service validates ownership).
+    const asset = await db.imageAsset.create({
+      data: { orgId, provider: 'DATABASE', key: 'harness-site-hero', filename: 'hero.png', mime: 'image/png', size: 1000, data: 'aGFO', url: '/api/images/harness-site-hero' },
+    });
+
+    // Unknown key shapes are refused before any write.
+    let refused = false;
+    try { await a.saveSiteAsset(orgId, 'sidebar.banner', { url: '/x.png', assetId: asset.id, alt: '', updatedBy: 'harness' }); } catch { refused = true; }
+    check('malformed slot key refused', refused);
+    refused = false;
+    try { await a.saveSiteAsset(orgId, 'category.does-not-exist', { url: '/x.png', assetId: asset.id, alt: '', updatedBy: 'harness' }); } catch { refused = true; }
+    check('unknown category slot refused', refused);
+
+    // Save → resolve → alt → delete round-trip on the hero slot.
+    const saved = await a.saveSiteAsset(orgId, 'home.hero', {
+      url: '/api/images/harness-site-hero', assetId: asset.id, alt: 'Harness hero alt', updatedBy: 'harness',
+    });
+    check('hero slot saved with alt + updatedBy', saved.key === 'home.hero' && saved.alt === 'Harness hero alt' && saved.updatedBy === 'harness');
+    let resolved = await a.resolveSiteAssetsSafe(orgId);
+    check('hero override resolves publicly', resolved.get('home.hero')?.url === '/api/images/harness-site-hero');
+    const altEdited = await a.updateSiteAssetAlt(orgId, 'home.hero', '  Rewritten alt  ');
+    check('alt edit trims + persists', altEdited.alt === 'Rewritten alt');
+    let altRefused = false;
+    try { await a.updateSiteAssetAlt(orgId, 'social.og', 'no image yet'); } catch { altRefused = true; }
+    check('alt edit on an EMPTY slot refused (default owns its alt)', altRefused);
+    // Cross-org image pinning is refused: the asset belongs to another org.
+    const other = await db.organization.create({ data: { name: 'Harness Other Org' } });
+    const otherAsset = await db.imageAsset.create({
+      data: { orgId: other.id, provider: 'DATABASE', key: 'other-org-img', filename: 'o.png', mime: 'image/png', size: 10, data: 'aGFO', url: '/api/images/other-org-img' },
+    });
+    let crossRefused = false;
+    try { await a.saveSiteAsset(orgId, 'home.hero', { url: '/api/images/other-org-img', assetId: otherAsset.id, alt: '', updatedBy: 'harness' }); } catch { crossRefused = true; }
+    check('cross-org image cannot be pinned', crossRefused);
+    await db.organization.delete({ where: { id: other.id } }).catch(() => {});
+
+    // Category slots: real active categories resolve per-card.
+    if (cats.length > 0) {
+      await a.saveSiteAsset(orgId, `category.${cats[0].id}`, {
+        url: '/api/images/harness-cat', assetId: asset.id, alt: 'Custom department photo', updatedBy: 'harness',
+      });
+      resolved = await a.resolveSiteAssetsSafe(orgId);
+      check('category slot resolves by id', resolved.get(`category.${cats[0].id}`)?.alt === 'Custom department photo');
+      // The keyword families: a Books department and a Provisions department
+      // must never share a picture or a blurb family.
+      const booksImg = img.defaultImageForCategory('Books & Stationery', 0);
+      const booksBlurb = img.defaultBlurbForCategory('Books & Stationery', 0);
+      const provBlurb = img.defaultBlurbForCategory('Provisions & Groceries', 1);
+      check('books department matches the books family', booksImg === img.SITE_CATEGORY_IMAGES.books && /Textbooks|exercise books/i.test(booksBlurb), booksImg);
+      check('provisions blurb differs from books', provBlurb !== booksBlurb);
+    } else {
+      check('category slot resolves by id', false, 'no active categories in seed');
+    }
+
+    // Reset: delete the overrides, resolve is empty again (defaults win).
+    await a.deleteSiteAsset(orgId, 'home.hero');
+    await a.deleteSiteAsset(orgId, `category.${cats[0].id}`);
+    check('reset returns the slot to the designed default', (await a.resolveSiteAssetsSafe(orgId)).size === 0);
+
+    // The public resolve is SAFE on an unreachable database.
+    const childAssets = `
+      process.env.DATABASE_URL = 'postgres://127.0.0.1:9/nowhere';
+      process.env.DIRECT_URL = process.env.DATABASE_URL;
+      (async () => {
+        const a = await import('./src/lib/site/assets');
+        try { console.log('SAFEASSET::' + (await a.resolveSiteAssetsSafe('org')).size); }
+        catch (e) { console.log('THREWASSET::' + e.message); }
+      })();
+    `;
+    let childAssetsOut = '';
+    try { childAssetsOut = execFileSync('bun', ['-e', childAssets], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'inherit'] }).toString(); } catch (e: any) { childAssetsOut = (e.stdout ?? '').toString(); }
+    const safeAssetIdx = childAssetsOut.indexOf('SAFEASSET::');
+    check('asset resolve is SAFE on a dead database (empty map, no throw)', safeAssetIdx >= 0 && childAssetsOut.slice(safeAssetIdx + 'SAFEASSET::'.length).trim().startsWith('0'), childAssetsOut.slice(0, 120));
+  }
+
+  // ------------------------- T15 system role templates (Task 85) --------------
+  console.log('T15 — delegation roles (ensureSystemRoles idempotent + additive)');
+  {
+    const { ensureSystemRoles } = await import('../src/lib/roles');
+    const { ROLE_DEFAULTS } = await import('../src/lib/permissions');
+    // Simulate an org set up BEFORE Task 85: the two delegation templates do
+    // not exist (the seed created them here, so drop them for the scenario).
+    // Deleting a role nulls its users' roleId (SetNull) — remember who held
+    // each template and re-link them afterwards so the scenario leaves the
+    // seeded demo staff exactly as it found them.
+    const heldBy: { name: string; userIds: string[] }[] = [];
+    for (const name of ['WEBSITE_MANAGER', 'ONLINE_SHOP_MANAGER']) {
+      const existing = await db.role.findUnique({ where: { name } });
+      if (existing) {
+        const holders = await db.user.findMany({ where: { roleId: existing.id }, select: { id: true } });
+        heldBy.push({ name, userIds: holders.map((u) => u.id) });
+        await db.role.delete({ where: { id: existing.id } });
+      }
+    }
+    const first = await ensureSystemRoles();
+    check('missing templates created exactly once', first.created.sort().join() === 'ONLINE_SHOP_MANAGER,WEBSITE_MANAGER'.split(',').sort().join(), first.created.join(','));
+    const wm = await db.role.findUnique({ where: { name: 'WEBSITE_MANAGER' }, include: { permissions: true } });
+    const osm = await db.role.findUnique({ where: { name: 'ONLINE_SHOP_MANAGER' }, include: { permissions: true } });
+    check('WEBSITE_MANAGER grants the content desk', !!wm && wm.isSystem && wm.orgId === null &&
+      wm.permissions.some((p) => p.permission === 'content.manage') && wm.permissions.length === ROLE_DEFAULTS.WEBSITE_MANAGER.permissions.length, `${wm?.permissions.length}`);
+    check('ONLINE_SHOP_MANAGER grants catalogue + orders', !!osm &&
+      osm.permissions.some((p) => p.permission === 'ecommerce.catalog.manage') &&
+      osm.permissions.some((p) => p.permission === 'ecommerce.orders.manage') &&
+      osm.permissions.length === ROLE_DEFAULTS.ONLINE_SHOP_MANAGER.permissions.length, `${osm?.permissions.length}`);
+    const second = await ensureSystemRoles();
+    check('second run is a no-op (idempotent)', second.created.length === 0);
+    // Additive: an Admin-trimmed template is never re-expanded.
+    if (wm) {
+      await db.rolePermission.deleteMany({ where: { roleId: wm.id, permission: 'content.manage' } });
+      await ensureSystemRoles();
+      const trimmed = await db.role.findUnique({ where: { name: 'WEBSITE_MANAGER' }, include: { permissions: true } });
+      check('Admin-trimmed template stays trimmed', !!trimmed && !trimmed.permissions.some((p) => p.permission === 'content.manage'));
+      // restore for the browser E2E
+      await db.rolePermission.create({ data: { roleId: wm.id, permission: 'content.manage' } });
+    }
+    // Re-link the demo staff the scenario detached (their roleId went NULL
+    // when the template rows were dropped).
+    for (const h of heldBy) {
+      const role = await db.role.findUnique({ where: { name: h.name } });
+      if (role && h.userIds.length > 0) {
+        await db.user.updateMany({ where: { id: { in: h.userIds } }, data: { roleId: role.id } });
+      }
+    }
+    const relinked = await db.user.count({ where: { role: { name: { in: ['WEBSITE_MANAGER', 'ONLINE_SHOP_MANAGER'] } } } });
+    check('demo staff re-linked to their template roles', relinked >= 2, `${relinked}`);
   }
 
   // ------------------------- summary --------------------------------------------
