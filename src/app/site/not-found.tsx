@@ -5,6 +5,7 @@
 // anchors never land here). The layout's honest pre-launch robots policy
 // still applies; the KINGSTECH credit keeps its sticky-footer contract.
 import Link from 'next/link';
+import { shopHref } from './_lib';
 
 export default function SiteNotFound() {
   return (
@@ -30,7 +31,7 @@ export default function SiteNotFound() {
             Read the blog
           </Link>
           <Link
-            href="/shop"
+            href={shopHref()}
             className="rounded-lg border border-navy-200 px-5 py-2.5 text-sm font-semibold text-navy-700 transition hover:border-gold-400 hover:text-gold-700"
           >
             Shop online

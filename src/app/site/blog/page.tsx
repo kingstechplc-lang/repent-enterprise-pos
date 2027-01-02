@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Newspaper, Search, Tag } from 'lucide-react';
 import { resolvePublicOrg } from '@/lib/ecommerce/catalog';
 import { listPublishedPosts, listPostTags } from '@/lib/site/content';
-import { getSiteData, sitePrefix, staffSignInHref } from '../_lib';
+import { getSiteData, sitePrefix, shopHref, staffSignInHref } from '../_lib';
 import { SiteHeader } from '../_components/site-header';
 import { SiteFooter } from '../_components/site-footer';
 import { PostCard } from '../_components/post-card';
@@ -82,6 +82,7 @@ export default async function BlogIndexPage({
         orgName={data.orgName}
         phone={data.phone}
         staffHref={staffSignInHref()}
+        shopHref={shopHref()}
         prefix={prefix}
         announcement={data.settings.announcement}
         extraNav={[
@@ -273,6 +274,7 @@ export default async function BlogIndexPage({
             : null
         }
         staffHref={staffSignInHref()}
+        shopHref={shopHref()}
         prefix={prefix}
         navPages={data.navPages}
         categories={data.categories}

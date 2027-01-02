@@ -14,12 +14,15 @@
 // Force-dynamic: this file reads live shop state + env on every request.
 import type { MetadataRoute } from 'next';
 import { getShopConfig, resolvePublicOrg, shopHost } from '@/lib/ecommerce/catalog';
+import { canonicalHost } from '@/lib/public-hosts';
 
 export const dynamic = 'force-dynamic';
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const host = shopHost();
-  const siteHost = (process.env.SITE_HOST || '').trim().toLowerCase() || null;
+  // Task 87: canonical (first) configured entry — a comma-separated
+  // SITE_HOST list must never leak into a URL.
+  const siteHost = canonicalHost(process.env.SITE_HOST);
   // A robots.txt must NEVER 500 (a failed file = crawlers assume no rules).
   // On any database hiccup we answer the honest pre-launch policy instead.
   let shopEnabled = false;

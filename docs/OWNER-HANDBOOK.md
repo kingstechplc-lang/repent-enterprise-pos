@@ -99,11 +99,22 @@ How to set any of these: open your Vercel project (`repent-enterprise-pos`) → 
 - **Variable:** `CRON_SECRET` — set it to any long random secret.
 - **What it arms:** the once-a-day server sweep at **23:58 UTC** (Ghana is UTC+0, so 23:58 Ghana time) that guarantees the **Daily Sales Digest** is delivered even on days when nobody signed in. Until it is set, the sweep endpoint honestly answers "not configured" and does nothing — the **in-app heartbeat still delivers the digest while you (or any staff) are signed in**, and only one digest per organisation per day is ever sent. (The schedule lives in the Vercel project's cron configuration; the secret is how the system knows the call is genuine.)
 
-### 5. SHOP_HOST — arms your shop's own clean address
+### 5. Your domain — connect repententerprise.com (the website, the shop, the staff entrance)
 
-- **What to do:** buy your domain (e.g. `your-domain.com` — a placeholder, not ours). In the Vercel project → **Settings → Domains**, add the domain: Vercel shows you the exact DNS records to create at your registrar. Then set **`SHOP_HOST`** to the bare hostname (no `https://`, no port) and **redeploy**. The `.env.example` file also documents an optional `NEXT_PUBLIC_SITE_URL` for the canonical site origin used by SEO metadata.
-- **What it arms:** requests to that host are served from the shop segment, so your customers get clean, real URLs like `https://your-domain.com/p/product-name` instead of the current `…vercel.app/shop/p/product-name`; the shop's robots.txt and sitemap flip from the honest pre-domain state (disallow-everything, empty sitemap) to published-only entries so search engines can index the shop; and every shared product link carries the clean address.
-- **Today, without it:** the shop is fully live and reachable at `https://repent-enterprise-pos.vercel.app/shop` — links are honest, they just carry the `/shop` path. The POS itself stays at `/` on the vercel.app address and on any POS host.
+- **You already own the domain.** REPENT ENTERPRISE secured `repententerprise.com`; this section is the one-time connection that puts your own address on everything public. The recommended layout (each piece optional, but this is the cleanest story):
+  - **`repententerprise.com`** — the public **website** (landing page, blog, newsletter). Env: `SITE_HOST`.
+  - **`shop.repententerprise.com`** — the **online shop**. Env: `SHOP_HOST`.
+  - **`pos.repententerprise.com`** (optional) — a memorable **staff entrance**. Env: `POS_HOST`; unset, the website's "Staff sign-in" points at the deployment's vercel.app production address automatically.
+- **What to do (about 10 minutes):**
+  1. Vercel project → **Settings → Domains** → add `repententerprise.com`; also add `www.repententerprise.com` and accept Vercel's redirect between the two (recommended: apex primary, www redirects to it). Add `shop.repententerprise.com` too (and `pos.repententerprise.com` if you want it).
+  2. At your registrar, create the DNS records Vercel shows you: **A record `@` → `76.76.21.21`**, **CNAME `www` → `cname.vercel-dns.com`**, **CNAME `shop` → `cname.vercel-dns.com`**. The https padlock is issued automatically once DNS verifies (usually minutes to a few hours).
+  3. Vercel project → **Settings → Environment Variables** → set `SITE_HOST=repententerprise.com` and `SHOP_HOST=shop.repententerprise.com` (bare hosts — no `https://`, no trailing slash) for **Production + Preview**. (`POS_HOST` optional, same way.)
+  4. **Redeploy** (Deployments → latest → Redeploy) — the host routing reads the env at build time.
+- **What it arms:** the website answers at `https://repententerprise.com/` with clean URLs (`/blog/…`, `/pages/…` — no `/site` prefix), the shop at `https://shop.repententerprise.com/` (clean `/p/product-name` links), robots.txt and the sitemap flip from the honest pre-domain state (disallow-everything) to your published pages, share cards carry the branded address, the website's Shop Online buttons go straight to the shop domain, and email **unsubscribe links** carry `https://repententerprise.com/…` instead of a per-deployment vercel.app address.
+- **Safety nets built in:** a `www.` visitor always gets the same website even if a redirect is missing (the POS admin can never leak onto a public www address), each env accepts a comma-separated host list (first entry = the canonical one), and unknown hosts keep getting exactly what they got before.
+- **Today, without it:** everything still works — the website at `https://repent-enterprise-pos.vercel.app/site`, the shop at `/shop`, honest links that just carry the path prefixes.
+- **Email on your domain (optional, separate):** for `orders@repententerprise.com`-style addresses, set up a mailbox provider (Zoho Mail, Google Workspace…) — that adds **MX records** at the registrar and does not affect the website records above. The app's email channel then sends through that mailbox via the SMTP settings (see §3).
+- **Track it live:** Administration → **Go-Live Readiness → Domain & search** shows the website domain, the shop domain and the staff entrance as separate checks that flip to *ready* as you complete the steps.
 
 ### 6. WhatsApp support lines — replace the test numbers
 

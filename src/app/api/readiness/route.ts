@@ -209,21 +209,53 @@ export const GET = route({ permission: 'settings.manage' }, async (ctx) => {
     openView: 'notifications',
   };
 
-  // ---- Domain & search ----
+  // ---- Domain & search (Task 87: the domain is SECURED — these checks now
+  // walk the owner through CONNECTING it: registrar DNS → Vercel → env →
+  // redeploy. repententerprise.com is the business's real domain — the runbook
+  // names it so the steps are copy-pasteable) ----
+  const siteHostSet = envSet('SITE_HOST');
+  const siteHost: ReadinessCheck = {
+    id: 'site-host',
+    title: 'Your website domain (SITE_HOST)',
+    arms: 'The public website, blog and newsletter at their own clean https:// address — search-engine indexing, sitemap, share cards and branded unsubscribe links all follow it.',
+    status: siteHostSet ? 'READY' : 'ACTION',
+    detail: siteHostSet
+      ? 'Domain set — the website serves at its own address with clean /blog and /pages URLs, and SEO indexing is armed.'
+      : 'Not set — the website works today at /site on the app\u2019s address; search engines are honestly kept out (noindex) until the domain is connected.',
+    how: [
+      'You already own the domain (repententerprise.com). Vercel project \u2192 Settings \u2192 Domains \u2192 Add \u2192 repententerprise.com — also add www.repententerprise.com and choose a redirect between them (Vercel offers it during setup).',
+      'At your registrar, set the DNS records Vercel shows: A record @ \u2192 76.76.21.21, and CNAME www \u2192 cname.vercel-dns.com. The https certificate is issued automatically once DNS verifies.',
+      'Vercel project \u2192 Settings \u2192 Environment Variables \u2192 set SITE_HOST to repententerprise.com (bare host — no https://, no trailing slash). Production + Preview.',
+      'Redeploy — the website then answers at https://repententerprise.com/ with clean URLs, and robots.txt/sitemap open up. (A www visitor is served the same website automatically.)',
+    ],
+  };
+
   const shopHost: ReadinessCheck = {
     id: 'shop-host',
     title: 'Your own shop domain (SHOP_HOST)',
-    arms: 'A clean https://your-domain.com shop address, search-engine indexing + sitemap, and pretty share links.',
+    arms: 'A clean https://shop.repententerprise.com storefront address, search-engine indexing + sitemap, and pretty share links.',
     status: shopHostSet ? 'READY' : 'ACTION',
     detail: shopHostSet
       ? `Domain set — the shop serves on its own host${seoArmed ? ' and SEO indexing is armed' : ''}.`
       : 'Not set — the shop works today at /shop on the app\u2019s address; search engines are honestly kept out (noindex) until a real domain exists.',
     how: [
-      'Buy the domain you want (any registrar).',
-      'Vercel project → Settings → Domains → add it — Vercel shows the exact DNS records to set at your registrar (A and/or CNAME).',
-      'Vercel project → Settings → Environment Variables → set SHOP_HOST to the bare host (e.g. shop.yourdomain.com — no https://, no trailing slash).',
-      'Redeploy — robots.txt and the sitemap open up once the domain is live.',
+      'Vercel project \u2192 Settings \u2192 Domains \u2192 Add \u2192 shop.repententerprise.com (a subdomain of the domain you already own — no new purchase).',
+      'At your registrar, add the DNS record Vercel shows: CNAME shop \u2192 cname.vercel-dns.com.',
+      'Vercel project \u2192 Settings \u2192 Environment Variables \u2192 set SHOP_HOST to shop.repententerprise.com (bare host — no https://, no trailing slash).',
+      'Redeploy — the shop answers at https://shop.repententerprise.com/ and the website\u2019s Shop Online buttons point there automatically.',
     ],
+  };
+
+  const posHostSet = envSet('POS_HOST');
+  const posHost: ReadinessCheck = {
+    id: 'pos-host',
+    title: 'Staff entrance address (POS_HOST)',
+    arms: 'Where your team signs in to the till and back office.',
+    status: 'INFO',
+    detail: posHostSet
+      ? 'Set — staff sign-in from the public website goes to your configured POS address.'
+      : 'Optional — the staff sign-in link on the public website points at this deployment\u2019s vercel.app address automatically (or set POS_HOST, e.g. pos.repententerprise.com, for a memorable staff address).',
+    how: [],
   };
 
   // ---- Shop & support ----
@@ -366,7 +398,7 @@ export const GET = route({ permission: 'settings.manage' }, async (ctx) => {
   const groups: ReadinessGroup[] = [
     { id: 'money', title: 'Money & payments', blurb: 'How real money moves — online and at the till.', checks: [paystack, posMethods] },
     { id: 'messaging', title: 'Messaging & notifications', blurb: 'Reaching you and your customers automatically.', checks: [sms, smtp, cron, digest] },
-    { id: 'domain', title: 'Domain & search', blurb: 'Your address on the internet.', checks: [shopHost] },
+    { id: 'domain', title: 'Domain & search', blurb: 'Your address on the internet — the domain is secured; connect it once and everything follows.', checks: [siteHost, shopHost, posHost] },
     { id: 'shop', title: 'Shop & support', blurb: 'The storefront your customers touch.', checks: [shopSwitch, wa, catalog] },
     { id: 'org', title: 'Organisation', blurb: 'Your details, everywhere the system shows them.', checks: [orgProfile, branches] },
     { id: 'staff', title: 'Staff & continuity', blurb: 'Keeping you in control — always.', checks: [admins, backups] },

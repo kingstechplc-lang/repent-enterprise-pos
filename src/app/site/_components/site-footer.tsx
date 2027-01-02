@@ -17,6 +17,7 @@ export function SiteFooter({
   phoneHref,
   whatsappHref,
   staffHref,
+  shopHref,
   prefix,
   navPages,
   categories,
@@ -28,6 +29,9 @@ export function SiteFooter({
   phoneHref: string | null;
   whatsappHref: string | null;
   staffHref: string;
+  /** Task 87 — the shop's address: its own domain when connected
+   *  (https://shop.repententerprise.com/), else the path-based /shop. */
+  shopHref: string;
   /** '' on the site host, '/site' in path-based routing. */
   prefix: string;
   navPages: NavPage[];
@@ -69,7 +73,7 @@ export function SiteFooter({
           <nav aria-label="Shop">
             <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-gold-300">Shop</h2>
             <ul className="mt-4 space-y-2.5 text-[13.5px]">
-              <li><a href="/shop" className="text-navy-200 transition hover:text-gold-300">Online catalogue</a></li>
+              <li><a href={shopHref} className="text-navy-200 transition hover:text-gold-300">Online catalogue</a></li>
               {categories.slice(0, 4).map((c) => (
                 <li key={c.name}><a href={c.href} className="text-navy-200 transition hover:text-gold-300">{c.name}</a></li>
               ))}

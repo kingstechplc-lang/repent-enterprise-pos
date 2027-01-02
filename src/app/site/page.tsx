@@ -23,7 +23,7 @@ import {
   MapPin, MessageCircle, Newspaper, Phone, ShieldCheck, ShoppingBag, ShoppingBasket,
   Sparkles, Star, Store, Truck, Wallet,
 } from 'lucide-react';
-import { getSiteData, siteHost, sitePrefix, staffSignInHref } from './_lib';
+import { getSiteData, siteHost, sitePrefix, shopHref, staffSignInHref } from './_lib';
 import { Reveal } from './_components/reveal';
 import { SiteHeader } from './_components/site-header';
 import { SiteFooter } from './_components/site-footer';
@@ -88,6 +88,9 @@ export default async function MarketingSitePage() {
   const prefix = await sitePrefix();
   const host = siteHost();
   const base = host ? `https://${host}` : '';
+  // Task 87 — the shop's own address when its domain is connected
+  // (https://shop.repententerprise.com/…), else the path-based /shop.
+  const shop = shopHref();
   const phone = data.phone;
   const phoneHref = phone ? `tel:${phone.replace(/\s+/g, '')}` : null;
   const whatsappHref = data.whatsapp
@@ -140,7 +143,7 @@ export default async function MarketingSitePage() {
       publisher: { '@id': `${base}#org` },
       potentialAction: {
         '@type': 'SearchAction',
-        target: { '@type': 'EntryPoint', urlTemplate: `${base}/shop/search?q={search_term_string}` },
+        target: { '@type': 'EntryPoint', urlTemplate: shopHref('/search?q={search_term_string}') },
         'query-input': 'required name=search_term_string',
       },
     });
@@ -170,6 +173,7 @@ export default async function MarketingSitePage() {
         orgName={data.orgName}
         phone={phone}
         staffHref={staffSignInHref()}
+        shopHref={shop}
         prefix={prefix}
         announcement={data.settings.announcement}
         extraNav={[
@@ -215,7 +219,7 @@ export default async function MarketingSitePage() {
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3 animate-hero-in animate-hero-in-4">
                 <a
-                  href="/shop"
+                  href={shop}
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold-500 to-gold-600 px-6 py-3.5 text-sm font-bold text-navy-950 shadow-lg shadow-gold-500/25 transition hover:from-gold-400 hover:to-gold-500 hover:shadow-gold-400/30"
                 >
                   <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Shop Online Now
@@ -230,7 +234,7 @@ export default async function MarketingSitePage() {
                   </a>
                 ) : (
                   <a
-                    href="/shop"
+                    href={shop}
                     className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-6 py-3.5 text-sm font-semibold text-white transition hover:border-gold-400/60 hover:text-gold-300"
                   >
                     Browse the catalogue <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -372,7 +376,7 @@ export default async function MarketingSitePage() {
             </ul>
             <div className="mt-9 text-center">
               <a
-                href="/shop"
+                href={shop}
                 className="inline-flex items-center gap-2 rounded-xl bg-navy-900 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-navy-800"
               >
                 See the full catalogue <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -527,7 +531,7 @@ export default async function MarketingSitePage() {
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <a
-                  href="/shop"
+                  href={shop}
                   className="inline-flex items-center gap-2 rounded-xl bg-navy-950 px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-navy-900"
                 >
                   <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Start shopping
@@ -711,6 +715,7 @@ export default async function MarketingSitePage() {
         phoneHref={phoneHref}
         whatsappHref={whatsappHref}
         staffHref={staffSignInHref()}
+        shopHref={shop}
         prefix={prefix}
         navPages={data.navPages}
         categories={data.categories}

@@ -20,6 +20,7 @@
 // can distinguish TERMINAL failures (auth / balance / validation — no blind
 // retry) from RETRYABLE ones (network / timeout / 5xx).
 import { createHmac, timingSafeEqual } from 'crypto';
+import { commsPublicBaseUrl } from '@/lib/comms/public-url';
 
 export type ArkeselSendResult = {
   /** 'SENT' only when the gateway accepted the request (status success). */
@@ -82,15 +83,11 @@ function arkeselSendUrl(): string {
   return `${DEFAULT_BASE}/api/v2/sms/send`;
 }
 
-/** Our public webhook base for callback_url (optional — polling also works). */
+/** Our public webhook base for callback_url (optional — polling also works).
+ *  Task 87: shares commsPublicBaseUrl() with the email unsubscribe links —
+ *  COMMS_PUBLIC_URL → the secured site domain (SITE_HOST) → VERCEL_URL. */
 function callbackBaseUrl(): string | null {
-  const explicit = process.env.COMMS_PUBLIC_URL?.trim();
-  if (explicit) return explicit.replace(/\/+$/, '');
-  const vercel = process.env.VERCEL_URL?.trim();
-  if (vercel) return `https://${vercel}`;
-  const site = process.env.SITE_HOST?.trim();
-  if (site) return site.startsWith('http') ? site.replace(/\/+$/, '') : `https://${site.replace(/\/+$/, '')}`;
-  return null;
+  return commsPublicBaseUrl();
 }
 
 async function arkeselFetch(url: string, init: RequestInit): Promise<{ res: Response; body: string; parseFailed: boolean }> {

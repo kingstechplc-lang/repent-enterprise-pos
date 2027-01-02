@@ -14,17 +14,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
 import { audit } from '@/lib/api';
 import { getOrgSigningKey } from '@/lib/integrations-config';
-
-/** Public base of THIS deployment (for links we put in outbound messages). */
-export function commsPublicBaseUrl(): string | null {
-  const explicit = process.env.COMMS_PUBLIC_URL?.trim();
-  if (explicit) return explicit.replace(/\/+$/, '');
-  const vercel = process.env.VERCEL_URL?.trim();
-  if (vercel) return `https://${vercel}`;
-  const site = process.env.SITE_HOST?.trim();
-  if (site) return site.startsWith('http') ? site.replace(/\/+$/, '') : `https://${site.replace(/\/+$/, '')}`;
-  return null;
-}
+import { commsPublicBaseUrl } from '@/lib/comms/public-url';
 
 const TOKEN_TEN_YEARS_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 

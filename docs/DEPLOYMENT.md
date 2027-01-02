@@ -77,9 +77,11 @@ See [`.env.example`](../.env.example) for the full annotated contract. Summary:
 | `SMS_API_KEY`, `SMS_SENDER_ID` | no | SMS provider (`SMS_API_URL` optional custom endpoint) |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | no | WhatsApp Business |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | no | Email (`SMTP_FROM`, `SMTP_SECURE` optional) |
-| `SHOP_HOST` | no | The shop's own domain (bare host) — arms clean URLs + SEO/sitemap |
+| `SITE_HOST` | recommended | The secured marketing-website domain, bare host (e.g. `repententerprise.com`) — serves the website at that host with clean URLs + SEO/sitemap; www variants are tolerated automatically; accepts a comma-separated list (first entry = canonical) |
+| `SHOP_HOST` | recommended | The storefront's own domain, bare host (e.g. `shop.repententerprise.com`) — arms clean URLs + SEO/sitemap |
+| `POS_HOST` | no | Optional memorable staff/admin entrance (e.g. `pos.repententerprise.com`); unset → the website's Staff sign-in points at the deployment's vercel.app production URL automatically |
+| `COMMS_PUBLIC_URL` | no | Explicit override for links in outbound messages (unsubscribe, SMS callbacks). Default resolution: `COMMS_PUBLIC_URL` → `SITE_HOST` → `VERCEL_URL` |
 | `CRON_SECRET` | no | Authenticates the 23:58 UTC `/api/cron/digests` daily-digest sweep |
-| `NEXT_PUBLIC_SITE_URL` | no | Optional canonical site origin for SEO metadata |
 
 Unset integration variables leave the corresponding adapter honestly `NOT_CONFIGURED` — no simulated success (see [INTEGRATIONS.md](INTEGRATIONS.md)). The **Go-Live Readiness** module (Administration in the app) shows the live status of every one of these against the running deployment, and [OWNER-HANDBOOK.md](OWNER-HANDBOOK.md) documents the full go-live runbook (keys, domain, support lines, routines).
 

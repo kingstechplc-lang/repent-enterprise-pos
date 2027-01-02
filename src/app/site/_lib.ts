@@ -13,7 +13,8 @@
 // Task 85: the shop is a GENERAL retailer — provisions, books & stationery,
 // mother & babycare, antenatal & postnatal, household goods — and the
 // designed defaults now tell that whole story, not one department.
-import { listPublicCategories, resolvePublicOrg } from '@/lib/ecommerce/catalog';
+import { listPublicCategories, resolvePublicOrg, shopHost } from '@/lib/ecommerce/catalog';
+import { canonicalHost, configuredHostList, hostMatchesConfigured } from '@/lib/public-hosts';
 import { headers } from 'next/headers';
 import {
   listRecentPosts,
@@ -81,7 +82,7 @@ export type SiteData = {
 /** The designed default departments (shared with the admin Assets tab). */
 const FALLBACK_CATEGORIES: SiteCategory[] = DEFAULT_DEPARTMENTS.map((d) => ({
   name: d.name,
-  href: '/shop',
+  href: shopHref(),
   image: d.image,
   alt: `${d.name} at Repent Enterprise`,
   blurb: d.blurb,
@@ -130,7 +131,7 @@ function toSiteCategories(
     const familyBlurb = defaultBlurbForCategory(c.name, start + i);
     return {
       name: c.name,
-      href: c.slug ? `/shop/c/${c.slug}` : '/shop',
+      href: c.slug ? shopHref(`/c/${c.slug}`) : shopHref(),
       image: ov?.url ?? familyImage,
       alt: ov?.alt?.trim() ? ov.alt : `${c.name} at Repent Enterprise`,
       blurb: familyBlurb,
@@ -222,25 +223,46 @@ export async function getSiteOgImage(): Promise<{ src: string; alt: string }> {
 /** '' when this request is served on the configured site host (clean URLs:
  *  /blog, /pages/x — the middleware rewrites into /site/*); '/site' anywhere
  *  else (POS host, previews). The same contract shopPrefix() holds for /shop.
+ *  Task 87: matching is multi-host AND www-tolerant (a www variant of the
+ *  configured host serves the same experience — see public-hosts.ts).
  *  Await headers() per request — no caching of hosts. */
 export async function sitePrefix(): Promise<string> {
-  const configured = siteHost();
-  if (!configured) return '/site';
+  const configured = configuredHostList(process.env.SITE_HOST);
+  if (configured.length === 0) return '/site';
   const h = (await headers()).get('x-forwarded-host') ?? (await headers()).get('host') ?? '';
-  const host = h.split(',')[0].trim().toLowerCase();
-  return host === configured ? '' : '/site';
+  return hostMatchesConfigured(configured, h) ? '' : '/site';
 }
 
-/** The marketing site's own host, when the owner configures the real domain. */
+/** The marketing site's own CANONICAL host (first configured entry), when the
+ *  owner has connected the real domain. */
 export function siteHost(): string | null {
-  const h = (process.env.SITE_HOST || '').trim().toLowerCase();
-  return h || null;
+  return canonicalHost(process.env.SITE_HOST);
+}
+
+/** Task 87 — every public link from the marketing site INTO the shop.
+ *  When the shop has its own domain (SHOP_HOST, e.g. shop.repententerprise.com)
+ *  the links go there — https://shop.repententerprise.com/c/x — so the site
+ *  never spawns a duplicate shop origin (two hostnames serving the storefront
+ *  would split cart cookies, SEO canonicals and analytics). Without a shop
+ *  domain the honest path-based routing applies: /shop, /shop/c/x.
+ *  shopHref() → '/shop'; shopHref('/c/x') → '/shop/c/x'; with SHOP_HOST set
+ *  → 'https://shop.repententerprise.com/' and '…/c/x'. */
+export function shopHref(path = ''): string {
+  const host = shopHost();
+  if (host) return `https://${host}${path || '/'}`;
+  return `/shop${path}`;
 }
 
 /** Staff entrance to the POS. On the site's own host, "/" is the marketing
- *  page (middleware rewrite) — so staff sign-in points at the configured POS
- *  host when one exists, and stays "/" in path-based/dev routing. */
+ *  page (middleware rewrite) — so staff sign-in needs a POS address:
+ *  the configured POS host when one exists, else the deployment's own
+ *  production URL (VERCEL_PROJECT_PRODUCTION_URL — Vercel sets it on every
+ *  production deployment, e.g. repent-enterprise-pos.vercel.app), and stays
+ *  "/" in local dev where the POS IS the root. */
 export function staffSignInHref(): string {
   const pos = (process.env.POS_HOST || '').trim().toLowerCase();
-  return pos ? `https://${pos}/` : '/';
+  if (pos) return `https://${pos}/`;
+  const prod = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim().toLowerCase();
+  if (prod) return `https://${prod}/`;
+  return '/';
 }

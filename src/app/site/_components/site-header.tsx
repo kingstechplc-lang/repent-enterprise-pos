@@ -34,6 +34,7 @@ export function SiteHeader({
   orgName,
   phone,
   staffHref,
+  shopHref = '/shop',
   prefix = '',
   extraNav = [],
   announcement = null,
@@ -41,6 +42,9 @@ export function SiteHeader({
   orgName: string;
   phone: string | null;
   staffHref: string;
+  /** Task 87 — the shop's address: its own domain when connected
+   *  (https://shop.repententerprise.com/), else the path-based /shop. */
+  shopHref?: string;
   /** '' on the site host, '/site' in path-based routing. */
   prefix?: string;
   /** CMS-managed links (blog, custom pages) appended to the static nav. */
@@ -140,7 +144,7 @@ export function SiteHeader({
             asChild
             className="hidden bg-gradient-to-r from-gold-500 to-gold-600 font-semibold text-navy-950 shadow-md hover:from-gold-400 hover:to-gold-500 sm:inline-flex"
           >
-            <a href="/shop">
+            <a href={shopHref}>
               <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Shop Online
             </a>
           </Button>
@@ -209,7 +213,7 @@ export function SiteHeader({
             )}
             <div className="space-y-2 border-t border-white/10 p-4">
               <Button asChild className="w-full bg-gradient-to-r from-gold-500 to-gold-600 font-semibold text-navy-950 hover:from-gold-400 hover:to-gold-500">
-                <a href="/shop" onClick={() => setOpen(false)}>
+                <a href={shopHref} onClick={() => setOpen(false)}>
                   <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Shop Online
                 </a>
               </Button>

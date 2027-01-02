@@ -19,13 +19,16 @@
 // Force-dynamic: reads live publish state on every request.
 import type { MetadataRoute } from 'next';
 import { getShopConfig, listSitemapEntries, resolvePublicOrg, shopHost } from '@/lib/ecommerce/catalog';
+import { canonicalHost } from '@/lib/public-hosts';
 import { listPublishedPosts, listPages } from '@/lib/site/content';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const host = shopHost();
-  const siteHost = (process.env.SITE_HOST || '').trim().toLowerCase() || null;
+  // Task 87: canonical (first) configured entry — a comma-separated
+  // SITE_HOST list must never leak into a URL.
+  const siteHost = canonicalHost(process.env.SITE_HOST);
   // Task 79 — the marketing website's home, independent of shop state.
   const siteEntries: MetadataRoute.Sitemap = siteHost
     ? [{ url: `https://${siteHost}/`, changeFrequency: 'weekly', priority: 1.0 }]

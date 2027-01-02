@@ -47,10 +47,11 @@ Everything is **multi-branch aware** (users see only their branch unless org-wid
 |---|---|
 | Source (private) | https://github.com/kingstechplc-lang/repent-enterprise-pos |
 | Production app | https://repent-enterprise-pos.vercel.app |
+| Secured domain (connect via Vercel → Settings → Domains, then set `SITE_HOST`/`SHOP_HOST` + redeploy — runbook: docs/OWNER-HANDBOOK.md §5) | Website `repententerprise.com` · Online shop `shop.repententerprise.com` |
 | Database | Neon PostgreSQL (`ep-fragrant-heart-b5mwvnpu`, `neondb`) — pooled endpoint for the app, direct endpoint for migrations |
 | Hosting | Vercel (Next.js framework, connected to GitHub — every push to `main` auto-deploys) |
 
-Environment variables on Vercel: `DATABASE_URL` (pooled Neon URL, `pgbouncer=true`), `DIRECT_URL` (direct Neon URL). Local development reads the same variables from `.env`.
+Environment variables on Vercel: `DATABASE_URL` (pooled Neon URL, `pgbouncer=true`), `DIRECT_URL` (direct Neon URL), plus the public-host vars once the domain is connected (`SITE_HOST=repententerprise.com`, `SHOP_HOST=shop.repententerprise.com`, optional `POS_HOST` — see the Go-Live Readiness module and docs/OWNER-HANDBOOK.md §5). Local development reads the same variables from `.env`.
 
 ## Branch / offline deployments
 

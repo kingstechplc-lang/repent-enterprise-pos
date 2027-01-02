@@ -25,17 +25,21 @@
 // text only). STILL never: costs, suppliers, reorder levels or stock counts.
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/api';
+import { canonicalHost } from '@/lib/public-hosts';
 
 export const SHOP_SETTING_KEY = 'ecommerce';
 
-/** The configured public shop domain (env SHOP_HOST, e.g. shop.example.com)
- *  without scheme — or null when no domain is connected yet. SEO (canonical,
- *  OG absolute URLs, robots index, sitemap) is deliberately OFF until this
- *  exists AND the shop master switch is on: no honest page can advertise a
+/** The configured public shop domain (env SHOP_HOST, e.g.
+ *  shop.repententerprise.com) without scheme — or null when no domain is
+ *  connected yet. Task 87: SHOP_HOST accepts a comma-separated list
+ *  (www-variants included); THIS returns the CANONICAL host (the first
+ *  entry) — the one every absolute URL (canonical, OG, sitemap, robots)
+ *  is built from; the middleware matches the full list via
+ *  hostMatchesConfigured. SEO stays deliberately OFF until a host exists
+ *  AND the shop master switch is on: no honest page can advertise a
  *  canonical URL that no customer can visit. */
 export function shopHost(): string | null {
-  const h = (process.env.SHOP_HOST || '').trim().toLowerCase();
-  return h || null;
+  return canonicalHost(process.env.SHOP_HOST);
 }
 
 /** True when the shop is BOTH enabled and reachable on a real domain — the
